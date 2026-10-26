@@ -85,6 +85,8 @@ coverage = verify_delivery(manifest, delivered_texts)
 
 配置应包含：schedule_id、enabled、timezone、weekday、hour、minute、source_connections、boards、manual_book_ids、max_books_per_run、max_new_chapters、max_input_bytes、max_model_cost、max_runtime、max_retries、analysis_version。连接配置保存凭据引用，预算由界面明确设置，不预设不受限全文处理。
 
+模型分析另绑定 model_connection_id、connection_policy、max_model_calls、estimated_token_budget 和 credits_policy；API 金额预算不能代表订阅剩余额度。订阅登录失效或限额时暂停分析，保留已校验的抓取资料和游标，正文任务优先。严格仅套餐内用量的无人值守任务必须有可验证的厂商支出控制，否则不派发；详细规则见 [12 订阅用量接入](12-subscription-access.md)。
+
 初始建议每平台每个选定榜单观察前 20 本，每次最多选 3 本新增作品；这些是采样默认值，不能称为充分训练规模。优先处理新入榜、显著上升、已有研究书新增章，同时保留人工选择的普通作品和负例，缓解只看头部作品的偏差。
 
 `weekly_run_key(schedule_id, now)` 已实现上海时区 ISO 周幂等键，跨年使用 ISO 周所属年份。它只生成键，不负责判断周一 03:00 是否到期。后续调度器必须完成：

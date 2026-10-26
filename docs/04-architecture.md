@@ -9,7 +9,7 @@
 | 界面 | TypeScript + React + Vite；编辑器选型先做中文输入和差异样机 | 本地网页先验证创作流程，桌面打包后置 |
 | 服务 | Python + FastAPI | 适合文本处理、模型调用、检索和评估；版本在实现时锁定 |
 | 编排 | 显式状态机，必要时采用 LangGraph 检查点 | 业务状态独立于框架，避免框架消息记录成为正式稿件 |
-| 模型 | 自有 ProviderAdapter，LiteLLM 可作其中一个实现 | 保留原生 SDK 逃生口，不把所有厂商能力强行等价化 |
+| 模型 | 自有 ProviderAdapter + ConnectionManager；订阅 OAuth 优先，API Key 可选 | 认证、扣费来源和模型能力独立；不假定通用 API 参数在订阅路线可用 |
 | 数据 | SQLite WAL，外加不可变正文/报告文件 | 单作者起步；并发扩展后再评估 PostgreSQL |
 | 检索 | 中文关键词/别名与元数据过滤先行，向量作为可选增量 | 先测召回，不引入必须运行的图数据库 |
 | 更新流 | SSE + 可查询运行状态 | 断开界面不等于任务消失 |
@@ -105,7 +105,9 @@ flowchart TD
 
 ## 6. 模型适配契约
 
-ProviderAdapter：capabilities(), generate(), stream(), estimate_tokens(), normalize_usage(), classify_error()。能力包含 tools、json_schema、context_limit、output_limit、temperature_support、seed_support 和 token_count_quality。供应商模型版本未返回时记录 unknown，不自造版本号。
+ProviderAdapter：list_models(), capabilities(), generate(), stream(), estimate_tokens(), normalize_usage(), classify_error()。能力包含 tools、json_schema、context_limit、output_limit、temperature_support、seed_support 和 token_count_quality，按接入路线/账户/模型分别确认。供应商模型版本未返回时记录 unknown，不自造版本号。
+
+ConnectionManager 管理 OAuth/API Key 连接、续期和注销；UsagePolicy 管理派发预算。role → model_profile → connection_id，Run 固定连接版本、认证方式及 billing_route。订阅限额暂停，不自动切换按量 API；严格不动 credits 的保证需可验证的厂商控制，不能凭本地开关承诺。官方依据、接入限制、字段及 S01–S10 验收见 [12 订阅用量接入](12-subscription-access.md)。
 
 任务配置 role → model_profile，并固定 prompt/Skill/上下文版本。规划可以使用结构化输出能力较强的模型，正文通过中文盲评选择，审稿可配置不同模型。模型参数没有跨厂商通用最优值。
 
