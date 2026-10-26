@@ -55,7 +55,9 @@ flowchart TD
 | --- | --- |
 | Project | id, title, language, genre, reader_profile_id, branch_id, active_revision |
 | ReaderProfile | segment, experience_promise, pacing_preferences, source_ids, assumptions, version |
-| DocumentVersion | id, parent_id, chapter_id, branch_id, content_hash, blob_path, status, created_by |
+| DocumentVersion | id, parent_id, document_id, chapter_id(nullable), branch_id, content_hash, blob_path, status, created_by |
+| TextDocument | id, project_id, document_kind, title, original_blob_ref, active_revision；独立文章无需章节号 |
+| RefinementJob | source_revision/hash, scope, mode, goals, protected_spans, connection_id, budget, status |
 | Scene | id, narrative_order, story_time_interval, pov_entity_id, plan_version, accepted_version |
 | CanonFact | subject, predicate, value, evidence_version, evidence_span, story_valid_from/to, status |
 | CharacterKnowledge | character_id, fact_id, mode(known/believed/suspected), acquired_event, source |
@@ -80,6 +82,8 @@ flowchart TD
 
 百万字记忆采用事件账本与可重建状态视图；关系、原文定位和有限关联查询先在本地关系库实现，不要求额外图数据库。写前检索和写后新增事实反查分别执行，详见 [11](11-longform-memory.md)。状态查询必须携带作品/分支/修订、故事时间、叙述位置及可见策略；作者秘密与正文上下文分离。
 
+已有文章精修复用版本、Run、问题与接受事务；DocumentVersion 在实现时增加 document_id，独立文章 chapter_id 可为空，不伪造小说场景。块级覆盖、补丁依赖组、原意复核和一般文章/小说分流见 [14](14-existing-text-refinement.md)。当前没有数据库迁移可执行。
+
 引用位置采用 Unicode code point 的半开区间 [start,end)，存储区间单位；前端 JavaScript UTF-16 必须转换。同时保存 exact_quote 和文本 hash。换行标准化不得偷偷改变已绑定报告的文本。
 
 ## 4. 任务状态机
@@ -87,6 +91,8 @@ flowchart TD
 `queued → preparing → generating → reviewing → awaiting_acceptance → accepted`
 
 任一运行阶段可进入 `failed / cancelled / paused_budget / needs_input / stale`。检测是绑定版本的子任务，状态为 `not_run / queued / running / completed / failed / unsupported / stale`，不能与创作接受状态混同。
+
+已有文章精修使用任务类型对应的阶段顺序，诊断和复核均属 reviewing 但 stage 不同；仅诊断或无修改必要的任务可 completed，正文版本不改变。不能要求无修改任务伪造候选并接受，详见 [14](14-existing-text-refinement.md)。
 
 关键规则：
 
@@ -125,6 +131,10 @@ ConnectionManager 管理 OAuth/API Key 连接、续期和注销；UsagePolicy �
 | --- | --- |
 | POST /projects | 创建作品，不调用外部模型 |
 | POST /projects/{id}/imports/preview | 返回编码/章节切分预览，原文件保留 |
+| POST /projects/{id}/documents | 导入独立文章并保留原件/转换记录 |
+| POST /documents/{id}/refinement-runs | 指定体裁、范围、档位、保护项和预算创建精修任务 |
+| GET /runs/{id}/refinement | 返回精修候选、差异、依赖组和处理覆盖 |
+| POST /documents/{id}/accept-refinement | 带基准版本和候选 hash 接受选中修改组，复核组合后接缝 |
 | POST /projects/{id}/runs | 指定 task、base_revision、Skill、模型配置及预算 |
 | GET /runs/{id}/events | SSE；事件 ID 支持断线续读 |
 | POST /runs/{id}/cancel | 设置取消请求并返回当前状态 |
