@@ -1,0 +1,60 @@
+{
+  "schema_version": "0.1.0",
+  "status": "design_example",
+  "project_id": "example-rescue-ledger",
+  "base_revision": "example-plan-r1",
+  "chapter": {"number": 1, "title": "没记上的那个人", "narrative_order": 1},
+  "scene": {
+    "id": "scene-001",
+    "story_time": "考核结束当日傍晚",
+    "pov": "林砚",
+    "participants": ["林砚", "周启", "登记执事"],
+    "immediate_goal": "取回师弟周启被扣下的考核牌，保住复核机会。",
+    "obstacle": "登记执事认为救人不属于本次计分，且不愿为一名杂役重开账簿。",
+    "stakes": "复核窗口明早关闭；周启误以为师兄准备让自己认错。",
+    "causal_actions": [
+      "林砚试图查看登记，执事让两人先签认违规记录。",
+      "周启把押在掌心的断绳扔到桌上，打断林砚解释；绳子来自救援。",
+      "林砚先压住争执，借归还账页的动作看见同一救援地点被两队申报。",
+      "他要求保留账页副本，争取到复核资格，尚未拿回考核牌。"
+    ],
+    "dialogue_intentions": [
+      "林砚想拖住执事，暂时不向周启说明猜测。",
+      "周启想确认师兄站在哪一边，愤怒中有害怕被放弃。",
+      "执事想尽快关门，对两人不耐烦但不预设为幕后主谋。"
+    ],
+    "knowledge_limits": ["林砚只发现账目疑点，不知道是谁造成。", "周启尚未看过账簿。"],
+    "expected_change": "周启发现师兄仍在帮他，账目疑点成为下一个行动方向。",
+    "transition": "两人带着副本离开，下一场需找到能证明现场情况的人。"
+  },
+  "reader_contract": {
+    "audience_hypothesis": "喜欢具体办事过程、同伴关系和成长线的仙侠读者。",
+    "experience_promise": "救人的价值能通过行动被看见，主角需要付出代价争取。",
+    "setup": "救援付出未获计分，师兄弟对如何处理产生误会。",
+    "partial_payoff": "争取到复核机会，关系开始缓和。",
+    "unresolved": "账目为何重复，救援事实如何证明。",
+    "evidence_status": "hypothesis_not_reader_tested"
+  },
+  "context": {
+    "protected_facts": ["林砚没有读取他人记忆的能力。", "本场不揭示账目问题的最终责任人。"],
+    "voice_guidance": ["林砚求办事时克制，面对师弟容易急，不把他写成全知说教者。", "周启说话直接，不强迫每句都有口头禅。"],
+    "style_examples": [],
+    "adjacent_prose_status": "not_yet_written",
+    "external_material_status": "none",
+    "allowed_skills": ["scene-design", "character-voice", "prose-draft"]
+  },
+  "generation": {
+    "model_profile": null,
+    "target_characters": 1800,
+    "max_candidates": 2,
+    "max_revision_rounds": 2,
+    "budget_currency": "CNY",
+    "budget_amount": null
+  },
+  "acceptance": {
+    "mode": "author_review",
+    "update_canon_before_acceptance": false,
+    "require_complete_output": true,
+    "external_detection": "not_authorized"
+  }
+}

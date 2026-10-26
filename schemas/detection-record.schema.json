@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:inkrealm:detection-record:0.1.0",
+  "title": "InkRealm detection evidence record",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "status", "document_version", "source_hash", "submission_hash", "provider", "scope", "coverage", "goal", "goal_result", "result", "raw_report", "completed_at", "note"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "status": {"enum": ["not_run", "queued", "running", "completed", "failed", "unsupported", "stale"]},
+    "document_version": {"type": "string", "minLength": 1},
+    "source_hash": {"anyOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}]},
+    "submission_hash": {"anyOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}]},
+    "provider": {"type": ["string", "null"]},
+    "scope": {"enum": ["full_document", "segments"]},
+    "coverage": {"type": "number", "minimum": 0, "maximum": 1},
+    "goal": {"enum": ["exact_numeric_zero", "reported_zero"]},
+    "goal_result": {"enum": ["not_evaluated", "met", "not_met", "indeterminate"]},
+    "result": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["numeric_score", "score_unit", "displayed_score", "label", "interpretation_verified"],
+          "properties": {
+            "numeric_score": {"type": ["number", "null"]},
+            "score_unit": {"enum": [null, "percent", "probability", "provider_native"]},
+            "displayed_score": {"type": ["string", "null"]},
+            "label": {"type": ["string", "null"]},
+            "interpretation_verified": {"type": "boolean"}
+          }
+        }
+      ]
+    },
+    "raw_report": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["path", "sha256", "provider_version", "adapter_version"],
+          "properties": {
+            "path": {"type": "string", "minLength": 1},
+            "sha256": {"$ref": "#/$defs/hash"},
+            "provider_version": {"type": "string", "minLength": 1},
+            "adapter_version": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
+    "completed_at": {"type": ["string", "null"], "format": "date-time"},
+    "note": {"type": "string", "minLength": 1}
+  },
+  "$defs": {"hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "completed"}}},
+      "then": {"properties": {
+        "source_hash": {"$ref": "#/$defs/hash"},
+        "submission_hash": {"$ref": "#/$defs/hash"},
+        "provider": {"type": "string", "minLength": 1},
+        "raw_report": {"type": "object"},
+        "result": {"type": "object"},
+        "completed_at": {"type": "string", "format": "date-time"},
+        "goal_result": {"enum": ["met", "not_met", "indeterminate"]}
+      }}
+    },
+    {
+      "if": {"properties": {"status": {"enum": ["not_run", "queued", "running", "failed", "unsupported"]}}},
+      "then": {"properties": {
+        "goal_result": {"const": "not_evaluated"},
+        "result": {"type": "null"},
+        "completed_at": {"type": "null"}
+      }}
+    },
+    {
+      "if": {"properties": {"status": {"const": "stale"}}},
+      "then": {"properties": {"goal_result": {"const": "not_evaluated"}}}
+    },
+    {
+      "if": {"properties": {"goal_result": {"const": "met"}}},
+      "then": {
+        "properties": {
+          "status": {"const": "completed"},
+          "scope": {"const": "full_document"},
+          "coverage": {"const": 1},
+          "result": {"type": "object", "properties": {"interpretation_verified": {"const": true}}}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"goal": {"const": "exact_numeric_zero"}}},
+            "then": {"properties": {"result": {"properties": {"numeric_score": {"const": 0}, "score_unit": {"type": "string"}}}}}
+          },
+          {
+            "if": {"properties": {"goal": {"const": "reported_zero"}}},
+            "then": {"properties": {"result": {"properties": {"displayed_score": {"enum": ["0", "0%"]}}}}}
+          }
+        ]
+      }
+    }
+  ]
+}

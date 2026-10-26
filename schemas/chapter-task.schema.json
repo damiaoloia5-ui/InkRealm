@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:inkrealm:chapter-task:0.1.0",
+  "title": "InkRealm scene writing task",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "project_id", "base_revision", "chapter", "scene", "reader_contract", "context", "generation", "acceptance"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "status": {"enum": ["design_example", "ready"]},
+    "project_id": {"type": "string", "minLength": 1},
+    "base_revision": {"type": "string", "minLength": 1},
+    "chapter": {
+      "type": "object", "additionalProperties": false,
+      "required": ["number", "title", "narrative_order"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "title": {"type": "string", "minLength": 1},
+        "narrative_order": {"type": "integer", "minimum": 1}
+      }
+    },
+    "scene": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "story_time", "pov", "participants", "immediate_goal", "obstacle", "stakes", "causal_actions", "dialogue_intentions", "knowledge_limits", "expected_change", "transition"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "story_time": {"type": "string", "minLength": 1},
+        "pov": {"type": "string", "minLength": 1},
+        "participants": {"$ref": "#/$defs/stringList"},
+        "immediate_goal": {"type": "string", "minLength": 1},
+        "obstacle": {"type": "string", "minLength": 1},
+        "stakes": {"type": "string", "minLength": 1},
+        "causal_actions": {"$ref": "#/$defs/stringList"},
+        "dialogue_intentions": {"$ref": "#/$defs/stringList"},
+        "knowledge_limits": {"$ref": "#/$defs/stringList"},
+        "expected_change": {"type": "string", "minLength": 1},
+        "transition": {"type": "string", "minLength": 1}
+      }
+    },
+    "reader_contract": {
+      "type": "object", "additionalProperties": false,
+      "required": ["audience_hypothesis", "experience_promise", "setup", "partial_payoff", "unresolved", "evidence_status"],
+      "properties": {
+        "audience_hypothesis": {"type": "string", "minLength": 1},
+        "experience_promise": {"type": "string", "minLength": 1},
+        "setup": {"type": "string", "minLength": 1},
+        "partial_payoff": {"type": "string", "minLength": 1},
+        "unresolved": {"type": "string", "minLength": 1},
+        "evidence_status": {"const": "hypothesis_not_reader_tested"}
+      }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "required": ["protected_facts", "voice_guidance", "style_examples", "adjacent_prose_status", "external_material_status", "allowed_skills"],
+      "properties": {
+        "protected_facts": {"$ref": "#/$defs/stringList"},
+        "voice_guidance": {"$ref": "#/$defs/stringList"},
+        "style_examples": {"type": "array", "items": {"type": "string"}},
+        "adjacent_prose_status": {"enum": ["provided", "not_yet_written", "missing"]},
+        "external_material_status": {"enum": ["none", "verified_sources_attached", "needs_verification"]},
+        "allowed_skills": {"$ref": "#/$defs/stringList"}
+      }
+    },
+    "generation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["model_profile", "target_characters", "max_candidates", "max_revision_rounds", "budget_currency", "budget_amount"],
+      "properties": {
+        "model_profile": {"type": ["string", "null"]},
+        "target_characters": {"type": "integer", "minimum": 100},
+        "max_candidates": {"type": "integer", "minimum": 1, "maximum": 5},
+        "max_revision_rounds": {"type": "integer", "minimum": 0, "maximum": 5},
+        "budget_currency": {"enum": ["CNY", "USD"]},
+        "budget_amount": {"type": ["number", "null"], "exclusiveMinimum": 0}
+      }
+    },
+    "acceptance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mode", "update_canon_before_acceptance", "require_complete_output", "external_detection"],
+      "properties": {
+        "mode": {"const": "author_review"},
+        "update_canon_before_acceptance": {"const": false},
+        "require_complete_output": {"const": true},
+        "external_detection": {"enum": ["not_authorized", "authorized_for_configured_provider"]}
+      }
+    }
+  },
+  "$defs": {
+    "stringList": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "ready"}}},
+      "then": {"properties": {"generation": {"properties": {
+        "model_profile": {"type": "string", "minLength": 1},
+        "budget_amount": {"type": "number", "exclusiveMinimum": 0}
+      }}}}
+    }
+  ]
+}

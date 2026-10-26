@@ -1,0 +1,16 @@
+{
+  "schema_version": "0.1.0",
+  "status": "not_run",
+  "document_version": "example-no-prose-generated",
+  "source_hash": null,
+  "submission_hash": null,
+  "provider": null,
+  "scope": "full_document",
+  "coverage": 0,
+  "goal": "reported_zero",
+  "goal_result": "not_evaluated",
+  "result": null,
+  "raw_report": null,
+  "completed_at": null,
+  "note": "仅展示未执行状态的数据格式；没有生成正文，没有选择检测服务，没有外传文本，也没有检测分数。"
+}

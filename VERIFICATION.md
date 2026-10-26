@@ -1,0 +1,78 @@
+# 设计包交付检查
+
+日期：2026-10-26。当前是设计文档、JSON 契约、研究接入骨架和校验工具，不是已运行的小说 Agent。
+
+## 环境
+
+初始目录为空。`git status --short --branch` 返回非 Git 仓库；未初始化仓库，不存在可分析的 Git diff 或可提交的仓库。未执行 commit、tag 或 push。
+
+系统 Python 与应用捆绑 Python 均缺少 jsonschema。初次安装到沙箱临时目录因权限失败；随后通过工具授权，将 jsonschema 4.26.0 及依赖安装到 `D:\CodexTools\verification\inkrealm-design-check-20261026`，用于本轮校验，不加入项目运行依赖，也未修改系统 site-packages。
+
+## 可复现检查
+
+在项目目录的 PowerShell 中运行（前提是独立依赖目录仍存在）：
+
+```powershell
+$inkrealmCheckDeps = 'D:\CodexTools\verification\inkrealm-design-check-20261026'
+python tools/verify_design.py --dependency-dir $inkrealmCheckDeps
+```
+
+如果依赖目录已清理，可以先执行：
+
+```powershell
+$inkrealmCheckDeps = 'D:\CodexTools\verification\inkrealm-design-check-20261026'
+python -m pip install --target $inkrealmCheckDeps 'jsonschema==4.26.0'
+```
+
+校验脚本：[tools/verify_design.py](tools/verify_design.py)。校验仅读取项目文件；合成的检测用例只存在于脚本运行内存中，不代表真实检测，也不会写出假报告。
+
+## 初始设计包结果（新增接入模块之前）
+
+- JSON Schema 2020-12 元结构：2 份通过。
+- 设计 JSON 示例：2 份通过；检测示例维持 not_run，无分数。
+- 内存合成正例：2 个通过，用于确认有报告的结果和仅标签结果可区分。
+- 异常用例：12 个均被拒绝，覆盖未运行假通过、失败有分数、缺报告/文本 hash、部分覆盖、分段冒充全篇、过期报告、显示取整冒充精确零、标签冒充分数、字段含义未确认、缺模型和缺预算。
+- Markdown：10 份 UTF-8 文件无替换字符；21 个本地文件链接目标存在。
+- 校验脚本 Python AST 语法解析：通过。
+- 本轮共 15 个项目文件，包括 7 份主题设计、入口/任务/检查记录、2 份 Schema、2 份示例和 1 份检查工具。
+
+这些结果只证明文件结构和数据约束，不证明来源内容真实、报告来自真实服务或小说质量。Schema 不能替代运行时鉴权、文件内容核对及读者实验。
+
+## 未执行项目
+
+- 应用 lint/typecheck/build：项目未提供该验证命令，因此未执行。
+- 真实模型、搜索适配器及朱雀 API 调用：未执行，没有提交稿件或开通付费服务。
+- 正文生成、读者盲评、连续长篇试写、检测为 0：未执行，效果未验证。
+- 实际界面、中文输入法、数据库并发与故障恢复：仅有设计和验收要求，尚未实现。
+- 网页外部链接可用性：依据本轮检索与打开记录，不宣称对所有来源做了端到端可用性测试。
+
+## 每周作品研究接入验证（2026-10-26）
+
+新增 `integrations/novel_source.py`、`tests/test_novel_source.py` 与研究设计文档；更新入口、架构、Skills、路线、任务和本记录。无新增运行依赖，使用 Python 标准库。
+
+实际执行：
+
+```powershell
+python -B -m unittest discover -s tests -v
+python -B tools/verify_design.py --dependency-dir 'D:\CodexTools\verification\inkrealm-design-check-20261026'
+```
+
+- unittest：12 项通过。覆盖首次导入、跨周复用、改稿/新增章、元数据及分析版本失效、跨来源/平台/书隔离、不完整目录不推断删除、目录异常、禁用分析、三种覆盖状态、缺章/多章/空交付、内容篡改/快照混用、上海时区及跨年 ISO 周。
+- 原有两份 Schema、两份设计示例、两个合成正例和 12 个拒绝用例继续通过。
+- 文件导航与 UTF-8 检查通过。更新后的确切链接计数以校验脚本输出为准。
+- lint/typecheck/build：项目未提供该验证命令，因此未执行；unittest 不替代类型检查或构建。
+- 未连接真实抓取器，未验证榜单解析、账号状态、平台全文可访问范围、调度启动、数据库恢复、模型分析或小说质量。
+- 接口骨架中的 dataclass/Protocol 需要实际桥接实现和外部输入解析；纯函数测试不代表 HTTP 服务可调用。
+- Git 检查仍返回非 Git 仓库；不初始化、不提交、不创建 tag、不 push。无可用 Git diff。
+
+## Git 初始化验证（2026-10-26）
+
+用户随后明确授权初始化，前述非 Git 状态是历史记录。已执行 `git init -b main`，本地提交使用现有 Git 身份配置，不修改全局配置。
+
+- 纳入范围：设计文档、示例、Schema、接入源码、测试、校验工具和 `.gitignore`，共 19 个文件。
+- 本轮重新运行 12 项 unittest，全部通过；设计契约及 29 个本地链接检查通过。
+- `git check-ignore` 验证环境文件、私钥、依赖、构建产物、运行资料及 Python 缓存被忽略。
+- 19 个文本文件的常见私钥/API Token/硬编码凭据特征扫描无命中；此检查不宣称覆盖所有秘密格式。
+- lint/typecheck/build：项目未提供该验证命令，因此未执行。
+- 初始仓库没有 HEAD，无法创建修改前备份 commit；首个提交保存当前经过检查的基线。
+- 不配置远程仓库、不创建 tag、不执行 push；实际提交及工作区状态以 Git 命令结果为准。
