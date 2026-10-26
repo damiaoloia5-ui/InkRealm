@@ -20,6 +20,7 @@ InkRealm 面向中文小说作者，将脑洞、全书规划、场景设计、�
 | [08 每周作品研究与接入](docs/08-weekly-research.md) | 每周榜单观察、全文抓取适配、增量校验、候选知识发布 |
 | [09 朱雀相关 Skills 调研](docs/09-skill-research.md) | 来源证据、吸纳/拒绝决定、检测边界 |
 | [10 开发实施计划书](docs/10-development-plan.md) | 工作分解、依赖、交付物、验收及首轮实验 |
+| [11 百万字长篇记忆设计](docs/11-longform-memory.md) | 增量事实、人物认知、双向检索、时间与 token 预算 |
 | [项目 Skill 注册清单](skills/catalog.json) | 四份应用级指令包，尚待加载器与真实评估 |
 | [抓取适配接口](integrations/novel_source.py) | 可实现的 Python Protocol、版本与完整性校验 |
 | [场景任务示例](examples/chapter-task.json) | 虚构案例的结构化写作输入 |

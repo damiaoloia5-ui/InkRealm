@@ -71,6 +71,12 @@ flowchart TD
 | CorpusSnapshot | source_id, platform_id, book_id, snapshot_id, chapter_hashes, coverage, processing_scope |
 | ResearchCase | source_snapshot, evidence_spans, mechanism, applicability, counterexample, status |
 | KnowledgeRelease | accepted_case_versions, evaluator_version, accepted_at, revoked_at |
+| EventDelta | event_id, scene_id, preconditions, additions, closures, affected_entities, evidence_spans |
+| StateProjection | revision, story_checkpoint, entity_state, source_event_ids, extraction_watermark |
+| RelationEpisode | participants, witnessed_action, perceived_meaning, unresolved_part, evidence_span |
+| MemoryDependency | dependent_id, source_version_id, source_assertion_id, dependency_kind |
+
+百万字记忆采用事件账本与可重建状态视图；关系、原文定位和有限关联查询先在本地关系库实现，不要求额外图数据库。写前检索和写后新增事实反查分别执行，详见 [11](11-longform-memory.md)。状态查询必须携带作品/分支/修订、故事时间、叙述位置及可见策略；作者秘密与正文上下文分离。
 
 引用位置采用 Unicode code point 的半开区间 [start,end)，存储区间单位；前端 JavaScript UTF-16 必须转换。同时保存 exact_quote 和文本 hash。换行标准化不得偷偷改变已绑定报告的文本。
 
