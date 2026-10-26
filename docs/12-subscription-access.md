@@ -37,7 +37,7 @@ flowchart TD
     ACCEPT --> MEM
 ```
 
-首版继续使用本地网页 + Python 服务。浏览器只显示登录状态、模型及任务结果；OAuth 交换、续期和推理在受保护的本地服务中完成。官方已有 Python 调用示例，不必为订阅接入强制改为 Electron，也不必让写作模型获得终端权限。[模型与推理](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)。
+首版使用 Web 技术界面 + Python 本地服务，交付形态按后续 [13 桌面决策](13-desktop-delivery-review.md) 调整为 Windows 桌面优先，保留开发浏览器入口。界面只显示登录状态、模型及任务结果；OAuth 交换、续期和推理在受保护的本地服务中完成。官方已有 Python 调用示例，不必为订阅接入强制改为 Electron，也不必让写作模型获得终端权限。[模型与推理](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)。
 
 直接 Responses 模式作为默认：现有 Skill、ContextManifest、增量事实库及审稿状态机仍由 InkRealm 管理。模型服务的对话记录不是小说事实来源；断线、换模型或更换连接后，可从本地版本与上下文重新开始一个有界任务。
 

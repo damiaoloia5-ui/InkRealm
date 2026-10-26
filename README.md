@@ -1,6 +1,6 @@
 # InkRealm：小说创作 Agent 设计包
 
-版本：设计稿 v0.4｜日期：2026-10-26｜状态：实施计划、订阅连接设计、研究接入骨架与四份 Skill 包已编写，完整应用尚未实现。
+版本：设计稿 v0.5｜日期：2026-10-26｜状态：Windows 桌面优先的实施计划、订阅连接设计、研究接入骨架与四份 Skill 包已编写，完整应用尚未实现。
 
 InkRealm 面向中文小说作者，将脑洞、全书规划、场景设计、正文、修订与反馈放进同一部作品中。目标是减少模板化叙述、保持人物声音和长篇因果，并通过真实读者反馈改善阅读吸引力。首版按 Windows 本地优先、单作者、中文长篇优先设计，短篇使用同一引擎的独立流程。
 
@@ -22,6 +22,7 @@ InkRealm 面向中文小说作者，将脑洞、全书规划、场景设计、�
 | [10 开发实施计划书](docs/10-development-plan.md) | 工作分解、依赖、交付物、验收及首轮实验 |
 | [11 百万字长篇记忆设计](docs/11-longform-memory.md) | 增量事实、人物认知、双向检索、时间与 token 预算 |
 | [12 订阅用量接入设计](docs/12-subscription-access.md) | ChatGPT 官方 OAuth、套餐/credits 边界、模型限制与暂停恢复 |
+| [13 桌面交付与计划复核](docs/13-desktop-delivery-review.md) | 桌面/本地网页/云端比较、技术原型、备份恢复及优化优先级 |
 | [项目 Skill 注册清单](skills/catalog.json) | 四份应用级指令包，尚待加载器与真实评估 |
 | [抓取适配接口](integrations/novel_source.py) | 可实现的 Python Protocol、版本与完整性校验 |
 | [场景任务示例](examples/chapter-task.json) | 虚构案例的结构化写作输入 |
