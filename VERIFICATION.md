@@ -76,3 +76,32 @@ python -B tools/verify_design.py --dependency-dir 'D:\CodexTools\verification\in
 - lint/typecheck/build：项目未提供该验证命令，因此未执行。
 - 初始仓库没有 HEAD，无法创建修改前备份 commit；首个提交保存当前经过检查的基线。
 - 不配置远程仓库、不创建 tag、不执行 push；实际提交及工作区状态以 Git 命令结果为准。
+
+## Skills 调研及开发实施计划验证（2026-10-26）
+
+- 开始时 `git status --short --branch` 为干净 main，HEAD 为 403b9b3；无需修改前备份提交。
+- 公开检索并核对 8 个候选项目，5 份固定 commit 下的源文件读取并计算 SHA-256；其余来源的网页/HEAD 核验范围在 research/skill-sources.json 单独说明。未安装第三方代码。
+- 新增两份研究/实施文档、四份项目内 Skill、来源清单、候选注册表与 Schema；更新设计入口、关联路线和校验工具。
+- 系统 Python 缺少 PyYAML；已将 PyYAML 6.0.3 安装到既有独立校验目录，未更改系统 site-packages 或应用依赖。
+- 调用 skill-creator 的 quick_validate.py 校验逻辑：4 份 Skill 均通过，名称与注册表一致。格式校验不是模型行为评估。
+- `python -B tools/verify_design.py --dependency-dir 'D:\CodexTools\verification\inkrealm-design-check-20261026'`：3 份 Schema、3 份契约文档、4 项路径/来源关联、2 个合成正例和 17 个拒绝用例通过；文档链接和 UTF-8 检查通过。
+- `python -B -m unittest discover -s tests -v`：12 项通过。
+- lint/typecheck/build：项目未提供该验证命令，因此未执行。Python 语法与 Git 差异空白检查另行执行。
+- 未调用真实模型/朱雀，没有检测分数、盲评结果或平台通过结论；catalog 明确 candidate / not_implemented / not_run。
+
+四份 Skill 的格式复核可在 PowerShell 执行（依赖独立目录和本机 skill-creator 路径）：
+
+```powershell
+@'
+import importlib.util, json, pathlib, sys
+sys.path.insert(0, r'D:\CodexTools\verification\inkrealm-design-check-20261026')
+spec = importlib.util.spec_from_file_location('validator', r'C:\Users\Lenovo\.codex\skills\.system\skill-creator\scripts\quick_validate.py')
+validator = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(validator)
+for entry in json.loads(pathlib.Path('skills/catalog.json').read_text(encoding='utf-8'))['skills']:
+    ok, message = validator.validate_skill(pathlib.Path(entry['path']).parent)
+    print(entry['id'], message)
+    if not ok:
+        raise SystemExit(1)
+'@ | python -X utf8 -B -
+```

@@ -1,0 +1,12 @@
+{
+  "schema_version": "0.1.0",
+  "release_status": "candidate",
+  "runtime_status": "not_implemented",
+  "evaluation_status": "not_run",
+  "skills": [
+    {"id":"character-voice","version":"0.1.0","path":"skills/character-voice/SKILL.md","role":"planner","stage":"before_draft","required_inputs":["scene","character_knowledge","relationship_state","author_constraints"],"outputs":["voice_constraints"],"allowed_tools":[],"max_calls_per_run":1,"source_ids":["S06"],"compatible_task_types":["scene_design","prose_draft"],"writes_canon":false},
+    {"id":"narrative-review","version":"0.1.0","path":"skills/narrative-review/SKILL.md","role":"reviewer","stage":"after_draft","required_inputs":["document_version","document_hash","full_scene","adjacent_context","author_constraints"],"outputs":["issues"],"allowed_tools":[],"max_calls_per_run":2,"source_ids":["S02","S04","S06"],"compatible_task_types":["review"],"writes_canon":false},
+    {"id":"local-revision","version":"0.1.0","path":"skills/local-revision/SKILL.md","role":"editor","stage":"revision","required_inputs":["base_hash","accepted_issues","source_text","protected_spans","adjacent_context"],"outputs":["revision_candidate"],"allowed_tools":[],"max_calls_per_run":2,"source_ids":["S02","S04","S05","S06"],"compatible_task_types":["local_revision"],"writes_canon":false},
+    {"id":"detection-evidence-review","version":"0.1.0","path":"skills/detection-evidence-review/SKILL.md","role":"evidence_reviewer","stage":"after_detection","required_inputs":["document_version","source_hash","submission_hash","provider_profile","raw_report_reference","run_log"],"outputs":["evidence_review"],"allowed_tools":[],"max_calls_per_run":1,"source_ids":["S03","S07"],"compatible_task_types":["evidence_review"],"writes_canon":false}
+  ]
+}

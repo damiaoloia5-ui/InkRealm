@@ -1,6 +1,8 @@
 # Skills 设计与执行契约
 
-状态：规格和示例，不是已安装或已验证的技能。组织方式参考 [Agent Skills](https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills)；实际执行由 InkRealm 应用层管理。
+状态：四份项目内指令包和候选注册表已编写，其余仍为规格；未安装到全局 Agent，未完成真实模型行为评估。组织方式参考 [Agent Skills](https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills)；实际执行由待实现的 InkRealm 应用层管理。
+
+本轮资产见 [catalog.json](../skills/catalog.json)，来源和取舍见 [09](09-skill-research.md)，加载与验收计划见 [10](10-development-plan.md)。本文件的完整示例用于解释；运行时以注册表指向的 SKILL.md 为准，避免示例与实际指令同时重复加载。当前集中 catalog 承担包元数据，暂不重复建立每包 manifest.json；IR-005 后续补上下文预算、冲突声明和输出 Schema。
 
 ## 1. Skill 的组成
 
@@ -29,6 +31,7 @@
 | trend-adapt | 核验素材、世界设定 | 转化方案、拒绝理由 | 无合适方案可以全部拒绝 |
 | feedback-learn | 作者接受/拒绝记录 | 有范围的偏好候选 | 单次偏好不自动升级全局 |
 | corpus-research | 固定版本的外部作品、研究问题与处理范围 | 有证据的结构/场景案例候选 | 不改正文或全局 Skill，部分资料不推断全书 |
+| detection-evidence-review | 被测文本、服务口径、原始报告 | 版本/范围/字段证据审查 | 不上传，不以人工标签或退出码宣称零分 |
 
 `corpus-research` 由每周研究流程调用，来源抽取、评估和知识版本接受见 [08 每周作品研究](08-weekly-research.md)。它提取外部案例；`feedback-learn` 提取作者个人偏好，二者分别存储和评估。目前均是技能规格，尚无实际模型执行器。
 

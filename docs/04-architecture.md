@@ -41,6 +41,8 @@ flowchart TD
 
 职责角色：策划、场景设计、正文、事实审稿、叙述审稿、档案提取、素材研究。调度器决定步骤和预算，正文模型不能任意修改事实库。独立审稿可在固定草稿上并行，写入同一章节则串行。
 
+应用 Skill 资产从 [skills/catalog.json](../skills/catalog.json) 起步，IR-005 实现加载/能力限制和版本锁定；当前四份指令尚未接入模型。来源审查与朱雀证据口径见 [09](09-skill-research.md)，实际实施依赖见 [10](10-development-plan.md)。
+
 ## 3. 核心数据
 
 创作域的跨表实体包含 project_id；作品间不得因向量相似而串资料。外部研究域使用 source/platform/book/snapshot 标识，并通过显式知识版本授权供项目检索，不能混入 CanonFact。下面是逻辑模型，不是已执行 migration。

@@ -21,12 +21,32 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     validators = {}
     examples = {}
-    for name in ("chapter-task", "detection-record"):
+    documents = {
+        "chapter-task": root / "examples" / "chapter-task.json",
+        "detection-record": root / "examples" / "detection-record.json",
+        "skill-catalog": root / "skills" / "catalog.json",
+    }
+    for name, document_path in documents.items():
         schema = json.loads((root / "schemas" / f"{name}.schema.json").read_text("utf-8"))
         Draft202012Validator.check_schema(schema)
         validators[name] = Draft202012Validator(schema, format_checker=FormatChecker())
-        examples[name] = json.loads((root / "examples" / f"{name}.json").read_text("utf-8"))
+        examples[name] = json.loads(document_path.read_text("utf-8"))
         validators[name].validate(examples[name])
+
+    sources = json.loads((root / "research" / "skill-sources.json").read_text("utf-8"))["sources"]
+    source_ids = {item["id"] for item in sources}
+    if len(source_ids) != len(sources):
+        raise AssertionError("Duplicate research source ID")
+    skill_ids = set()
+    for item in examples["skill-catalog"]["skills"]:
+        if item["id"] in skill_ids:
+            raise AssertionError("Duplicate skill ID")
+        skill_ids.add(item["id"])
+        path = (root / item["path"]).resolve()
+        if not path.is_relative_to(root) or not path.is_file() or path.parent.name != item["id"]:
+            raise AssertionError(f"Invalid skill path: {item['path']}")
+        if not set(item["source_ids"]).issubset(source_ids):
+            raise AssertionError(f"Unknown source in skill: {item['id']}")
 
     # In-memory fixtures exercise constraints only. No report or result is created.
     synthetic = copy.deepcopy(examples["detection-record"])
@@ -85,6 +105,22 @@ def main() -> None:
         bad["generation"][field] = None
         expect_rejected("chapter-task", bad, case)
 
+    for field, value, case in (
+        ("runtime_status", "implemented", "catalog_cannot_claim_running_agent"),
+        ("evaluation_status", "passed", "catalog_cannot_claim_unrun_evaluation"),
+    ):
+        bad = copy.deepcopy(examples["skill-catalog"])
+        bad[field] = value
+        expect_rejected("skill-catalog", bad, case)
+    for field, value, case in (
+        ("writes_canon", True, "skill_cannot_directly_accept_canon"),
+        ("allowed_tools", ["upload_text"], "candidate_skill_cannot_gain_upload_tool"),
+        ("path", "../outside/SKILL.md", "catalog_cannot_reference_outside_path"),
+    ):
+        bad = copy.deepcopy(examples["skill-catalog"])
+        bad["skills"][0][field] = value
+        expect_rejected("skill-catalog", bad, case)
+
     local_links = 0
     markdown_files = list(root.rglob("*.md"))
     for path in markdown_files:
@@ -100,7 +136,8 @@ def main() -> None:
                 raise AssertionError(f"Missing local link: {path.name} -> {target}")
             local_links += 1
     print(json.dumps({
-        "status": "passed", "schemas_valid": 2, "design_examples_valid": 2,
+        "status": "passed", "schemas_valid": len(validators), "contract_documents_valid": len(documents),
+        "skill_paths_and_sources_valid": len(skill_ids),
         "synthetic_positive_cases": 2, "negative_cases_rejected": len(rejected),
         "negative_cases": rejected, "markdown_files": len(markdown_files),
         "local_links_checked": local_links,
