@@ -45,3 +45,16 @@ htmlcov/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Desktop prototype toolchains and local evidence
+target/
+src-tauri/binaries/
+src-tauri/gen/
+artifacts/
+output/
+.playwright-cli/
+*.spec
+src-tauri/icons/*
+!src-tauri/icons/source.svg
+!src-tauri/icons/icon.png
+!src-tauri/icons/icon.ico

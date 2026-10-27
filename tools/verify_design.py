@@ -5,9 +5,21 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 from pathlib import Path
 import re
 import sys
+
+
+def authored_markdown(root: Path):
+    """Prune installed dependencies and generated artifacts before traversing."""
+    excluded = {'.git', '.venv', 'venv', 'node_modules', '.cache', 'target',
+                'build', 'dist', 'artifacts', 'output', '__pycache__', '.playwright-cli'}
+    for directory, children, files in os.walk(root):
+        children[:] = [name for name in children if name not in excluded]
+        for name in sorted(files):
+            if name.endswith('.md'):
+                yield Path(directory) / name
 
 
 def main() -> None:
@@ -122,7 +134,7 @@ def main() -> None:
         expect_rejected("skill-catalog", bad, case)
 
     local_links = 0
-    markdown_files = list(root.rglob("*.md"))
+    markdown_files = list(authored_markdown(root))
     for path in markdown_files:
         content = path.read_text("utf-8")
         if "\ufffd" in content:
