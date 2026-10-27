@@ -59,6 +59,7 @@ flowchart TD
 | Project | id, title, language, genre, reader_profile_id, branch_id, active_revision |
 | ReaderProfile | segment, experience_promise, pacing_preferences, source_ids, assumptions, version |
 | DocumentVersion | id, parent_id, document_id, chapter_id(nullable), branch_id, content_hash, blob_path, status, created_by |
+| DraftSession | draft_id, document_id, branch_id, base_accepted_revision, writer_session_id, edit_seq, ack_seq, content_hash, persisted_at；缓冲/持久化/接受分离 |
 | TextDocument | id, project_id, document_kind, title, original_blob_ref, active_revision；独立文章无需章节号 |
 | RefinementJob | source_revision/hash, scope, mode, goals, protected_spans, connection_id, budget, status |
 | Scene | id, narrative_order, story_time_interval, pov_entity_id, plan_version, accepted_version |
@@ -66,8 +67,10 @@ flowchart TD
 | CharacterKnowledge | character_id, fact_id, mode(known/believed/suspected), acquired_event, source |
 | ReaderPromise | setup_span, expected_payoff, scope, target_window, status, payoff_span |
 | Entity | id, type, names/aliases, descriptions, protected_fields |
-| StylePreference | before/after refs, author_reason, scope, accepted_by, confidence, version |
-| SkillVersion | id, version, manifest_hash, instructions_hash, compatibility, examples_refs |
+| PreferenceEvent | document_version, before/after spans/hash, action, actor, reason；事实事件不自动成为有效偏好 |
+| StylePreference | event_refs, rule_text, scope/selectors, example_refs, status, confirmed_by, revision, conflicts_with |
+| PreferenceRelease | id, active_preference_versions, scope, created_at；ContextManifest 固定取用快照 |
+| SkillVersion | id, version, manifest_hash, instructions_hash, compatibility, examples_refs, activation_state, engineering_status, evaluation_profile/status；后四类字段待 IR-005c 迁移 |
 | ContextManifest | run_id, entries_with_versions, include/exclude_reasons, budgets, hash |
 | Run | id, idempotency_key, base_revision, status, stage, budget, cancellation, provider_metadata |
 | ReviewIssue | document_hash, span, exact_quote, category, severity, evidence_refs, suggestion |
@@ -82,6 +85,7 @@ flowchart TD
 | StateProjection | revision, story_checkpoint, entity_state, source_event_ids, extraction_watermark |
 | RelationEpisode | participants, witnessed_action, perceived_meaning, unresolved_part, evidence_span |
 | MemoryDependency | dependent_id, source_version_id, source_assertion_id, dependency_kind |
+| MemoryRebuild | project_id, branch_id, target_revision, memory_epoch, dirty_from, checkpoint, status, unresolved_conflicts；正文接受事务同时登记待办 |
 
 百万字记忆采用事件账本与可重建状态视图；关系、原文定位和有限关联查询先在本地关系库实现，不要求额外图数据库。写前检索和写后新增事实反查分别执行，详见 [11](11-longform-memory.md)。状态查询必须携带作品/分支/修订、故事时间、叙述位置及可见策略；作者秘密与正文上下文分离。
 
@@ -106,11 +110,17 @@ flowchart TD
 - 默认最多两轮修订，达到调用数、成本或耗时预算即暂停，不无限循环追分。
 - 修改旧章后相关运行基准过期，等待重新取资料。
 
+M3 / IR-008c 已承担最低失效策略：接受旧章/设定变更时原子标 dirty 并递增 epoch；早期保守暂停同分支全部正式记忆依赖任务。ready 水位必须经覆盖/冲突检查并条件更新，旧重建不能清除新 dirty。手写/草稿保存独立可用。M6 只优化依赖精度，详见 [RC 契约](16-plan-review-closure.md#retcon)。
+
+Skill 派发校验 activation_state：candidate/disabled 拒绝，experimental 需固定 hash 的范围授权，default 需适用评估记录。工程检查与效果状态分离，M3 可以执行实验而不伪造效果通过，见 [SK 契约](16-plan-review-closure.md#skills)。
+
 ## 5. 正式接受与文件一致性
 
 正文以内容 hash 命名的不可变文件保存，SQLite 保存版本引用、差异和事实。先写临时文件，校验 hash 后原子重命名，再数据库事务插入版本和状态变更。崩溃产生的未引用文件列入恢复检查，不自动删除用户原件。
 
 接受必须带 base_revision、candidate_hash、审查结果和 expected_current_version。事务内核对并更新正式指针。用户手工编辑形成新候选版本，异步模型结果留在旧基准分支。
+
+IR-001e 在同一引擎中实现独立草稿保存：按 draft/session/seq/hash 幂等提交，返回实际已持久化的 ACK；前端不能因旧序号确认就显示新缓冲已保存。750 ms 防抖、连续编辑 3 秒派发与 2 秒确认是待测健康环境目标；IME 组合态不作为已提交文本。离线/记忆 dirty 不妨碍保存，切章/退出失败保留缓冲。协议、存储耐久验证与 DR01–DR06 见 [草稿契约](16-plan-review-closure.md#drafts)。
 
 撤销创建一个恢复修订，明确恢复正文和哪些派生状态。若之后有手动编辑，先显示差异冲突，不能用“撤销模型”顺便丢掉作者新写的段落。
 
@@ -135,6 +145,11 @@ ConnectionManager 管理 OAuth/API Key 连接、续期和注销；UsagePolicy �
 | POST /projects | 创建作品，不调用外部模型 |
 | POST /projects/{id}/imports/preview | 返回编码/章节切分预览，原文件保留 |
 | POST /projects/{id}/documents | 导入独立文章并保留原件/转换记录 |
+| PUT /documents/{id}/drafts/{draft_id} | 按 writer_session_id、序号、基准、hash 保存草稿并返回持久化 ACK；旧基准保留候选并标冲突，不自动接受 |
+| GET /documents/{id}/drafts/{draft_id} | 查询最后已确认序号/hash/内容与恢复基准；重连不凭 UI 缓存猜保存成功 |
+| POST /projects/{id}/preference-events | 保存有版本出处和 actor 的接受/拒绝/手改事件，不自动激活规则 |
+| POST /projects/{id}/preferences/{id}/confirm | 作者确认规则/作用域和 expected_revision，产生新的偏好快照 |
+| POST /projects/{id}/preferences/{id}/revoke | 按版本撤回，失效相关缓存/待运行引用，保留历史正文 |
 | POST /documents/{id}/refinement-runs | 指定体裁、范围、档位、保护项和预算创建精修任务 |
 | GET /runs/{id}/refinement | 返回精修候选、差异、依赖组和处理覆盖 |
 | POST /documents/{id}/accept-refinement | 带基准版本和候选 hash 接受选中修改组，复核组合后接缝 |
@@ -150,6 +165,8 @@ ConnectionManager 管理 OAuth/API Key 连接、续期和注销；UsagePolicy �
 | POST /projects/{id}/exports | 导出指定接受版本和可选证据，不自动发布 |
 
 错误响应统一为 code、message、retryable、run_id；不能把失败包装成空成功。接口未实现，不向用户暗示已可调用。
+
+IR-023a/b 定义偏好事件、规则提议/编辑、列表与快照查询的完整请求 Schema，以上仅列关键边界；用户接受一次补丁不是自动确认风格。现有小说库与研究库仍隔离，偏好不会写 CanonFact。跨作品复用、冲突及撤回规则见 [PF 契约](16-plan-review-closure.md#preferences)。
 
 ## 8. 检测与外部搜索
 
