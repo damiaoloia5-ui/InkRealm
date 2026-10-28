@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from engine.library import Library, LibraryError
+from engine.library import Library, LibraryError, SCHEMA_VERSION
 
 
 def main():
@@ -13,6 +13,24 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('projects')
     commands.add_parser('audit')
+    commands.add_parser('migrate')
+    state = commands.add_parser('state')
+    state.add_argument('project')
+    state.add_argument('chapter')
+    for name in ('accept', 'withdraw'):
+        action = commands.add_parser(name)
+        action.add_argument('project')
+        action.add_argument('chapter')
+        action.add_argument('target', help='version ID for accept, event ID for withdraw')
+        action.add_argument('--base-revision', type=int, required=True)
+        action.add_argument('--expected-current', required=True, help='version ID or none')
+        action.add_argument('--request-id', required=True, help='32 lowercase hex characters; reuse on retry')
+        action.add_argument('--confirm-author', action='store_true')
+        if name == 'accept':
+            action.add_argument('--review', type=Path, required=True, help='author review JSON')
+            action.add_argument('--candidate-hash', required=True)
+        else:
+            action.add_argument('--reason', required=True)
     create = commands.add_parser('create-project')
     create.add_argument('title')
     chapters = commands.add_parser('chapters')
@@ -35,11 +53,25 @@ def main():
     export.add_argument('file', type=Path)
     args = parser.parse_args()
     try:
-        library = Library(args.directory)
+        library = Library(args.directory, upgrade=args.command == 'migrate')
         if args.command == 'projects':
             result = library.list_projects()
         elif args.command == 'audit':
             result = library.audit()
+        elif args.command == 'migrate':
+            result = {'schema_version': SCHEMA_VERSION, 'status': 'ready'}
+        elif args.command == 'state':
+            result = library.acceptance_state(args.project, args.chapter)
+        elif args.command in ('accept', 'withdraw'):
+            common = dict(base_revision=args.base_revision,
+                          expected_current_version=None if args.expected_current == 'none' else args.expected_current,
+                          request_id=args.request_id, author_confirmed=args.confirm_author)
+            if args.command == 'accept':
+                result = library.accept(args.project, args.chapter, args.target,
+                                        candidate_hash=args.candidate_hash,
+                                        review=json.loads(args.review.read_text('utf-8-sig')), **common)
+            else:
+                result = library.withdraw(args.project, args.chapter, args.target, reason=args.reason, **common)
         elif args.command == 'create-project':
             result = {'project_id': library.create_project(args.title)}
         elif args.command == 'chapters':
@@ -59,7 +91,7 @@ def main():
             result = {'exported': str(args.file), 'bytes': len(data)}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 2 if args.command == 'audit' and result['recovery_required'] else 0
-    except (LibraryError, OSError, sqlite3.Error) as exc:
+    except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
 

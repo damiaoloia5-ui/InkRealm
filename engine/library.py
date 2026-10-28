@@ -1,7 +1,8 @@
 """M1 immutable manuscript storage. No automatic acceptance or M0 migration."""
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -21,7 +22,11 @@ class IntegrityError(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 1
+class RevisionConflict(LibraryError):
+    pass
+
+
+SCHEMA_VERSION = 2
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -40,9 +45,29 @@ DDL = [
        BEGIN SELECT RAISE(ABORT, 'versions are immutable'); END''',
 ]
 
+ACCEPTANCE_DDL = [
+    '''CREATE TABLE chapter_heads (project_id TEXT NOT NULL, chapter_id TEXT NOT NULL,
+       version_id TEXT, PRIMARY KEY(project_id, chapter_id),
+       FOREIGN KEY(project_id,chapter_id) REFERENCES chapters(project_id,id),
+       FOREIGN KEY(project_id,chapter_id,version_id) REFERENCES versions(project_id,chapter_id,id))''',
+    '''CREATE TABLE acceptance_events (id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+       chapter_id TEXT NOT NULL, revision INTEGER NOT NULL, request_id TEXT NOT NULL,
+       fingerprint TEXT NOT NULL, operation TEXT NOT NULL CHECK(operation IN ('accept','withdraw')),
+       previous_version TEXT, version_id TEXT, target_event TEXT REFERENCES acceptance_events(id),
+       review TEXT NOT NULL, created_at TEXT NOT NULL,
+       UNIQUE(project_id,revision), UNIQUE(project_id,request_id),
+       FOREIGN KEY(project_id,chapter_id) REFERENCES chapters(project_id,id),
+       FOREIGN KEY(project_id,chapter_id,previous_version) REFERENCES versions(project_id,chapter_id,id),
+       FOREIGN KEY(project_id,chapter_id,version_id) REFERENCES versions(project_id,chapter_id,id))''',
+    '''CREATE TRIGGER acceptance_no_update BEFORE UPDATE ON acceptance_events
+       BEGIN SELECT RAISE(ABORT,'acceptance events are immutable'); END''',
+    '''CREATE TRIGGER acceptance_no_delete BEFORE DELETE ON acceptance_events
+       BEGIN SELECT RAISE(ABORT,'acceptance events are immutable'); END''',
+]
+
 
 class Library:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, upgrade=False):
         self.directory = Path(directory).resolve()
         # Never silently turn a prototype folder into the formal library.
         if (self.directory / 'prototype.sqlite3').exists():
@@ -52,12 +77,26 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
+            if version not in (0, 1, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
+            if version == 1:
+                if not upgrade:
+                    raise SchemaError('需要显式 migrate 升级 v1；升级前将保存数据库副本。')
+                backup_dir = self.directory / 'schema-backups'
+                backup_dir.mkdir(exist_ok=True)
+                backup = backup_dir / ('v1-' + uuid.uuid4().hex + '.sqlite3')
+                # BEGIN IMMEDIATE holds other writers while a separate reader snapshots v1.
+                with closing(sqlite3.connect(self.path)) as source, closing(sqlite3.connect(backup)) as dest:
+                    source.backup(dest)
+                    if dest.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                        raise IntegrityError('升级前数据库副本校验失败。')
             if version == 0:
                 if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
                     raise SchemaError('未标记版本的已有数据库不能自动初始化。')
                 for statement in DDL:
+                    db.execute(statement)
+            if version < SCHEMA_VERSION:
+                for statement in ACCEPTANCE_DDL:
                     db.execute(statement)
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
         with self.connection() as db:
@@ -179,7 +218,7 @@ class Library:
         if not isinstance(data, bytes):
             raise LibraryError('正文必须以原始 bytes 提交。')
         if status not in ('original', 'candidate') or not created_by.strip():
-            raise LibraryError('只允许原件或候选版本；作者接受事务尚未开放。')
+            raise LibraryError('导入只允许原件或候选；正式稿通过独立接受事务推进。')
         if status == 'original' and parent_id is not None:
             raise LibraryError('原件不能引用父版本。')
         version_id = uuid.uuid4().hex
@@ -212,6 +251,94 @@ class Library:
             return [dict(row) for row in db.execute(
                 'SELECT * FROM versions WHERE project_id=? AND chapter_id=? ORDER BY rowid',
                 (project_id, chapter_id))]
+
+    def acceptance_state(self, project_id, chapter_id):
+        with self.connection() as db:
+            db.execute('BEGIN')
+            project = self.project(db, project_id)
+            self.chapter(db, project_id, chapter_id)
+            head = db.execute('SELECT version_id FROM chapter_heads WHERE project_id=? AND chapter_id=?',
+                              (project_id, chapter_id)).fetchone()
+            events = [dict(row) for row in db.execute(
+                'SELECT * FROM acceptance_events WHERE project_id=? AND chapter_id=? ORDER BY revision',
+                (project_id, chapter_id))]
+        return {'base_revision': project['active_revision'],
+                'current_version': head['version_id'] if head else None, 'events': events}
+
+    def accept(self, project_id, chapter_id, version_id, *, base_revision,
+               expected_current_version, candidate_hash, review, request_id, author_confirmed=False):
+        if (not isinstance(review, dict) or review.get('decision') != 'approved'
+                or review.get('reviewer') != 'author' or review.get('reviewed_hash') != candidate_hash):
+            raise LibraryError('需要作者对当前候选 hash 的明确审查确认。')
+        return self._change_head(project_id, chapter_id, 'accept', version_id,
+                                 base_revision, expected_current_version, candidate_hash,
+                                 review, request_id, author_confirmed)
+
+    def withdraw(self, project_id, chapter_id, event_id, *, base_revision,
+                 expected_current_version, reason, request_id, author_confirmed=False):
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
+            raise LibraryError('撤回必须填写原因（最多 2000 字符）。')
+        return self._change_head(project_id, chapter_id, 'withdraw', event_id,
+                                 base_revision, expected_current_version, None,
+                                 {'reason': reason}, request_id, author_confirmed)
+
+    def _change_head(self, project_id, chapter_id, operation, target, base_revision,
+                     expected, digest, review, request_id, author_confirmed):
+        if author_confirmed is not True:
+            raise LibraryError('未确认作者操作；候选不会自动接受。')
+        if type(base_revision) is not int or base_revision < 0:
+            raise LibraryError('base_revision 必须为非负整数。')
+        self.identifier(request_id)
+        payload = json.dumps([chapter_id, operation, target, base_revision, expected, digest, review],
+                             sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+        fingerprint = hashlib.sha256(payload.encode()).hexdigest()
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            project = self.project(db, project_id)
+            self.chapter(db, project_id, chapter_id)
+            previous = db.execute('SELECT * FROM acceptance_events WHERE project_id=? AND request_id=?',
+                                  (project_id, request_id)).fetchone()
+            if previous:
+                if previous['fingerprint'] != fingerprint:
+                    raise RevisionConflict('该请求 ID 已用于不同操作。')
+                return dict(previous)  # Historical receipt, not a claim about the current head.
+            head = db.execute('SELECT version_id FROM chapter_heads WHERE project_id=? AND chapter_id=?',
+                              (project_id, chapter_id)).fetchone()
+            current = head['version_id'] if head else None
+            if project['active_revision'] != base_revision or current != expected:
+                raise RevisionConflict('正式稿已变化，请重新读取并审查；未覆盖当前稿。')
+            target_event = None
+            new_version = target
+            if operation == 'withdraw':
+                last = db.execute('SELECT * FROM acceptance_events WHERE project_id=? AND chapter_id=? '
+                                  'ORDER BY revision DESC LIMIT 1', (project_id, chapter_id)).fetchone()
+                if not last or last['id'] != target or last['operation'] != 'accept':
+                    raise RevisionConflict('只能撤回该章节最近一次仍生效的接受。')
+                target_event, new_version = target, last['previous_version']
+            if new_version is not None:
+                version = db.execute('SELECT * FROM versions WHERE project_id=? AND chapter_id=? AND id=?',
+                                     (project_id, chapter_id, new_version)).fetchone()
+                if version is None:
+                    raise LibraryError('版本不属于该章节。')
+                if operation == 'accept' and version['content_hash'] != digest:
+                    raise RevisionConflict('候选 hash 与已审查内容不一致。')
+                self.read_blob(project_id, version['content_hash'])
+            if operation == 'accept' and new_version == current:
+                raise RevisionConflict('该版本已是正式稿，无需重复接受。')
+            event_id, revision = uuid.uuid4().hex, base_revision + 1
+            db.execute('INSERT INTO acceptance_events VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (event_id, project_id, chapter_id, revision, request_id, fingerprint,
+                        operation, current, new_version, target_event,
+                        json.dumps(review, ensure_ascii=False, sort_keys=True),
+                        datetime.now(timezone.utc).isoformat()))
+            db.execute('INSERT INTO chapter_heads VALUES (?,?,?) ON CONFLICT(project_id,chapter_id) '
+                       'DO UPDATE SET version_id=excluded.version_id', (project_id, chapter_id, new_version))
+            changed = db.execute('UPDATE projects SET active_revision=? WHERE id=? AND active_revision=?',
+                                 (revision, project_id, base_revision))
+            if changed.rowcount != 1:
+                raise RevisionConflict('作品修订冲突。')
+            receipt = dict(db.execute('SELECT * FROM acceptance_events WHERE id=?', (event_id,)).fetchone())
+        return receipt
 
     def audit(self):
         """Report recovery work without mutating originals or accepting candidates."""
