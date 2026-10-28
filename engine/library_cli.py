@@ -1,5 +1,6 @@
 """Explicit-directory M1 storage entrypoint: python -m engine.library_cli."""
 import argparse
+import inspect
 import json
 from pathlib import Path
 import sqlite3
@@ -8,6 +9,7 @@ import sys
 from engine.library import Library, LibraryError, SCHEMA_VERSION
 from engine.library_backup import create_backup, verify_backup, restore_backup
 from engine.drafts import DraftStore
+from engine.preferences import PreferenceStore
 
 
 def main():
@@ -20,6 +22,16 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('preference-event', 'preference-propose', 'preference-change', 'preference-release',
+                 'preferences', 'preference-events', 'preference-release-state'):
+        preference = commands.add_parser(name)
+        preference.add_argument('project')
+        if name in ('preference-event', 'preference-propose', 'preference-change', 'preference-release'):
+            preference.add_argument('file', type=Path, help='UTF-8 JSON request')
+        if name == 'preference-change':
+            preference.add_argument('--confirm-author', action='store_true')
+        if name == 'preference-release-state':
+            preference.add_argument('release_id')
     for name in ('draft-start', 'drafts', 'draft-state', 'draft-save', 'draft-export', 'draft-recover'):
         draft = commands.add_parser(name)
         draft.add_argument('project')
@@ -96,7 +108,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command == 'drafts' or args.command.startswith('draft-'):
+        if args.command == 'preferences' or args.command.startswith('preference-'):
+            result = preference_command(PreferenceStore(library), args)
+        elif args.command == 'drafts' or args.command.startswith('draft-'):
             result = draft_command(DraftStore(library), args)
         elif args.command == 'projects':
             result = library.list_projects()
@@ -138,6 +152,27 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def preference_command(store, args):
+    if args.command == 'preferences':
+        return store.state(args.project)
+    if args.command == 'preference-events':
+        return store.events(args.project)
+    if args.command == 'preference-release-state':
+        return store.release_state(args.project, args.release_id)
+    payload = json.loads(args.file.read_text('utf-8-sig'))
+    if not isinstance(payload, dict) or 'author_confirmed' in payload:
+        raise LibraryError('请求必须为 JSON 对象；作者确认只能由命令行显式参数提供。')
+    method = {'preference-event': store.record_event, 'preference-propose': store.propose,
+              'preference-change': store.change, 'preference-release': store.release}[args.command]
+    if args.command == 'preference-change':
+        payload['author_confirmed'] = args.confirm_author
+    try:
+        inspect.signature(method).bind(args.project, **payload)
+    except TypeError as exc:
+        raise LibraryError('偏好请求字段缺失或包含不支持的字段。') from exc
+    return method(args.project, **payload)
 
 
 def draft_command(store, args):

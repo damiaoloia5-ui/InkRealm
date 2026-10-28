@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from engine.library import Library, LibraryError, RevisionConflict, IntegrityError, SchemaError, DDL, ACCEPTANCE_DDL
+from engine.library import Library, LibraryError, RevisionConflict, IntegrityError, SchemaError, DDL, ACCEPTANCE_DDL, SCHEMA_VERSION
 from engine.drafts import DraftStore
 from engine.library_backup import create_backup, restore_backup, verify_backup
 
@@ -215,7 +215,7 @@ class DraftTests(unittest.TestCase):
         backup, restored = self.root / 'backup', self.root / 'restore'
         create_backup(self.lib.directory, backup)
         manifest = verify_backup(backup)
-        self.assertEqual((manifest['schema_version'], manifest['drafts'], manifest['draft_saves']), (3, 1, 2))
+        self.assertEqual((manifest['schema_version'], manifest['drafts'], manifest['draft_saves']), (SCHEMA_VERSION, 1, 2))
         self.assertFalse(restore_backup(backup, restored)['requires_migration'])
         lib = Library(restored)
         store = DraftStore(lib)
@@ -250,7 +250,7 @@ class DraftTests(unittest.TestCase):
         upgraded = Library(old, upgrade=True)
         self.assertEqual(upgraded.list_projects()[0]['title'], 'preserved')
         with upgraded.connection() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 3)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA_VERSION)
             self.assertEqual(db.execute('SELECT count(*) FROM draft_sessions').fetchone()[0], 0)
 
     def test_killed_process_after_ack_recovers_confirmed_save(self):

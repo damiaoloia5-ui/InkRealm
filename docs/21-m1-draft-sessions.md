@@ -2,6 +2,8 @@
 
 2026-10-28，IR-001e。本轮提供 `DraftStore` 和本地 CLI，承接 [正式稿接受](19-m1-author-acceptance.md) 与 [整库快照](20-m1-backup-restore.md)。桌面原型仍使用 M0 存储，尚未切换到该协议。
 
+后续 IR-023a 已增加 [作者偏好与 schema v4](22-m1-preference-storage.md)。下文 v3 为草稿协议引入时的记录；当前新库为 v4，v1/v2/v3 须备份后显式 migrate，草稿协议保持不变。
+
 ## 保存协议
 
 每份草稿绑定作品、章节/document_id、分支、draft_id、writer_session_id、writer_kind、创建时的正式修订号与正式版本。创建要求基准仍是当前正式稿；相同 draft_id 和相同绑定可重试，不能将其重新绑定给别的章节或写者。作者和模型草稿必须使用不同 draft_id、各自写者会话；本地绑定校验用于防止误写，不能代替未来 HTTP 的身份/权限认证，writer_session_id 不是登录令牌。
