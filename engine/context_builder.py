@@ -93,8 +93,8 @@ class ContextPack:
     def model_payload(self): return self.record['model_payload']
 
     def require_dispatch(self):
-        raise ContextBlocked('memory_readiness_not_implemented',
-            {'generation_ready':False,'next_gate':'M3 revision/epoch readiness and final provider request budget'})
+        raise ContextBlocked('formal_dispatch_not_implemented',
+            {'generation_ready':False,'next_gate':'M3 workflow binding and final provider request budget'})
 
 
 class ContextBuilder:
@@ -199,3 +199,11 @@ class ContextBuilder:
         if current.encoded!=pack.encoded:
             raise RevisionConflict('上下文内容或来源已变化。')
         return True
+
+    def require_memory_ready(self, pack):
+        self.recheck(pack)
+        record=pack.record
+        state=MemoryReadiness(self.library).require_ready(record['project_id'],record['branch_id'])
+        if state!=record['readiness_snapshot']:
+            raise RevisionConflict('上下文绑定的记忆发布记录已变化。')
+        return state

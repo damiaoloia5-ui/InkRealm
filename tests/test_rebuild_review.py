@@ -154,6 +154,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(RebuildReview(Library(self.root/'restored')).submit(self.p,self.branch,request,author_confirmed=True),receipt)
         # Dedicated temporary fixture, never a user runtime directory.
         with self.lib.connection() as db:
+            db.execute('DROP TABLE memory_ready_releases')
             db.execute('DROP TABLE memory_retirements')
             db.execute('DROP TABLE rebuild_reviews'); db.execute('PRAGMA user_version=8')
         with self.assertRaises(SchemaError): Library(self.lib.directory)
@@ -200,6 +201,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_v8_migration_failure_rolls_back_with_backup(self):
         with self.lib.connection() as db:
+            db.execute('DROP TABLE memory_ready_releases')
             db.execute('DROP TABLE memory_retirements')
             db.execute('DROP TABLE rebuild_reviews'); db.execute('PRAGMA user_version=8')
         with patch('engine.library.REBUILD_REVIEW_DDL',['CREATE TABLE temporary_schema_probe (id INTEGER)','INVALID SQL']):

@@ -127,6 +127,7 @@ class RetirementTests(unittest.TestCase):
 
     def test_v9_explicit_migration_preserves_history(self):
         with self.lib.connection() as db:
+            db.execute('DROP TABLE memory_ready_releases')
             db.execute('DROP TABLE memory_retirements'); db.execute('PRAGMA user_version=9')
         with self.assertRaises(SchemaError): Library(self.lib.directory)
         Library(self.lib.directory,upgrade=True)

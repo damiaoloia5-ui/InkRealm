@@ -20,6 +20,8 @@ from engine.plans import PlanStore
 from engine.rebuild_review import RebuildReview
 from engine.memory_readiness import MemoryReadiness
 from engine.memory_retirement import MemoryRetirement
+from engine.memory_replay import MemoryReplay
+from engine.memory_release import MemoryRelease
 
 
 def main():
@@ -37,16 +39,16 @@ def main():
         withdrawal.add_argument('project'); withdrawal.add_argument('branch')
         withdrawal.add_argument('file',type=Path)
         if name=='memory-withdraw': withdrawal.add_argument('--confirm-author',action='store_true')
-    for name in ('rebuild-state','rebuild-jobs','rebuild-report','rebuild-history','rebuild-prepare','rebuild-review'):
+    for name in ('rebuild-state','rebuild-jobs','rebuild-report','rebuild-history','rebuild-prepare','rebuild-review','rebuild-replay','rebuild-publish'):
         rebuild = commands.add_parser(name)
         rebuild.add_argument('project')
         rebuild.add_argument('branch')
-        if name in ('rebuild-report','rebuild-history','rebuild-prepare'): rebuild.add_argument('--epoch',type=int,required=True)
+        if name in ('rebuild-report','rebuild-history','rebuild-prepare','rebuild-replay'): rebuild.add_argument('--epoch',type=int,required=True)
         if name=='rebuild-prepare':
             rebuild.add_argument('chapter')
             rebuild.add_argument('--start',type=int,required=True)
             rebuild.add_argument('--end',type=int,required=True)
-        if name=='rebuild-review':
+        if name in ('rebuild-review','rebuild-publish'):
             rebuild.add_argument('file',type=Path)
             rebuild.add_argument('--confirm-author',action='store_true')
     for name in ('plan-state', 'plan-versions', 'plan-version', 'plan-save', 'plan-revise', 'plan-select', 'plan-reference'):
@@ -253,6 +255,10 @@ def main():
 def rebuild_command(library, args):
     if args.command=='rebuild-state': return MemoryReadiness(library).state(args.project,args.branch)
     if args.command=='rebuild-jobs': return MemoryReadiness(library).jobs(args.project,args.branch)
+    if args.command=='rebuild-replay': return MemoryReplay(library).run(args.project,args.branch,epoch=args.epoch)
+    if args.command=='rebuild-publish':
+        return MemoryRelease(library).publish(args.project,args.branch,json.loads(args.file.read_text('utf-8-sig')),
+                                              author_confirmed=args.confirm_author)
     store = RebuildReview(library)
     if args.command=='rebuild-history': return store.history(args.project,args.branch,epoch=args.epoch)
     if args.command=='rebuild-report': return store.report(args.project,args.branch,epoch=args.epoch)

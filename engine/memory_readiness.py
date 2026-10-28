@@ -1,4 +1,4 @@
-"""Durable invalidation inspection and resumable checkpoints. Ready publication is closed."""
+"""Durable invalidation and evidence-bound readiness; model admission is separate."""
 import json
 
 from engine.library import LibraryError, RevisionConflict
@@ -21,10 +21,22 @@ class MemoryReadiness:
                           (project_id, branch_id)).fetchone()
         row = db.execute('SELECT * FROM branch_memory_state WHERE project_id=? AND branch_id=?',
                          (project_id, branch_id)).fetchone()
+        release=db.execute('SELECT * FROM memory_ready_releases WHERE project_id=? AND branch_id=? ORDER BY rowid DESC LIMIT 1',
+                           (project_id,branch_id)).fetchone()
+        ready=False
+        if release and row:
+            review_seq=db.execute('SELECT coalesce(max(rowid),0) FROM rebuild_reviews WHERE project_id=? AND branch_id=? AND epoch=?',
+                                  (project_id,branch_id,row['epoch'])).fetchone()[0]
+            job=db.execute('SELECT checkpoint_seq,status FROM memory_rebuilds WHERE project_id=? AND branch_id=? AND epoch=?',
+                           (project_id,branch_id,row['epoch'])).fetchone()
+            ready=bool(job and job['status'] not in ('failed','paused_budget','needs_input','superseded') and
+                (release['epoch'],release['manuscript_revision'],release['memory_revision'],release['review_seq'],release['checkpoint_seq'])==
+                (row['epoch'],project['active_revision'],head['revision'] if head else 0,review_seq,job['checkpoint_seq']))
         return {'project_id': project_id, 'branch_id': branch_id, 'epoch': row['epoch'] if row else 0,
                 'manuscript_revision': project['active_revision'], 'memory_revision': head['revision'] if head else 0,
-                'status': row['status'] if row else 'uninitialized',
-                'dirty_from': row['dirty_from'] if row else None, 'generation_ready': False}
+                'status': 'ready' if ready else row['status'] if row else 'uninitialized',
+                'dirty_from': row['dirty_from'] if row else None, 'generation_ready': False,
+                'memory_ready':ready,'ready_release_id':release['request_id'] if ready else None}
 
     def state(self, project_id, branch_id):
         with self.library.connection() as db:
@@ -83,4 +95,6 @@ class MemoryReadiness:
 
     def require_ready(self, project_id, branch_id):
         state = self.state(project_id, branch_id)
-        raise LibraryError(f"正式记忆尚未就绪（{state['status']}，epoch {state['epoch']}）；重建覆盖审查尚未实现。")
+        if not state['memory_ready']:
+            raise LibraryError(f"正式记忆尚未就绪（{state['status']}，epoch {state['epoch']}）；须完成审查、重放和作者发布。")
+        return state
