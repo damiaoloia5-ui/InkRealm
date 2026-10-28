@@ -2,6 +2,8 @@
 
 2026-10-28，IR-021a。本地服务/CLI 支持独立文章、原件映射和固定输入任务；尚未接入桌面精修室、模型执行或修改接受。承接 [精修设计](14-existing-text-refinement.md) 与 [备份恢复](20-m1-backup-restore.md)。
 
+后续 [IR-003a 故事记忆](24-m1-story-memory.md) 已增加 schema v6；下文 v5 为本阶段引入时的记录，文章协议保持不变，文章不直接写入小说记忆。
+
 ## 独立文章与现有小说版本
 
 `DocumentStore` 将独立文章存为 TextDocument，拥有 document_id、project_id、title、document_kind=article 和独立 active_revision。导入建立不可变 DocumentImport 与 DocumentVersion，修订初始为 0；不创建假章节，不推进小说正式稿或事实库。当前只提供原件版本，文章候选、接受/撤回和自动保存界面在 M3 接入。

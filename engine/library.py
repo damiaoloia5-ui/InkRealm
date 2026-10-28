@@ -10,6 +10,7 @@ import sqlite3
 import uuid
 from engine.preference_schema import PREFERENCE_DDL
 from engine.document_schema import DOCUMENT_DDL, DOCUMENT_BLOB_QUERY
+from engine.memory_schema import MEMORY_DDL
 
 
 class LibraryError(Exception):
@@ -28,7 +29,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -121,7 +122,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -147,6 +148,9 @@ class Library:
                     db.execute(statement)
             if version < 5:
                 for statement in DOCUMENT_DDL:
+                    db.execute(statement)
+            if version < 6:
+                for statement in MEMORY_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')

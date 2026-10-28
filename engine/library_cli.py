@@ -11,6 +11,7 @@ from engine.library_backup import create_backup, verify_backup, restore_backup
 from engine.drafts import DraftStore
 from engine.preferences import PreferenceStore
 from engine.documents import DocumentStore
+from engine.story_memory import MemoryStore
 
 
 def main():
@@ -23,6 +24,19 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('memory-state', 'memory-apply', 'memory-query', 'memory-record', 'memory-alias'):
+        memory = commands.add_parser(name)
+        memory.add_argument('project')
+        memory.add_argument('branch')
+        if name in ('memory-apply', 'memory-query', 'memory-alias'):
+            memory.add_argument('file', type=Path)
+        if name == 'memory-apply':
+            memory.add_argument('--confirm-author', action='store_true')
+        if name == 'memory-record':
+            memory.add_argument('record_id')
+        if name == 'memory-alias':
+            memory.add_argument('--name', required=True)
+            memory.add_argument('--speaker')
     for name in ('documents', 'article-import', 'article-info', 'article-export', 'article-map',
                  'refinement-create', 'refinement-state', 'document-source'):
         document = commands.add_parser(name)
@@ -129,7 +143,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command == 'documents' or args.command.startswith(('article-', 'refinement-', 'document-')):
+        if args.command.startswith('memory-'):
+            result = memory_command(MemoryStore(library), args)
+        elif args.command == 'documents' or args.command.startswith(('article-', 'refinement-', 'document-')):
             result = document_command(DocumentStore(library), args)
         elif args.command == 'preferences' or args.command.startswith('preference-'):
             result = preference_command(PreferenceStore(library), args)
@@ -175,6 +191,19 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def memory_command(store, args):
+    if args.command == 'memory-state':
+        return store.state(args.project, args.branch)
+    if args.command == 'memory-record':
+        return store.record(args.project, args.branch, args.record_id)
+    request = json.loads(args.file.read_text('utf-8-sig'))
+    if args.command == 'memory-apply':
+        return store.apply_delta(args.project, args.branch, request, author_confirmed=args.confirm_author)
+    if args.command == 'memory-alias':
+        return store.resolve_alias(args.project, args.branch, request, name=args.name, speaker_id=args.speaker)
+    return store.query(args.project, args.branch, request)
 
 
 def document_command(store, args):
