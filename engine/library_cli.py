@@ -15,6 +15,7 @@ from engine.story_memory import MemoryStore
 from engine.memory_extraction import MemoryExtractor, ExtractionScope
 from engine.skill_registry import canonical
 from engine.skill_outputs import validate_output, OutputError
+from engine.context_builder import ContextBuilder, ContextBlocked
 
 
 def main():
@@ -27,6 +28,10 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    context = commands.add_parser('context-build')
+    context.add_argument('project')
+    context.add_argument('branch')
+    context.add_argument('file', type=Path, help='UTF-8 context request JSON')
     for name in ('extraction-prepare', 'extraction-check', 'extraction-accept'):
         extraction = commands.add_parser(name)
         extraction.add_argument('file', type=Path, help='UTF-8 JSON request')
@@ -151,7 +156,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command.startswith('extraction-'):
+        if args.command == 'context-build':
+            result = context_command(ContextBuilder(library), args)
+        elif args.command.startswith('extraction-'):
             result = extraction_command(MemoryExtractor(library), args)
         elif args.command.startswith('memory-'):
             result = memory_command(MemoryStore(library), args)
@@ -198,9 +205,17 @@ def main():
             result = {'exported': str(args.file), 'bytes': len(data)}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 2 if args.command == 'audit' and result['recovery_required'] else 0
+    except ContextBlocked as exc:
+        print(json.dumps({'error':str(exc),'reason':exc.reason,'details':exc.details},ensure_ascii=False))
+        return 1
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def context_command(builder, args):
+    request = json.loads(args.file.read_text('utf-8-sig'))
+    return builder.build(args.project, args.branch, request).record
 
 
 def extraction_command(extractor, args):

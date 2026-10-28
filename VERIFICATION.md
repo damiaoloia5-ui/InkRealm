@@ -1,5 +1,12 @@
 # 设计包交付检查
 
+## M2 有界上下文 IR-004a（2026-10-28）
+
+- 修改前 b84a721/main 干净；增加只读 ContextBuilder/CLI，不迁移数据库，不改模型派发。显式场景实体、条件规则和必取记录绑定当前修订，作者审查与人物认知分别组装；作者出处仅留在 author_only 清单。
+- 19 项专项、完整 322 项 unittest 通过（78.590 秒）。覆盖未来认知、作者秘密、信念、耗尽状态、条件来源、超预算不截断、可选片段整块取舍、错引文、旧稿/并发变化、跨作品与定向回读。没有真实长稿、模型成本或语义结论。
+- lint/typecheck/build 通过；前端资源未变。4 Schema/4 契约/8 Skill/22 反例、45 Markdown/240 本地链接通过（本记录新增链接另计）。未改前端/打包入口，不重复原生/账户/浏览器测试。
+- [实现说明](docs/33-m2-bounded-context.md)。token 为 UTF-8 字节保守估算，provider tokenizer 未核验；只允许 model_payload 作为待用材料，完整记录含作者原文。generation_ready=false/require_dispatch 拒绝，仍需 M3 正式记忆就绪及最终请求预算门禁。下一项 IR-006p 基础规划。
+
 ## M2 增量记忆提取 IR-003b（2026-10-28）
 
 - 修改前 0b1dfbb/main 干净。增加固定章/选区快照、canon-propose 第八包、精确来源/引用检查、影响标签和作者选择接受，复用 schema v6 原子差量，不迁移数据库。
