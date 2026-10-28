@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import json
 import secrets
 import sqlite3
@@ -14,10 +13,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from engine.store import Store, Conflict
-from engine.subscription import AuthFailure, RESOURCE
+from engine.subscription import AuthFailure
 from engine.connections import ConnectionManager
 from engine.credential_vault import CredentialVault, VaultFailure
 from engine.usage_policy import UsagePolicy
+from engine.model_adapter import TextRequest, SubscriptionTextAdapter, ModelCall
 
 ORIGINS = ['http://127.0.0.1:1420', 'http://localhost:1420', 'http://tauri.localhost', 'tauri://localhost']
 
@@ -239,65 +239,20 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         current = subscription.status()
         if not current['eligible']:
             raise HTTPException(409, '需要有效的套餐授权，不会切换 API。')
-        text = '只回复：墨境连接测试完成。'
-        reservation = usage_policy.reserve(connection_id=current['id'], revision=current['revision'], model=payload.model,
-            input_hash=hashlib.sha256(text.encode()).hexdigest(), estimated_input_tokens=128, request_key=str(uuid.uuid4()))
-        try:
-            access = usage_policy.dispatch(reservation['id'])
-        except (AuthFailure, VaultFailure):
-            usage_policy.finish(reservation['id'], 'cancelled_before_dispatch')
-            raise
-        body = {'model': payload.model, 'input': [{'role': 'user', 'content': text}], 'store': False, 'stream': True}
+        request = TextRequest.create({'model': payload.model,
+            'input': [{'role': 'user', 'content': '只回复：墨境连接测试完成。'}], 'store': False, 'stream': True})
+        call = ModelCall(usage_policy, SubscriptionTextAdapter(timeout_seconds=45, max_output_chars=2000),
+                         request, estimated_input_tokens=128, request_key=str(uuid.uuid4()))
         app.state.probe_running = True
 
         async def generate():
-            completed = False
-            outcome, actual_usage, pause = 'incomplete', None, False
-            size = 0
+            from contextlib import aclosing
             try:
-                async with asyncio.timeout(45), httpx.AsyncClient(timeout=30) as client:
-                    async with client.stream('POST', RESOURCE + '/responses', json=body,
-                                             headers={'Authorization': 'Bearer ' + access}) as response:
-                        if response.status_code != 200:
-                            outcome = 'failed'
-                            pause = response.status_code in (401, 403, 429)
-                            yield event({'type': 'failed', 'message': f'服务返回 HTTP {response.status_code}；未完成，费用归属未知。'})
-                            return
-                        async for line in response.aiter_lines():
-                            if not line.startswith('data:') or line[5:].strip() == '[DONE]':
-                                continue
-                            data = json.loads(line[5:])
-                            kind = data.get('type')
-                            if kind == 'response.output_text.delta':
-                                delta = data.get('delta', '')
-                                size += len(delta)
-                                if size > 2000:
-                                    yield event({'type': 'incomplete', 'message': '超过原型输出上限，已停止读取；实际用量未知。'})
-                                    return
-                                yield event({'type': 'delta', 'text': delta})
-                            elif kind == 'response.completed':
-                                completed = True
-                                outcome = 'completed'
-                                result = data.get('response', {})
-                                actual_usage = result.get('usage')
-                                yield event({'type': 'completed', 'request_id': result.get('id'),
-                                             'usage': result.get('usage'), 'allocation': 'unknown'})
-                                return
-                            elif kind in ['response.failed', 'response.incomplete', 'error']:
-                                outcome = 'failed'
-                                error = data.get('error') or data.get('response', {}).get('error') or {}
-                                pause = isinstance(error, dict) and error.get('code') in ('subscription_sharing_usage_limit_exceeded', 'subscription_sharing_user_not_eligible')
-                                yield event({'type': 'failed', 'message': '服务返回未成功终态；不自动重试，实际用量未知。'})
-                                return
-                if not completed:
-                    yield event({'type': 'incomplete', 'message': '流提前结束，未收到完成确认。'})
-            except (httpx.HTTPError, ValueError, TimeoutError):
-                yield event({'type': 'incomplete', 'message': '网络、时限或响应错误；候选未完成，实际用量未知。'})
+                async with aclosing(call.stream()) as events:
+                    async for item in events:
+                        yield event(item)
             finally:
-                try:
-                    usage_policy.finish(reservation['id'], outcome, actual_usage, pause=pause)
-                finally:
-                    app.state.probe_running = False
+                app.state.probe_running = False
         return StreamingResponse(generate(), media_type='application/x-ndjson')
 
     return app

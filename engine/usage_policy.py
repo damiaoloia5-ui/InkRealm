@@ -114,7 +114,7 @@ class UsagePolicy:
             save(state)  # Persist first. If the process exits next, never replay this request automatically.
             return credential['access_token']
 
-    def finish(self, call_id, outcome, usage=None, *, pause=False):
+    def finish(self, call_id, outcome, usage=None, *, pause=False, diagnostics=None):
         if outcome not in ('completed', 'incomplete', 'failed', 'outcome_unknown', 'cancelled_before_dispatch'):
             raise AuthFailure('未知调用终态。')
         normalized = None
@@ -130,6 +130,12 @@ class UsagePolicy:
                 raise AuthFailure('调用终态与派发状态不一致。')
             call['state'] = outcome
             call['usage'] = normalized
+            if isinstance(diagnostics, dict):
+                call['diagnostics'] = {key: value for key, value in diagnostics.items()
+                    if key in ('category', 'error_code', 'error_param', 'request_id', 'http_request_id', 'body_shape')
+                    and isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_.:/-]{1,256}', value)}
+                if type(diagnostics.get('http_status')) is int:
+                    call['diagnostics']['http_status'] = diagnostics['http_status']
             call['finished_at'] = time.time()
             budget = state['budgets'][call['budget_id']]
             _, tokens = self._count(state, budget)

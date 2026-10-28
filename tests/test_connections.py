@@ -379,9 +379,10 @@ class ConnectionTests(unittest.TestCase):
         requests = []
         class Response:
             status_code = 200
-            async def aiter_lines(self):
-                yield 'data: ' + json.dumps({'type':'response.output_text.delta','delta':'合成测试'})
-                yield 'data: ' + json.dumps({'type':'response.completed','response':{'id':'fixture-response','usage':{'input_tokens':7,'output_tokens':4}}})
+            headers = {'content-type':'text/event-stream', 'x-request-id':'fixture-http'}
+            async def aiter_bytes(self):
+                yield ('data: ' + json.dumps({'type':'response.output_text.delta','delta':'合成测试'}) + '\n\n').encode()
+                yield ('data: ' + json.dumps({'type':'response.completed','response':{'id':'fixture-response', 'status':'completed', 'output':[{'type':'message','content':[{'type':'output_text','text':'合成测试'}]}], 'usage':{'input_tokens':7,'output_tokens':4}}}) + '\n\n').encode()
         class Client:
             async def __aenter__(self): return self
             async def __aexit__(self, *args): pass
@@ -390,7 +391,7 @@ class ConnectionTests(unittest.TestCase):
                 requests.append((method,url,kwargs))
                 yield Response()
         app = create_app(self.root / 'books', 'fixture-local-token', 12345, connection_manager=self.manager)
-        with TestClient(app, base_url='http://127.0.0.1:12345', headers={'Authorization':'Bearer fixture-local-token'}) as client, patch('engine.app.httpx.AsyncClient', return_value=Client()):
+        with TestClient(app, base_url='http://127.0.0.1:12345', headers={'Authorization':'Bearer fixture-local-token'}) as client, patch('engine.model_adapter.httpx.AsyncClient', return_value=Client()):
             result = client.post('/connection/probe', json={'model':'fixture-model','acknowledge_usage':True})
             events = [json.loads(line) for line in result.text.splitlines()]
             self.assertEqual(events[-1]['type'], 'completed')
@@ -398,6 +399,8 @@ class ConnectionTests(unittest.TestCase):
             call = list(self.vault.read()['calls'].values())[-1]
             self.assertEqual(call['usage'], {'input_tokens':7,'output_tokens':4})
             self.assertEqual(call['state'], 'completed')
+            self.assertEqual(call['diagnostics']['http_request_id'], 'fixture-http')
+            self.assertEqual(call['diagnostics']['request_id'], 'fixture-response')
             self.assertFalse(requests[0][2]['json']['store'])
             self.assertEqual(requests[0][1], 'https://api.openai.com/v1/responses')
             Response.status_code = 429
@@ -407,6 +410,29 @@ class ConnectionTests(unittest.TestCase):
             result = client.post('/connection/probe', json={'model':'fixture-model','acknowledge_usage':True})
             self.assertEqual(result.status_code, 409)
             self.assertEqual(len(requests), 2)
+
+    def test_unknown_model_stream_blocks_restart_until_acknowledged(self):
+        import asyncio
+        import httpx
+        from engine.model_adapter import ModelCall, TextRequest, SubscriptionTextAdapter
+        self.ready(calls=3)
+        async def run():
+            transport = httpx.MockTransport(lambda _: httpx.Response(200,
+                headers={'content-type':'text/event-stream'}, content=b'data: {"type":"response.output_text.delta","delta":"partial"}\n\n'))
+            request = TextRequest.create({'model':'fixture-model','input':[{'role':'user','content':'fixture'}], 'store':False,'stream':True})
+            call = ModelCall(self.policy, SubscriptionTextAdapter(transport=transport), request,
+                             estimated_input_tokens=128, request_key='fixture-interrupted-model')
+            return [event async for event in call.stream()]
+        events = asyncio.run(run())
+        self.assertEqual(events[-1]['outcome'], 'outcome_unknown')
+        restarted = UsagePolicy(self.make_manager())
+        self.assertEqual(restarted.status()['calls_used_or_reserved'], 1)
+        self.assertEqual(restarted.status()['pending'][0]['state'], 'outcome_unknown')
+        with self.assertRaises(AuthFailure): self.reserve(key='cannot-replay')
+        pending = restarted.status()['pending'][0]
+        restarted.acknowledge_interrupted(pending['id'], True)
+        self.assertEqual(restarted.status()['calls_used_or_reserved'], 1)
+        self.assertEqual(restarted.status()['pending'], [])
 
     def test_corrupt_vault_does_not_block_manuscript_health_or_save(self):
         app = create_app(self.root / 'books', 'fixture-local-token', 12345, connection_manager=self.manager)
