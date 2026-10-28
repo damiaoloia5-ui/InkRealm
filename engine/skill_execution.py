@@ -12,6 +12,8 @@ from engine.memory_extraction import ExtractionScope
 def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
                       protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None):
     inputs = context.record['inputs']
+    if context.record['skills'][0]['id']=='story-planning':
+        return canonical({'planning_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id']=='canon-propose':
         if not isinstance(memory_scope,ExtractionScope) or inputs.get('extraction_request')!=memory_scope.inputs():
             raise SkillError('记忆提取的发送选区与本地校验范围不一致。')
@@ -64,6 +66,8 @@ class SkillExecution:
 
     def _check(self, raw):
         scope = json.loads(self.scope)
+        if 'planning_input' in scope:
+            return validate_output('story-planning',raw,planning_input=scope['planning_input'])
         if 'memory_scope' in scope:
             return validate_output('canon-propose',raw,memory_scope=ExtractionScope(scope['memory_scope']))
         sources = {item['source_id']:SourceText(item['source_id'],item['version_id'],item['text']) for item in scope['sources']}

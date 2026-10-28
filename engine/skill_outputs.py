@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from engine.skill_registry import SkillError, canonical, digest, unique_keys
 from engine.refinement_router import meaning_signals
 from engine.memory_extraction import MemoryOutput
+from engine.plan_contract import PlanOutput, PlanningInput
 
 
 class OutputError(SkillError):
@@ -138,7 +139,7 @@ class MeaningOutput(Contract):
 OUTPUT_CONTRACTS = {'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
                     'article-review':ReviewOutput,'article-local-revision':RevisionOutput,
-                    'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput}
+                    'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput,'story-planning':PlanOutput}
 
 
 @dataclass(frozen=True)
@@ -196,7 +197,8 @@ def check_issue(issue, source, sources):
 
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
-                    protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None):
+                    protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
+                    planning_input=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -280,6 +282,22 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
             if memory_scope is None:
                 raise OutputError('记忆提取需要应用固定的章节/选区上下文。')
             memory_analysis=memory_scope.validate(value.memory_candidate)
+        elif isinstance(value,PlanOutput):
+            if planning_input is None: raise OutputError('规划需要固定的作者输入。')
+            basis=PlanningInput.model_validate(planning_input)
+            candidate=value.plan_candidate
+            if candidate.audience!=basis.audience: raise OutputError('规划不能擅自更换目标读者。')
+            chosen=basis.current_plan.chosen_direction_id if basis.current_plan else None
+            if candidate.chosen_direction_id!=chosen: raise OutputError('模型不能替作者选定或更换方向。')
+            if chosen is None and (candidate.arcs or candidate.chapters):
+                raise OutputError('先由作者选择方向，再展开总纲与近期章纲。')
+            if basis.current_plan:
+                if not set(basis.current_plan.protected_constraints).issubset(candidate.protected_constraints):
+                    raise OutputError('规划遗漏作者锁定的约束。')
+                if chosen is not None:
+                    old=next(item for item in basis.current_plan.directions if item.id==chosen)
+                    new=next(item for item in candidate.directions if item.id==chosen)
+                    if old!=new: raise OutputError('规划不能静默改写作者选定的故事承诺。')
         else:
             review = value.evidence_review
             if review.linked_document_version is not None and (source is None or review.linked_document_version != source.version_id):

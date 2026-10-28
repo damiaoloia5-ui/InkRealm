@@ -16,6 +16,7 @@ from engine.memory_extraction import MemoryExtractor, ExtractionScope
 from engine.skill_registry import canonical
 from engine.skill_outputs import validate_output, OutputError
 from engine.context_builder import ContextBuilder, ContextBlocked
+from engine.plans import PlanStore
 
 
 def main():
@@ -28,6 +29,13 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('plan-state', 'plan-versions', 'plan-version', 'plan-save', 'plan-revise', 'plan-select', 'plan-reference'):
+        plan = commands.add_parser(name)
+        plan.add_argument('project')
+        plan.add_argument('branch')
+        if name == 'plan-version': plan.add_argument('version')
+        elif name not in ('plan-state', 'plan-versions'): plan.add_argument('file', type=Path)
+        if name == 'plan-select': plan.add_argument('--confirm-author', action='store_true')
     context = commands.add_parser('context-build')
     context.add_argument('project')
     context.add_argument('branch')
@@ -156,7 +164,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command == 'context-build':
+        if args.command.startswith('plan-'):
+            result = plan_command(PlanStore(library), args)
+        elif args.command == 'context-build':
             result = context_command(ContextBuilder(library), args)
         elif args.command.startswith('extraction-'):
             result = extraction_command(MemoryExtractor(library), args)
@@ -211,6 +221,23 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def plan_command(store, args):
+    if args.command == 'plan-state': return store.state(args.project, args.branch)
+    if args.command == 'plan-versions': return store.versions(args.project, args.branch)
+    if args.command == 'plan-version': return store.version(args.project, args.branch, args.version)
+    request = json.loads(args.file.read_text('utf-8-sig'))
+    if not isinstance(request, dict) or 'author_confirmed' in request:
+        raise LibraryError('规划请求须为对象；作者确认只能由命令行参数提供。')
+    method = {'plan-save':store.save, 'plan-revise':store.revise,
+              'plan-select':store.select, 'plan-reference':store.generation_reference}[args.command]
+    if args.command == 'plan-select': request['author_confirmed'] = args.confirm_author
+    try:
+        inspect.signature(method).bind(args.project, args.branch, **request)
+    except TypeError as exc:
+        raise LibraryError('规划请求字段缺失或包含额外字段。') from exc
+    return method(args.project, args.branch, **request)
 
 
 def context_command(builder, args):

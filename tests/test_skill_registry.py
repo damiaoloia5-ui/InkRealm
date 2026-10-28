@@ -29,9 +29,9 @@ class SkillRegistryTests(unittest.TestCase):
     def inputs(self):
         return {'scene':{'id':'fixture-scene'}, 'character_knowledge':[], 'relationship_state':[], 'author_constraints':[]}
 
-    def test_actual_eight_skills_and_task_routing(self):
+    def test_actual_nine_skills_and_task_routing(self):
         registry = SkillRegistry(self.root)
-        self.assertEqual(len(registry.skills), 8)
+        self.assertEqual(len(registry.skills), 9)
         for task, expected in (('prose_draft','character-voice'), ('scene_design','character-voice'),
                                ('review','narrative-review'), ('local_revision','local-revision'),
                                ('evidence_review','detection-evidence-review')):

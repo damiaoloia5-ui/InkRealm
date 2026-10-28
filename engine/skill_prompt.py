@@ -3,6 +3,8 @@ from engine.model_adapter import TextRequest
 from engine.skill_registry import SkillError, canonical
 from engine.skill_outputs import OUTPUT_CONTRACTS
 from engine.refinement_router import TEXT_TYPES
+from engine.plan_contract import PlanningInput
+from pydantic import ValidationError
 
 
 def build_skill_request(registry, context, model):
@@ -17,10 +19,15 @@ def build_skill_request(registry, context, model):
     expected_roles = {'character-voice':'planner', 'narrative-review':'reviewer',
                       'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer',
                       'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer',
-                      'canon-propose':'reviewer'}
+                      'canon-propose':'reviewer','story-planning':'planner'}
     if set(skill['outputs']) != set(contract.model_fields) or skill['role'] != expected_roles[skill['id']]:
         raise SkillError('Skill 声明的角色或输出与当前契约冲突。')
     inputs = dict(record['inputs'])
+    if skill['id']=='story-planning':
+        try:
+            PlanningInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})
+        except ValidationError as exc:
+            raise SkillError('基础规划输入无效。') from exc
     if skill['id'] in ('article-review','article-local-revision') and inputs.get('text_type') not in TEXT_TYPES[1:]:
         raise SkillError('一般文章 Skill 需要明确的非小说体裁。')
     if skill['id']=='meaning-preservation-review' and inputs.get('text_type') not in TEXT_TYPES:
