@@ -12,6 +12,8 @@ from engine.memory_extraction import ExtractionScope
 def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
                       protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None):
     inputs = context.record['inputs']
+    if context.record['skills'][0]['id']=='scene-draft':
+        return canonical({'drafting_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id']=='story-planning':
         return canonical({'planning_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id']=='canon-propose':
@@ -66,6 +68,8 @@ class SkillExecution:
 
     def _check(self, raw):
         scope = json.loads(self.scope)
+        if 'drafting_input' in scope:
+            return validate_output('scene-draft',raw,drafting_input=scope['drafting_input'])
         if 'planning_input' in scope:
             return validate_output('story-planning',raw,planning_input=scope['planning_input'])
         if 'memory_scope' in scope:

@@ -1,5 +1,11 @@
 # 设计包交付检查
 
+## M3 场景初稿角色（2026-10-28）
+
+- 修改前 fcf98f5/main 干净；新增 scene-draft 候选 Skill、writer/draft 角色、正文输出契约和实验执行。见 [说明](docs/40-m3-scene-draft-skill.md)。
+- 7项专项和395项完整 unittest 通过（76.871秒）；lint/typecheck/build通过。新增专用结构化工程样本并补齐角色阶段映射后完成回归，未放宽输入校验。订阅 SSE 使用离线夹具，没有真实推理调用。
+- skill-creator quick_validate 在 UTF-8 模式下通过；初次因 Windows 默认 GBK 读取中文失败。设计校验含10项 Skill，正式运行器和文学效果仍待验证。无数据库或前端变更，未重打安装包。
+
 ## M3 结构化事件重放与记忆水位（2026-10-28）
 
 - 修改前 277b3df/main 干净。schema v11、结构化重放、作者发布和当前就绪状态已接入本地服务/CLI；ContextBuilder 可复查发布绑定，正式模型派发仍关闭。见 [实现说明](docs/39-m3-memory-ready.md)。

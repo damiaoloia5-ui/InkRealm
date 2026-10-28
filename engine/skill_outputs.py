@@ -10,6 +10,7 @@ from engine.skill_registry import SkillError, canonical, digest, unique_keys
 from engine.refinement_router import meaning_signals
 from engine.memory_extraction import MemoryOutput
 from engine.plan_contract import PlanOutput, PlanningInput
+from engine.scene_draft import DraftOutput, SceneDraftInput
 
 
 class OutputError(SkillError):
@@ -139,7 +140,8 @@ class MeaningOutput(Contract):
 OUTPUT_CONTRACTS = {'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
                     'article-review':ReviewOutput,'article-local-revision':RevisionOutput,
-                    'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput,'story-planning':PlanOutput}
+                    'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput,'story-planning':PlanOutput,
+                    'scene-draft':DraftOutput}
 
 
 @dataclass(frozen=True)
@@ -198,7 +200,7 @@ def check_issue(issue, source, sources):
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
                     protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
-                    planning_input=None):
+                    planning_input=None, drafting_input=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -282,6 +284,13 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
             if memory_scope is None:
                 raise OutputError('记忆提取需要应用固定的章节/选区上下文。')
             memory_analysis=memory_scope.validate(value.memory_candidate)
+        elif isinstance(value,DraftOutput):
+            if drafting_input is None: raise OutputError('正文初稿需要固定的章纲与上下文输入。')
+            basis=SceneDraftInput.model_validate(drafting_input)
+            candidate=value.draft_candidate
+            if (candidate.plan_version_id,candidate.chapter_node_id,candidate.context_hash)!=(basis.plan_version_id,basis.chapter.id,basis.context_hash):
+                raise OutputError('正文初稿引用了错误的规划或上下文。')
+            preview=candidate.content
         elif isinstance(value,PlanOutput):
             if planning_input is None: raise OutputError('规划需要固定的作者输入。')
             basis=PlanningInput.model_validate(planning_input)

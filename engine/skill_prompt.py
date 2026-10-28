@@ -4,6 +4,7 @@ from engine.skill_registry import SkillError, canonical
 from engine.skill_outputs import OUTPUT_CONTRACTS
 from engine.refinement_router import TEXT_TYPES
 from engine.plan_contract import PlanningInput
+from engine.scene_draft import SceneDraftInput
 from pydantic import ValidationError
 
 
@@ -19,10 +20,15 @@ def build_skill_request(registry, context, model):
     expected_roles = {'character-voice':'planner', 'narrative-review':'reviewer',
                       'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer',
                       'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer',
-                      'canon-propose':'reviewer','story-planning':'planner'}
+                      'canon-propose':'reviewer','story-planning':'planner','scene-draft':'writer'}
     if set(skill['outputs']) != set(contract.model_fields) or skill['role'] != expected_roles[skill['id']]:
         raise SkillError('Skill 声明的角色或输出与当前契约冲突。')
     inputs = dict(record['inputs'])
+    if skill['id']=='scene-draft':
+        try:
+            SceneDraftInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})
+        except ValidationError as exc:
+            raise SkillError('场景正文输入无效。') from exc
     if skill['id']=='story-planning':
         try:
             PlanningInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})

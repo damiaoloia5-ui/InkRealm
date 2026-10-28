@@ -66,8 +66,8 @@ class SkillSpec(Strict):
     id: Annotated[str, Field(pattern=r'^[a-z][a-z0-9-]{0,63}$')]
     version: Annotated[str, Field(pattern=r'^[0-9]+\.[0-9]+\.[0-9]+$')]
     path: Annotated[str, Field(pattern=r'^skills/[a-z][a-z0-9-]*/SKILL\.md$')]
-    role: Literal['planner', 'reviewer', 'editor', 'evidence_reviewer']
-    stage: Literal['before_draft', 'after_draft', 'revision', 'after_detection']
+    role: Literal['planner', 'reviewer', 'editor', 'evidence_reviewer', 'writer']
+    stage: Literal['before_draft', 'after_draft', 'revision', 'after_detection', 'draft']
     required_inputs: Strings
     outputs: Strings
     allowed_tools: Annotated[list[str], Field(max_length=0)]
@@ -90,7 +90,7 @@ class SkillSpec(Strict):
                 raise ValueError('重复声明。')
         if self.path != f'skills/{self.id}/SKILL.md':
             raise ValueError('包路径与标识不匹配。')
-        stages = {'planner':'before_draft', 'reviewer':'after_draft', 'editor':'revision', 'evidence_reviewer':'after_detection'}
+        stages = {'planner':'before_draft', 'reviewer':'after_draft', 'editor':'revision', 'evidence_reviewer':'after_detection','writer':'draft'}
         if stages[self.role] != self.stage:
             raise ValueError('角色与阶段冲突。')
         return self
