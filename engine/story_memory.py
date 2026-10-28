@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from engine.library import LibraryError, IntegrityError, RevisionConflict
 from engine.memory_contract import MemoryDelta, MemoryQuery
 from engine.readiness_schema import invalidate
+from engine.retirement_schema import retired_ids
 
 MAX_QUERY_RECORDS = 4096
 
@@ -127,8 +128,10 @@ class MemoryStore:
             if delta.base_revision != project['active_revision'] or delta.expected_memory_revision != revision:
                 raise RevisionConflict('正文或记忆修订已变化，请重新审查。')
             new = {record['id']: record for record in payload['records']}
+            retired = retired_ids(db,project_id,branch_id)
             existing = {}
             def target(identifier):
+                if identifier in retired: raise LibraryError('已撤回记忆不能作为新记录的依赖。')
                 if identifier in new:
                     return new[identifier]
                 if identifier not in existing:
@@ -213,7 +216,10 @@ class MemoryStore:
                              (project_id, branch_id, identifier)).fetchone()
             if row is None:
                 raise LibraryError('记忆记录不属于该作品/分支。')
-            return {**dict(row), 'payload': json.loads(row['payload'])}
+            withdrawal=db.execute('SELECT revision,reason FROM memory_retirements WHERE project_id=? AND branch_id=? AND record_id=?',
+                                  (project_id,branch_id,identifier)).fetchone()
+            return {**dict(row), 'payload': json.loads(row['payload']),
+                    'withdrawal':dict(withdrawal) if withdrawal else None}
 
     def _snapshot(self, db, project_id, branch_id, query, *, alias_name=None, speaker_id=None):
         project = self._branch(db, project_id, branch_id)
@@ -224,6 +230,8 @@ class MemoryStore:
                           'WHERE r.project_id=? AND r.branch_id=? AND r.revision<=? AND b.base_revision<=? ORDER BY r.rowid',
                           (project_id, branch_id, query.memory_revision, query.base_revision))
         records = {item['id']: item for item in (json.loads(row['payload']) for row in rows)}
+        retired = retired_ids(db,project_id,branch_id,memory_revision=query.memory_revision,base_revision=query.base_revision)
+        records = {key:value for key,value in records.items() if key not in retired}
         scope = set(query.entity_ids) if query.policy == 'author_audit' else {query.character_id}
         if speaker_id is not None:
             scope.add(speaker_id)

@@ -10,6 +10,7 @@ from pydantic import Field, ValidationError
 from engine.memory_contract import Contract, Record, Evidence, Id, Text, Tick
 from engine.library import LibraryError, RevisionConflict
 from engine.story_memory import MemoryStore
+from engine.retirement_schema import retired_ids
 from engine.skill_registry import SkillError, canonical
 
 
@@ -166,9 +167,11 @@ class MemoryExtractor:
             if sum(span['end']-span['start'] for span in selected)>30000:
                 raise LibraryError('单次最多提取 3 万字符，请缩小范围，不自动截断。')
             existing=[]
+            retired=retired_ids(db,project_id,branch_id)
             evidence_cache={version['content_hash']:text}
             for identifier in existing_ids:
                 self.library.identifier(identifier)
+                if identifier in retired: raise LibraryError('已撤回记忆不能进入提取上下文。')
                 row=db.execute('SELECT payload FROM memory_records WHERE project_id=? AND branch_id=? AND id=?',
                                (project_id,branch_id,identifier)).fetchone()
                 if not row: raise LibraryError('所选旧记忆不属于本作品/分支。')

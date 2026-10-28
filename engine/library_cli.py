@@ -19,6 +19,7 @@ from engine.context_builder import ContextBuilder, ContextBlocked
 from engine.plans import PlanStore
 from engine.rebuild_review import RebuildReview
 from engine.memory_readiness import MemoryReadiness
+from engine.memory_retirement import MemoryRetirement
 
 
 def main():
@@ -31,6 +32,11 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('memory-withdraw-preview','memory-withdraw'):
+        withdrawal=commands.add_parser(name)
+        withdrawal.add_argument('project'); withdrawal.add_argument('branch')
+        withdrawal.add_argument('file',type=Path)
+        if name=='memory-withdraw': withdrawal.add_argument('--confirm-author',action='store_true')
     for name in ('rebuild-state','rebuild-jobs','rebuild-report','rebuild-history','rebuild-prepare','rebuild-review'):
         rebuild = commands.add_parser(name)
         rebuild.add_argument('project')
@@ -178,7 +184,12 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command.startswith('rebuild-'):
+        if args.command in ('memory-withdraw-preview','memory-withdraw'):
+            request=json.loads(args.file.read_text('utf-8-sig'))
+            service=MemoryRetirement(library)
+            result=(service.preview(args.project,args.branch,request) if args.command=='memory-withdraw-preview' else
+                    service.withdraw(args.project,args.branch,request,author_confirmed=args.confirm_author))
+        elif args.command.startswith('rebuild-'):
             result = rebuild_command(library, args)
         elif args.command.startswith('plan-'):
             result = plan_command(PlanStore(library), args)

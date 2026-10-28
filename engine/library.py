@@ -14,6 +14,7 @@ from engine.memory_schema import MEMORY_DDL
 from engine.plan_schema import PLAN_DDL
 from engine.readiness_schema import READINESS_DDL, seed_existing, invalidate
 from engine.rebuild_review_schema import REBUILD_REVIEW_DDL
+from engine.retirement_schema import RETIREMENT_DDL
 
 
 class LibraryError(Exception):
@@ -32,7 +33,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -125,7 +126,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -164,6 +165,9 @@ class Library:
                 seed_existing(db)
             if version < 9:
                 for statement in REBUILD_REVIEW_DDL:
+                    db.execute(statement)
+            if version < 10:
+                for statement in RETIREMENT_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')

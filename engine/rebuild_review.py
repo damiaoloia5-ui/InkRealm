@@ -11,6 +11,7 @@ from engine.memory_contract import Contract, Id, Text, Tick
 from engine.memory_readiness import MemoryReadiness
 from engine.story_memory import MemoryStore
 from engine.skill_registry import canonical, digest
+from engine.retirement_schema import retired_ids
 
 Hash = Annotated[str, Field(pattern=r'^[0-9a-f]{64}$')]
 
@@ -173,6 +174,8 @@ class RebuildReview:
             records = {row['id']:json.loads(row['payload']) for row in self._bounded(db,
                 'SELECT id,payload FROM memory_records WHERE project_id=? AND branch_id=? ORDER BY rowid',
                 (project_id,branch_id),50000)}
+            retired=retired_ids(db,project_id,branch_id)
+            records={key:value for key,value in records.items() if key not in retired}
             rows = self._bounded(db,'SELECT * FROM rebuild_reviews WHERE project_id=? AND branch_id=? AND epoch=? '
                 'ORDER BY rowid',(project_id,branch_id,epoch),100000)
             superseded = {row['supersedes'] for row in rows if row['supersedes']}
