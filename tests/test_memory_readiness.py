@@ -126,6 +126,7 @@ class ReadinessTests(unittest.TestCase):
         self.accept()
         # Synthetic v7 fixture: remove only new v8 tables in this temporary test library.
         with self.lib.connection() as db:
+            db.execute('DROP TABLE rebuild_reviews')
             db.execute('DROP TABLE memory_rebuilds')
             db.execute('DROP TABLE branch_memory_state')
             db.execute('PRAGMA user_version=7')

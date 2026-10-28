@@ -17,6 +17,8 @@ from engine.skill_registry import canonical
 from engine.skill_outputs import validate_output, OutputError
 from engine.context_builder import ContextBuilder, ContextBlocked
 from engine.plans import PlanStore
+from engine.rebuild_review import RebuildReview
+from engine.memory_readiness import MemoryReadiness
 
 
 def main():
@@ -29,6 +31,18 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('rebuild-state','rebuild-jobs','rebuild-report','rebuild-history','rebuild-prepare','rebuild-review'):
+        rebuild = commands.add_parser(name)
+        rebuild.add_argument('project')
+        rebuild.add_argument('branch')
+        if name in ('rebuild-report','rebuild-history','rebuild-prepare'): rebuild.add_argument('--epoch',type=int,required=True)
+        if name=='rebuild-prepare':
+            rebuild.add_argument('chapter')
+            rebuild.add_argument('--start',type=int,required=True)
+            rebuild.add_argument('--end',type=int,required=True)
+        if name=='rebuild-review':
+            rebuild.add_argument('file',type=Path)
+            rebuild.add_argument('--confirm-author',action='store_true')
     for name in ('plan-state', 'plan-versions', 'plan-version', 'plan-save', 'plan-revise', 'plan-select', 'plan-reference'):
         plan = commands.add_parser(name)
         plan.add_argument('project')
@@ -164,7 +178,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command.startswith('plan-'):
+        if args.command.startswith('rebuild-'):
+            result = rebuild_command(library, args)
+        elif args.command.startswith('plan-'):
             result = plan_command(PlanStore(library), args)
         elif args.command == 'context-build':
             result = context_command(ContextBuilder(library), args)
@@ -221,6 +237,18 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def rebuild_command(library, args):
+    if args.command=='rebuild-state': return MemoryReadiness(library).state(args.project,args.branch)
+    if args.command=='rebuild-jobs': return MemoryReadiness(library).jobs(args.project,args.branch)
+    store = RebuildReview(library)
+    if args.command=='rebuild-history': return store.history(args.project,args.branch,epoch=args.epoch)
+    if args.command=='rebuild-report': return store.report(args.project,args.branch,epoch=args.epoch)
+    if args.command=='rebuild-prepare':
+        return store.prepare(args.project,args.branch,epoch=args.epoch,chapter_id=args.chapter,start=args.start,end=args.end)
+    return store.submit(args.project,args.branch,json.loads(args.file.read_text('utf-8-sig')),
+                        author_confirmed=args.confirm_author)
 
 
 def plan_command(store, args):
