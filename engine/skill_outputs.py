@@ -200,7 +200,7 @@ def check_issue(issue, source, sources):
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
                     protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
-                    planning_input=None, drafting_input=None):
+                    planning_input=None, drafting_input=None, voice_owners=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -232,6 +232,8 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                     raise OutputError('声音方案引用了未指定的人物。')
                 for evidence in item.evidence_refs:
                     check_evidence(evidence, sources)
+                    if voice_owners is not None and voice_owners.get(evidence.source_id)!=item.character_id:
+                        raise OutputError('声音约束不能引用其他人物的认知来源。')
         elif isinstance(value, RevisionOutput):
             candidate = value.revision_candidate
             if candidate.base_hash != source.sha256:

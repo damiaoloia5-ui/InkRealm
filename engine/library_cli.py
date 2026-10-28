@@ -41,6 +41,7 @@ def main():
     scene.add_argument('project'); scene.add_argument('branch'); scene.add_argument('file',type=Path)
     scene.add_argument('--model',required=True)
     scene.add_argument('--skill-root',type=Path,default=Path(__file__).resolve().parents[1])
+    scene.add_argument('--runtime-directory',type=Path)
     for name in ('scene-save','scene-accept'):
         candidate=commands.add_parser(name)
         candidate.add_argument('project'); candidate.add_argument('chapter'); candidate.add_argument('file',type=Path)
@@ -203,7 +204,8 @@ def main():
             with args.file.open('rb') as source: raw = source.read(2_000_001)
             if len(raw)>2_000_000: raise LibraryError('场景请求文件超过上限。')
             request=json.loads(raw,object_pairs_hook=unique_keys)
-            result=SceneRunner(library,SkillRegistry(args.skill_root)).prepare(
+            runtime=SkillRuntime(args.runtime_directory) if args.runtime_directory else None
+            result=SceneRunner(library,SkillRegistry(args.skill_root),runtime).prepare(
                 args.project,args.branch,request,model=args.model).record
         elif args.command in ('scene-save','scene-accept'):
             with args.file.open('rb') as source: raw=source.read(2_000_001)

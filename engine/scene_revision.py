@@ -100,7 +100,8 @@ class SceneRevision:
         reference=SourceText('context:'+basis['context_hash'],basis['context_hash'],canonical(material))
         sources=sorted([source_record(source),source_record(reference)],key=lambda s:s['source_id'])
         common={'adjacent_context':reference.text,'author_constraints':basis['author_constraints'],
-                'evidence_sources':sources,'protected_spans':protected,'unresolved':parent['unresolved']}
+                'evidence_sources':sources,'protected_spans':protected,'unresolved':parent['unresolved'],
+                'voice_constraints':basis.get('voice_constraints',[])}
         issues=[]
         if stage=='review':
             task='review'

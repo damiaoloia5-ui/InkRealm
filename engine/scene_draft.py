@@ -18,9 +18,13 @@ class SceneDraftInput(Contract):
     context_material: Annotated[dict,Field(max_length=16)]
     scene_intent: Text
     target_characters: Annotated[int,Field(ge=100,le=10000)]
+    voice_constraints: Annotated[list[dict],Field(max_length=64)] = Field(default_factory=list)
 
     @model_validator(mode='after')
     def material(self):
+        from engine.skill_outputs import VoiceConstraint
+        voices=[VoiceConstraint.model_validate(item) for item in self.voice_constraints]
+        if len({v.character_id for v in voices})!=len(voices): raise ValueError('人物声音约束重复。')
         material=self.context_material
         allowed={'scene','author_constraints','visibility','facts','claims','knowledge','triggered_rules','optional_excerpts','absence_means'}
         if set(material)!=allowed or self.context_hash!=digest(canonical(material)):
@@ -28,6 +32,8 @@ class SceneDraftInput(Contract):
         if material['visibility'] not in ('author_audit','character') or material['absence_means']!='unknown_not_false':
             raise ValueError('正文视角策略无效。')
         SceneDependencies.model_validate(material['scene'])
+        if any(v.character_id not in material['scene']['entity_ids'] for v in voices):
+            raise ValueError('声音约束人物不在场景范围内。')
         for name in ('facts','claims','knowledge','triggered_rules','optional_excerpts','author_constraints'):
             if not isinstance(material[name],list) or len(material[name])>4096: raise ValueError('材料列表无效。')
         for item in material['facts']:

@@ -27,6 +27,7 @@ class SceneRunRequest(Contract):
     context_request: ContextRequest | None = None
     bootstrap_budget: ContextBudget | None = None
     preference_genres: Annotated[list[Text],Field(max_length=64)] = Field(default_factory=list)
+    voice_call_id: Id | None = None
 
     @model_validator(mode='after')
     def mode(self):
@@ -44,8 +45,9 @@ class SceneRunScope:
 
 
 class SceneRunner:
-    def __init__(self, library, registry):
+    def __init__(self, library, registry, runtime=None):
         self.library, self.registry = library, registry
+        self.runtime=runtime
         self.plans, self.builder = PlanStore(library), ContextBuilder(library)
 
     def prepare(self, project_id, branch_id, raw, *, model):
@@ -53,6 +55,23 @@ class SceneRunner:
             request = SceneRunRequest.model_validate(raw)
         except ValidationError as exc:
             raise LibraryError('场景运行请求字段无效。') from exc
+        if request.voice_call_id is not None:
+            if self.runtime is None: raise LibraryError('读取人物声音结果需要原 Skill 运行库。')
+            from engine.scene_voice import SceneVoice
+            base=self.prepare(project_id,branch_id,{**request.model_dump(),'voice_call_id':None},model=model)
+            voices,voice_hash=SceneVoice(self.library,self.registry).resolve(self.runtime,request.voice_call_id,base)
+            record=base.record
+            context=self.registry.prepare('scene_draft',{**record['skill_context']['inputs'],'voice_constraints':voices})
+            outgoing=build_skill_request(self.registry,context,model)
+            estimate=len(outgoing.encoded.encode('utf-8'))
+            if estimate>record['budget']['input_tokens']:
+                raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':record['budget']['input_tokens']})
+            record.update(request=request.model_dump(),skill_context=context.record,request_hash=outgoing.fingerprint,
+                          voice_scope_hash=voice_hash)
+            record['budget']['estimated_input_tokens']=estimate
+            encoded=canonical(record)
+            if len(encoded.encode('utf-8'))>2_000_000: raise LibraryError('声音与正文运行快照超过上限。')
+            return SceneRunScope(encoded)
         reference = self.plans.generation_reference(project_id,branch_id,version_id=request.version_id,
             expected_plan_revision=request.expected_plan_revision,chapter_node_id=request.chapter_node_id)
         context = None
@@ -117,12 +136,13 @@ class SceneRunner:
         return True
 
     def execution(self, scope, runtime, policy, adapter, *, profile_id, run_id, request_key):
-        self.recheck(scope)
+        checker=SceneRunner(self.library,self.registry,runtime)
+        checker.recheck(scope)
         record = scope.record
         context = self.registry.prepare('scene_draft',record['skill_context']['inputs'])
         return SkillExecution(runtime,self.registry,policy,adapter,context,profile_id=profile_id,
             project_id=record['project_id'],model=record['model'],run_id=run_id,request_key=request_key,
-            estimated_input=record['budget']['estimated_input_tokens'],scope_check=lambda:self.recheck(scope),
+            estimated_input=record['budget']['estimated_input_tokens'],scope_check=lambda:checker.recheck(scope),
             workflow_scope=record)
 
     def result(self, runtime, call_id):
@@ -134,7 +154,7 @@ class SceneRunner:
         if len(scopes)==1 and scopes[0].get('kind')=='scene_draft_run_v1' and len(checked)==1:
             try:
                 scope = SceneRunScope(canonical(scopes[0]))
-                self.recheck(scope)
+                SceneRunner(self.library,self.registry,runtime).recheck(scope)
                 context = self.registry.prepare('scene_draft',scopes[0]['skill_context']['inputs'])
                 current = runtime.result_eligible(self.registry,context,call_id)
             except (LibraryError,SkillError):

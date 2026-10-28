@@ -11,7 +11,8 @@ from engine.library import LibraryError
 
 
 def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
-                      protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None):
+                      protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
+                      voice_owners=None):
     inputs = context.record['inputs']
     if context.record['skills'][0]['id']=='scene-draft':
         return canonical({'drafting_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
@@ -52,7 +53,7 @@ def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_iss
     return canonical({'source_id':source.source_id if source else None,'sources':serialized_sources,
         'comparison_id':comparison_source.source_id if comparison_source else None,
         'accepted_issues':list(accepted_issues),'protected_spans':list(protected_spans),
-        'known_characters':list(known_characters),'report_reference':report_reference})
+        'known_characters':list(known_characters),'report_reference':report_reference,'voice_owners':voice_owners})
 
 
 class SkillExecution:
@@ -88,7 +89,7 @@ class SkillExecution:
             source=sources.get(scope['source_id']), evidence_sources=tuple(sources.values()),
             comparison_source=sources.get(scope['comparison_id']),
             accepted_issues=scope['accepted_issues'], protected_spans=scope['protected_spans'],
-            known_characters=scope['known_characters'], report_reference=scope['report_reference'])
+            known_characters=scope['known_characters'], report_reference=scope['report_reference'],voice_owners=scope.get('voice_owners'))
 
     async def stream(self):
         if self.started:
