@@ -6,11 +6,16 @@ from engine.model_adapter import ModelCall
 from engine.skill_registry import SkillError, canonical
 from engine.skill_prompt import build_skill_request
 from engine.skill_outputs import SourceText, OutputError, validate_output
+from engine.memory_extraction import ExtractionScope
 
 
 def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
-                      protected_spans=(), known_characters=(), report_reference=None, comparison_source=None):
+                      protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None):
     inputs = context.record['inputs']
+    if context.record['skills'][0]['id']=='canon-propose':
+        if not isinstance(memory_scope,ExtractionScope) or inputs.get('extraction_request')!=memory_scope.inputs():
+            raise SkillError('记忆提取的发送选区与本地校验范围不一致。')
+        return canonical({'memory_scope':memory_scope.encoded})
     sources = {item.source_id:item for item in evidence_sources}
     if len(sources) != len(evidence_sources):
         raise SkillError('校验来源标识重复。')
@@ -59,6 +64,8 @@ class SkillExecution:
 
     def _check(self, raw):
         scope = json.loads(self.scope)
+        if 'memory_scope' in scope:
+            return validate_output('canon-propose',raw,memory_scope=ExtractionScope(scope['memory_scope']))
         sources = {item['source_id']:SourceText(item['source_id'],item['version_id'],item['text']) for item in scope['sources']}
         return validate_output(self.context.record['skills'][0]['id'],raw,
             source=sources.get(scope['source_id']), evidence_sources=tuple(sources.values()),

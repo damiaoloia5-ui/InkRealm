@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from engine.skill_registry import SkillError, canonical, digest, unique_keys
 from engine.refinement_router import meaning_signals
+from engine.memory_extraction import MemoryOutput
 
 
 class OutputError(SkillError):
@@ -137,7 +138,7 @@ class MeaningOutput(Contract):
 OUTPUT_CONTRACTS = {'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
                     'article-review':ReviewOutput,'article-local-revision':RevisionOutput,
-                    'meaning-preservation-review':MeaningOutput}
+                    'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput}
 
 
 @dataclass(frozen=True)
@@ -195,7 +196,7 @@ def check_issue(issue, source, sources):
 
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
-                    protected_spans=(), known_characters=(), report_reference=None, comparison_source=None):
+                    protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -211,7 +212,7 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
             if item.source_id in sources and sources[item.source_id] != item:
                 raise OutputError('同一证据标识对应多个版本。')
             sources[item.source_id] = item
-        preview, signals = None, None
+        preview, signals, memory_analysis = None, None, None
         if isinstance(value, (ReviewOutput, RevisionOutput, MeaningOutput)) and source is None:
             raise OutputError('审稿或修改必须绑定完整的源版本。')
         if isinstance(value, ReviewOutput):
@@ -275,6 +276,10 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                             raise OutputError('原意风险的前后证据对应错误版本。')
                         check_evidence(evidence,sources)
             signals=meaning_signals(source.text,comparison_source.text)
+        elif isinstance(value,MemoryOutput):
+            if memory_scope is None:
+                raise OutputError('记忆提取需要应用固定的章节/选区上下文。')
+            memory_analysis=memory_scope.validate(value.memory_candidate)
         else:
             review = value.evidence_review
             if review.linked_document_version is not None and (source is None or review.linked_document_version != source.version_id):
@@ -290,6 +295,7 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                   'source_version':source.version_id if source else None, 'source_hash':source.sha256 if source else None,
                   'comparison_version':comparison_source.version_id if comparison_source else None,
                   'comparison_hash':comparison_source.sha256 if comparison_source else None, 'deterministic_signals':signals,
+                  'memory_analysis':memory_analysis,
                   'output':value.model_dump(), 'preview':preview, 'acceptance_allowed':False,
                   'validation':'structure_and_anchors_only', 'semantic_status':'not_verified'}
         return CheckedProposal(canonical(record))

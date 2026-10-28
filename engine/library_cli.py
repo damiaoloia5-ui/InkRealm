@@ -12,6 +12,9 @@ from engine.drafts import DraftStore
 from engine.preferences import PreferenceStore
 from engine.documents import DocumentStore
 from engine.story_memory import MemoryStore
+from engine.memory_extraction import MemoryExtractor, ExtractionScope
+from engine.skill_registry import canonical
+from engine.skill_outputs import validate_output, OutputError
 
 
 def main():
@@ -24,6 +27,11 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('extraction-prepare', 'extraction-check', 'extraction-accept'):
+        extraction = commands.add_parser(name)
+        extraction.add_argument('file', type=Path, help='UTF-8 JSON request')
+        if name == 'extraction-accept':
+            extraction.add_argument('--confirm-author', action='store_true')
     for name in ('memory-state', 'memory-apply', 'memory-query', 'memory-record', 'memory-alias'):
         memory = commands.add_parser(name)
         memory.add_argument('project')
@@ -143,7 +151,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command.startswith('memory-'):
+        if args.command.startswith('extraction-'):
+            result = extraction_command(MemoryExtractor(library), args)
+        elif args.command.startswith('memory-'):
             result = memory_command(MemoryStore(library), args)
         elif args.command == 'documents' or args.command.startswith(('article-', 'refinement-', 'document-')):
             result = document_command(DocumentStore(library), args)
@@ -191,6 +201,32 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def extraction_command(extractor, args):
+    request = json.loads(args.file.read_text('utf-8-sig'))
+    if not isinstance(request, dict) or 'author_confirmed' in request:
+        raise LibraryError('请求必须为对象；作者确认只能由显式命令行参数提供。')
+    if args.command == 'extraction-prepare':
+        try:
+            inspect.signature(extractor.prepare).bind(**request)
+        except TypeError as exc:
+            raise LibraryError('提取准备字段缺失或包含不支持的字段。') from exc
+        scope = extractor.prepare(**request)
+        return {'scope':scope.record, 'model_inputs':scope.inputs(), 'acceptance_allowed':False}
+    allowed = {'scope', 'output'} if args.command == 'extraction-check' else {
+        'scope', 'output', 'selected_ids', 'confirm_assertion_ids'}
+    if set(request) - allowed or not {'scope', 'output'}.issubset(request) or not isinstance(request['scope'],dict):
+        raise LibraryError('提取审查/接受请求字段无效。')
+    scope = ExtractionScope(canonical(request['scope']))
+    if args.command == 'extraction-check':
+        extractor.recheck(scope)
+        try:
+            return validate_output('canon-propose', canonical(request['output']), memory_scope=scope).record
+        except OutputError as exc:
+            raise LibraryError('记忆候选结构或来源无效。') from exc
+    return extractor.accept(scope, request['output'], selected_ids=request.get('selected_ids'),
+        confirm_assertion_ids=request.get('confirm_assertion_ids', ()), author_confirmed=args.confirm_author)
 
 
 def memory_command(store, args):

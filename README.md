@@ -10,7 +10,7 @@
 
 [Skill 注册表 IR-005a](docs/28-m2-skill-registry.md) 已提供只读加载、任务选择与不可变指令快照；[结构化输出 IR-005b](docs/29-m2-skill-outputs.md) 已校验四类角色的证据与补丁。
 
-[Skill 生命周期与执行 IR-005c](docs/30-m2-skill-lifecycle.md) 已提供独立实验配置、预算账本及订阅模型执行桥接；[文章体裁与精修 IR-021b](docs/31-m2-article-skills.md) 已增加三包候选指令及双版本原意校验。默认不启用任何包；需限定范围授权，结果仍是候选。真实账户/文学效果、默认发布与桌面工作流尚待验收；下一项为 IR-003b 记忆候选提取。
+[Skill 生命周期与执行 IR-005c](docs/30-m2-skill-lifecycle.md) 已提供独立实验配置、预算账本及订阅模型执行桥接；[文章体裁与精修 IR-021b](docs/31-m2-article-skills.md) 已增加三包候选指令及双版本原意校验；[增量记忆提取 IR-003b](docs/32-m2-memory-extraction.md) 提供单章选区、来源审查与作者逐项接受。默认不启用任何包；需限定范围授权，结果仍是候选。真实账户/文学效果、默认发布与桌面工作流尚待验收；下一项为 IR-004a 有界上下文。
 
 审核补齐见 [16 状态与验收契约](docs/16-plan-review-closure.md)：M3 旧章失效门禁、Skill 实验/默认发布、作者偏好闭环、草稿保存恢复、真实长稿门槛与需求编号映射；这些设计对应的运行验收仍待执行。
 
@@ -40,7 +40,7 @@ InkRealm 面向中文小说作者，将脑洞、全书规划、场景设计、�
 | [15 页面与 3D 动效规格](docs/15-visual-motion-spec.md) | 11 个页面、资产、镜头、降级、性能目标及 V01–V12 |
 | [16 审核补齐与状态契约](docs/16-plan-review-closure.md) | 六项问题、八项新增开发任务、28 项验收设计及历史编号映射 |
 | [17 M0 原型运行说明](docs/17-m0-prototype.md) | 安装包、源码构建、浏览器复现与原生/账户待验边界 |
-| [项目 Skill 注册清单](skills/catalog.json) | 四份应用级指令包，尚待加载器与真实评估 |
+| [项目 Skill 注册清单](skills/catalog.json) | 八份候选指令包，已有加载/实验运行入口，真实效果待评估 |
 | [抓取适配接口](integrations/novel_source.py) | 可实现的 Python Protocol、版本与完整性校验 |
 | [场景任务示例](examples/chapter-task.json) | 虚构案例的结构化写作输入 |
 | [检测记录示例](examples/detection-record.json) | 未运行状态，不含虚构检测分数 |

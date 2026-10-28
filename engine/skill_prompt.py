@@ -16,7 +16,8 @@ def build_skill_request(registry, context, model):
         raise SkillError('没有匹配此 Skill 版本的输出契约。')
     expected_roles = {'character-voice':'planner', 'narrative-review':'reviewer',
                       'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer',
-                      'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer'}
+                      'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer',
+                      'canon-propose':'reviewer'}
     if set(skill['outputs']) != set(contract.model_fields) or skill['role'] != expected_roles[skill['id']]:
         raise SkillError('Skill 声明的角色或输出与当前契约冲突。')
     inputs = dict(record['inputs'])
