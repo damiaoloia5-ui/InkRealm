@@ -15,6 +15,7 @@ from engine.skill_execution import SkillExecution
 from engine.skill_prompt import build_skill_request
 from engine.skill_registry import SkillError, canonical, digest
 from engine.story_memory import MemoryStore
+from engine.preferences import PreferenceStore
 
 
 class SceneRunRequest(Contract):
@@ -25,6 +26,7 @@ class SceneRunRequest(Contract):
     target_characters: Annotated[int, Field(ge=100, le=10000)]
     context_request: ContextRequest | None = None
     bootstrap_budget: ContextBudget | None = None
+    preference_genres: Annotated[list[Text],Field(max_length=64)] = Field(default_factory=list)
 
     @model_validator(mode='after')
     def mode(self):
@@ -74,7 +76,12 @@ class SceneRunner:
                 raise LibraryError('叙述查询位置与目标章纲不一致。')
             budget = request.context_request.budget
             mode = 'published_memory'
-        constraints = list(dict.fromkeys([*reference['protected_constraints'],*material['author_constraints']]))
+        preferences=PreferenceStore(self.library).recall(project_id,{
+            'entities':material['scene']['entity_ids'],'scenes':[reference['chapter']['id']],
+            'genres':request.preference_genres})
+        preference_rules=(["以下写作偏好不能覆盖已确认事实和人物认知。"] if preferences['included'] else [])
+        preference_rules += [item['payload']['rule_text'] for item in preferences['included']]
+        constraints = list(dict.fromkeys([*reference['protected_constraints'],*material['author_constraints'],*preference_rules]))
         inputs = SceneDraftInput.model_validate({'plan_version_id':reference['version_id'],
             'chapter':reference['chapter'],'direction':reference['direction'],'context_hash':digest(canonical(material)),
             'context_material':material,'scene_intent':request.scene_intent,'target_characters':request.target_characters}).model_dump()
@@ -88,9 +95,12 @@ class SceneRunner:
         # A fresh check after preparation catches concurrent source edits before a run is reserved.
         self.plans.recheck_reference(reference)
         MemoryReadiness(self.library).recheck(readiness)
+        if PreferenceStore(self.library).recall(project_id,preferences['context'])!=preferences:
+            raise RevisionConflict('准备期间作者偏好已变化，请重新准备。')
         record = {'kind':'scene_draft_run_v1','project_id':project_id,'branch_id':branch_id,
             'request':request.model_dump(),'model':model,'mode':mode,'plan_reference':reference,
             'readiness_snapshot':readiness,'context_pack':context.record if context else None,
+            'preference_snapshot':preferences,
             'skill_context':skill_context.record,'request_hash':outgoing.fingerprint,
             'budget':{**budget.model_dump(),'estimated_input_tokens':estimate,'estimator':'utf8_bytes_v1',
                 'provider_tokenizer_verified':False,'provider_output_cap_enforced':False},

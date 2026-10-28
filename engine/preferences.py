@@ -246,6 +246,32 @@ class PreferenceStore:
             return [self._decode(row) for row in db.execute(
                 'SELECT * FROM preference_events WHERE project_id=? ORDER BY rowid', (project_id,))]
 
+    def recall(self, project_id, context):
+        """Read-only bounded selection; local rules rank before project rules."""
+        context=_context(context)
+        with self.library.connection() as db:
+            db.execute('BEGIN')
+            epoch=self._epoch(db,project_id)
+            rows=db.execute("SELECT * FROM style_preferences WHERE project_id=? AND status='active' ORDER BY id LIMIT 4097",
+                            (project_id,)).fetchall()
+            if len(rows)>4096: raise LibraryError('有效偏好过多，请按作品整理后再生成。')
+            included=[]
+            for row in rows:
+                item=self._decode(row); scope=item['payload']['scope']
+                if any(scope[key] and not set(scope[key]).intersection(context[key]) for key in ('entities','scenes','genres')):
+                    continue
+                self._check_sources(db,project_id,item['payload'])
+                included.append(item)
+            if len(included)>64: raise LibraryError('场景匹配偏好超过 64 条，请缩小作者确认范围。')
+            selected={item['id'] for item in included}
+            if any(selected.intersection(item['payload']['conflicts_with']) for item in included):
+                raise RevisionConflict('匹配偏好存在登记冲突，须作者撤回或调整后再生成。')
+            included.sort(key=lambda item:(item['payload']['scope']['level']!='local',
+                -sum(bool(item['payload']['scope'][k]) for k in ('entities','scenes','genres')),item['id']))
+            return {'project_id':project_id,'revision':epoch,'context':context,'included':included,
+                    'priority':'local_before_project','conflict_policy':'explicit_conflicts_block',
+                    'semantic_conflicts_verified':False}
+
     def release(self, project_id, *, release_id, preference_ids, context, expected_revision):
         self.library.identifier(release_id)
         _revision(expected_revision)
