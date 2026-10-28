@@ -8,9 +8,9 @@
 
 **从这里开始：[InkRealm 完整项目计划书](PROJECT_PLAN.md)**。它统一产品范围、需求追踪、架构、交付依赖、预算、风险和验收；页面、材质、镜头与性能要求见 [3D 视觉与动效规格](docs/15-visual-motion-spec.md)。
 
-[Skill 注册表 IR-005a](docs/28-m2-skill-registry.md) 已提供只读加载、任务选择与不可变指令快照；[结构化输出 IR-005b](docs/29-m2-skill-outputs.md) 已校验四类角色的证据与补丁。现有候选包尚不可派发，继续实现 IR-005c 实验授权。
+[Skill 注册表 IR-005a](docs/28-m2-skill-registry.md) 已提供只读加载、任务选择与不可变指令快照；[结构化输出 IR-005b](docs/29-m2-skill-outputs.md) 已校验四类角色的证据与补丁。
 
-[Skill 生命周期 IR-005c 第一部分](docs/30-m2-skill-lifecycle.md) 已提供独立实验配置与预算账本；默认不启用任何包，模型执行桥接仍待接入。
+[Skill 生命周期与执行 IR-005c](docs/30-m2-skill-lifecycle.md) 已提供独立实验配置、预算账本及订阅模型执行桥接。默认不启用任何包；需限定范围授权，结果仍是候选。真实账户/文学效果、默认发布与桌面工作流尚待验收；下一项为一般文章体裁路由和三项精修 Skill。
 
 审核补齐见 [16 状态与验收契约](docs/16-plan-review-closure.md)：M3 旧章失效门禁、Skill 实验/默认发布、作者偏好闭环、草稿保存恢复、真实长稿门槛与需求编号映射；这些设计对应的运行验收仍待执行。
 

@@ -17,6 +17,8 @@ def main():
     commands = parser.add_subparsers(dest='command',required=True)
     commands.add_parser('versions')
     commands.add_parser('register')
+    execution = commands.add_parser('execution')
+    execution.add_argument('id')
     authorize = commands.add_parser('authorize')
     authorize.add_argument('file',type=Path)
     authorize.add_argument('--confirm-author',action='store_true')
@@ -32,6 +34,8 @@ def main():
             result = runtime.versions()
         elif args.command == 'register':
             result = runtime.register(SkillRegistry(args.root))
+        elif args.command == 'execution':
+            result = runtime.execution_record(args.id)
         elif args.command == 'authorize':
             with args.file.open('rb') as source:
                 raw = source.read(64001)

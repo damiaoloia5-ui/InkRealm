@@ -443,6 +443,44 @@ class ConnectionTests(unittest.TestCase):
             book = client.post('/books', json={'title':'vault failure fixture'}).json()['id']
             self.assertEqual(client.put(f'/books/{book}/draft', json={'base_revision':0, 'content':'safe draft'}).status_code, 200)
 
+    def test_skill_execution_with_actual_connection_and_usage_ledger(self):
+        import asyncio
+        import httpx
+        from engine.model_adapter import SubscriptionTextAdapter
+        from engine.skill_execution import SkillExecution
+        from engine.skill_outputs import SourceText
+        from engine.skill_registry import SkillRegistry
+        from engine.skill_runtime import SkillRuntime
+        self.ready(calls=3)
+        registry = SkillRegistry(Path(__file__).resolve().parents[1])
+        runtime = SkillRuntime(self.root / 'skill-runtime')
+        key = next(row['key'] for row in runtime.register(registry) if row['skill_id']=='narrative-review')
+        profile = runtime.authorize(registry,project_id='fixture-project',task_types=['review'],models=['fixture-model'],
+            skill_keys=[key],max_calls=1,max_input_tokens=1000,confirmed=True)
+        source = SourceText('scene','version','合成场景。')
+        context = registry.prepare('review',{'document_version':'version','document_hash':source.sha256,
+            'full_scene':source.text,'adjacent_context':'','author_constraints':[],
+            'evidence_sources':[{'source_id':'scene','version_id':'version','text':source.text,'sha256':source.sha256}]})
+        raw = '{"issues":[]}'
+        events = [{'type':'response.output_text.delta','delta':raw},
+                  {'type':'response.completed','response':{'id':'fixture-response','status':'completed',
+                    'output':[{'type':'message','content':[{'type':'output_text','text':raw}]}],
+                    'usage':{'input_tokens':12,'output_tokens':5}}}]
+        wire = ''.join('data: '+json.dumps(item)+'\n\n' for item in events).encode()
+        transport = httpx.MockTransport(lambda _:httpx.Response(200,headers={'content-type':'text/event-stream'},content=wire))
+        execution = SkillExecution(runtime,registry,self.policy,SubscriptionTextAdapter(transport=transport),context,
+            profile_id=profile,project_id='fixture-project',model='fixture-model',run_id='fixture-run',
+            request_key='fixture-request',estimated_input=128,source=source)
+        async def consume(): return [item async for item in execution.stream()]
+        output = asyncio.run(consume())
+        self.assertTrue(output[-1]['experiment_eligible'])
+        self.assertFalse(output[-1]['acceptance_allowed'])
+        self.assertEqual(self.policy.status()['calls_used_or_reserved'],1)
+        self.assertEqual(next(iter(self.vault.read()['calls'].values()))['state'],'completed')
+        receipt = runtime.execution_record(execution.call['id'])
+        self.assertEqual(receipt['call']['actual_input'],12)
+        self.assertNotIn('fixture-access-secret',json.dumps(receipt))
+
     def test_real_transport_refresh_form_and_atomic_token_set(self):
         key = self.login()
         original = self.vault.read()['profiles'][key]['credential']

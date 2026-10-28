@@ -190,7 +190,8 @@ class SkillRuntime:
             raise SkillError('实验授权不存在、已停用或作品不匹配。')
         config = json.loads(profile['configuration'])
         if (key not in config['skill_keys'] or task_type not in config['task_types'] or model not in config['models'] or
-                skill['activation'] != 'experimental' or config['skill_epochs'][key] != skill['epoch']):
+                skill['activation'] != 'experimental' or skill['engineering'] != 'passed_static_checks' or
+                config['skill_epochs'][key] != skill['epoch']):
             raise SkillError('Skill 状态、版本或任务/模型超出实验授权。')
         return profile, skill, config
 
@@ -216,7 +217,7 @@ class SkillRuntime:
                     raise SkillError('重复请求标识的输入发生变化。')
                 return dict(old)
             calls = db.execute("SELECT * FROM skill_calls WHERE experiment_id=? AND state!='cancelled_before_dispatch'",(profile_id,)).fetchall()
-            if any(row['state'] in ('reserved','dispatched','outcome_unknown') for row in calls):
+            if any(row['state'] in ('reserved','preparing','dispatched','outcome_unknown') for row in calls):
                 raise SkillError('实验还有未结束/未知调用，需先处理。')
             if len(calls) >= config['max_calls'] or sum(max(row['estimated_input'],row['actual_input'] or 0) for row in calls)+estimated_input > config['max_input_tokens']:
                 raise SkillError('实验总调用或输入预算已用尽。')
@@ -234,13 +235,30 @@ class SkillRuntime:
             self._event(db,'call_reserved',call_id,admission)
             return dict(db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone())
 
-    def dispatch(self, registry, context, call_id):
+    def claim_execution(self, registry, context, call_id, request_hash):
         registry.verify_current(context)
         with self._transaction() as db:
             call = db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
             if not call or call['state'] != 'reserved':
+                raise SkillError('该预留已被消费，不能启动另一个执行器。')
+            admission = json.loads(call['admission'])
+            if admission['context_hash'] != context.sha256 or admission['request_hash'] != request_hash:
+                raise SkillError('执行输入与预留不一致。')
+            owner = uuid.uuid4().hex
+            admission['execution_owner'] = owner
+            db.execute("UPDATE skill_calls SET state='preparing',admission=? WHERE id=?",(canonical(admission),call_id))
+            self._event(db,'execution_prepared',call_id,{'context':context.record,'request_hash':request_hash})
+            return owner
+
+    def dispatch(self, registry, context, call_id, *, owner=None):
+        registry.verify_current(context)
+        with self._transaction() as db:
+            call = db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
+            if not call or call['state'] not in ('reserved','preparing'):
                 raise SkillError('Skill 调用不是可派发预留。')
             admission = json.loads(call['admission'])
+            if call['state']=='preparing' and admission.get('execution_owner') != owner:
+                raise SkillError('调用预留属于另一个执行器。')
             profile, skill, _ = self._admission(db,call['experiment_id'],call['skill_key'],
                 admission['project_id'],admission['task_type'],admission['model'])
             if (context.sha256 != admission['context_hash'] or profile['revision'] != admission['profile_revision'] or
@@ -256,7 +274,7 @@ class SkillRuntime:
             raise SkillError('实际输入用量必须为非负整数或未知。')
         with self._transaction() as db:
             call = db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
-            if not call or call['state'] not in ('reserved','dispatched') or ((call['state']=='reserved') != (outcome=='cancelled_before_dispatch')):
+            if not call or call['state'] not in ('reserved','preparing','dispatched') or ((call['state'] in ('reserved','preparing')) != (outcome=='cancelled_before_dispatch')):
                 raise SkillError('Skill 调用状态与终态不匹配。')
             db.execute('UPDATE skill_calls SET state=?,actual_input=? WHERE id=?',(outcome,actual_input,call_id))
             self._event(db,'call_finished',call_id,{'outcome':outcome,'actual_input':actual_input})
@@ -266,9 +284,9 @@ class SkillRuntime:
             raise SkillError('需明确确认中断结果和用量未知，不会重发。')
         with self._transaction() as db:
             call = db.execute('SELECT state FROM skill_calls WHERE id=?',(call_id,)).fetchone()
-            if not call or call['state'] not in ('reserved','dispatched','outcome_unknown'):
+            if not call or call['state'] not in ('reserved','preparing','dispatched','outcome_unknown'):
                 raise SkillError('不存在可确认的中断调用。')
-            state = 'cancelled_before_dispatch' if call['state']=='reserved' else 'unknown_acknowledged'
+            state = 'cancelled_before_dispatch' if call['state'] in ('reserved','preparing') else 'unknown_acknowledged'
             db.execute('UPDATE skill_calls SET state=? WHERE id=?',(state,call_id))
             self._event(db,'interruption_acknowledged',call_id,{'state':state})
 
@@ -289,3 +307,24 @@ class SkillRuntime:
 
     def publish_default(self, *args, **kwargs):
         raise SkillError('默认发布需要 M5a 的适用评价证据与发布校验器；实验完成或模型自评不能替代。')
+
+    def checkpoint(self, call_id, *, owner, kind, payload):
+        if kind not in ('output_chunk','output_checked','output_rejected','execution_link'):
+            raise SkillError('未知执行记录种类。')
+        encoded = canonical(payload)
+        if len(encoded.encode('utf-8')) > 2_000_000:
+            raise SkillError('执行记录超出上限。')
+        with self._transaction() as db:
+            call = db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
+            if not call or json.loads(call['admission']).get('execution_owner') != owner:
+                raise SkillError('执行记录归属不匹配。')
+            self._event(db,kind,call_id,payload)
+
+    def execution_record(self, call_id):
+        with self._transaction() as db:
+            call = db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
+            if not call:
+                raise SkillError('执行记录不存在。')
+            events = [{'kind':row['kind'],'detail':json.loads(row['detail'])} for row in
+                db.execute('SELECT kind,detail FROM lifecycle_events WHERE entity=? ORDER BY sequence',(call_id,))]
+            return {'call':dict(call), 'events':events, 'automatic_replay':False, 'acceptance_allowed':False}

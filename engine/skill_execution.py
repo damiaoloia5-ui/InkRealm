@@ -1,0 +1,113 @@
+"""Experimental role execution through both Skill and subscription admission gates."""
+from contextlib import aclosing
+import json
+
+from engine.model_adapter import ModelCall
+from engine.skill_registry import SkillError, canonical
+from engine.skill_prompt import build_skill_request
+from engine.skill_outputs import SourceText, OutputError, validate_output
+
+
+def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
+                      protected_spans=(), known_characters=(), report_reference=None):
+    inputs = context.record['inputs']
+    sources = {item.source_id:item for item in evidence_sources}
+    if len(sources) != len(evidence_sources):
+        raise SkillError('校验来源标识重复。')
+    if source:
+        if source.source_id in sources and source != sources[source.source_id]:
+            raise SkillError('校验来源版本冲突。')
+        sources[source.source_id] = source
+    serialized_sources = [{'source_id':item.source_id,'version_id':item.version_id,
+                           'text':item.text,'sha256':item.sha256} for item in sorted(sources.values(),key=lambda item:item.source_id)]
+    if inputs.get('evidence_sources') != serialized_sources:
+        raise SkillError('实际发送的证据清单与结果校验来源不一致。')
+    skill_id = context.record['skills'][0]['id']
+    if skill_id=='narrative-review' and (source is None or inputs.get('full_scene') != source.text or
+            inputs.get('document_hash') != source.sha256 or inputs.get('document_version') != source.version_id):
+        raise SkillError('诊断正文与校验基准不一致。')
+    if skill_id=='local-revision' and (source is None or inputs.get('source_text') != source.text or
+            inputs.get('base_hash') != source.sha256 or inputs.get('accepted_issues') != list(accepted_issues) or
+            inputs.get('protected_spans') != list(protected_spans)):
+        raise SkillError('修订正文、已选问题或保护范围与校验基准不一致。')
+    if skill_id=='character-voice' and inputs.get('character_ids') != list(known_characters):
+        raise SkillError('人物清单与校验基准不一致。')
+    if skill_id=='detection-evidence-review' and inputs.get('raw_report_reference') != report_reference:
+        raise SkillError('报告引用与校验基准不一致。')
+    return canonical({'source_id':source.source_id if source else None,'sources':serialized_sources,
+        'accepted_issues':list(accepted_issues),'protected_spans':list(protected_spans),
+        'known_characters':list(known_characters),'report_reference':report_reference})
+
+
+class SkillExecution:
+    def __init__(self, runtime, registry, policy, adapter, context, *, profile_id, project_id, model,
+                 run_id, request_key, estimated_input, **validation):
+        self.runtime, self.registry, self.policy, self.adapter = runtime, registry, policy, adapter
+        self.context = context
+        self.request = build_skill_request(registry,context,model)
+        self.scope = bind_output_scope(context, **validation)
+        self.call = runtime.reserve(registry,context,profile_id=profile_id,project_id=project_id,model=model,
+            run_id=run_id,request_key=request_key,estimated_input=estimated_input)
+        self.estimated_input = estimated_input
+        self.started = False
+
+    def _check(self, raw):
+        scope = json.loads(self.scope)
+        sources = {item['source_id']:SourceText(item['source_id'],item['version_id'],item['text']) for item in scope['sources']}
+        return validate_output(self.context.record['skills'][0]['id'],raw,
+            source=sources.get(scope['source_id']), evidence_sources=tuple(sources.values()),
+            accepted_issues=scope['accepted_issues'], protected_spans=scope['protected_spans'],
+            known_characters=scope['known_characters'], report_reference=scope['report_reference'])
+
+    async def stream(self):
+        if self.started:
+            raise SkillError('同一 Skill 执行器不能重复消费。')
+        self.started = True
+        owner = self.runtime.claim_execution(self.registry,self.context,self.call['id'],self.request.fingerprint)
+        model_call = None
+        dispatched = settled = model_started = False
+        raw_parts = []
+        try:
+            model_call = ModelCall(self.policy,self.adapter,self.request,estimated_input_tokens=self.estimated_input,
+                                   request_key='skill-'+self.call['id'])
+            self.runtime.checkpoint(self.call['id'],owner=owner,kind='execution_link',
+                                    payload={'model_call_id':model_call.reservation['id']})
+            self.runtime.dispatch(self.registry,self.context,self.call['id'],owner=owner)
+            dispatched = True
+            async with aclosing(model_call.stream()) as events:
+                model_started = True
+                async for item in events:
+                    if item['type']=='delta':
+                        raw_parts.append(item['text'])
+                        self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_chunk',payload={'text':item['text']})
+                        yield {**item,'skill_call_id':self.call['id'],'experimental':True}
+                        continue
+                    proposal, state = None, item['outcome']
+                    if state=='completed':
+                        try:
+                            proposal = self._check(''.join(raw_parts))
+                        except OutputError:
+                            state = 'failed'
+                            self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_rejected',
+                                                    payload={'reason':'structure_or_anchors','raw_preserved':True})
+                        else:
+                            self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_checked',payload=proposal.record)
+                    self.runtime.finish(self.call['id'],state,actual_input=(item.get('usage') or {}).get('input_tokens'))
+                    settled = True
+                    eligible = False
+                    if proposal:
+                        try:
+                            eligible = self.runtime.result_eligible(self.registry,self.context,self.call['id'])
+                        except SkillError:
+                            eligible = False
+                    yield {**item, 'type':'completed' if proposal and eligible else 'incomplete' if state in ('completed','incomplete','outcome_unknown') else 'failed',
+                        'outcome':state,'skill_call_id':self.call['id'],'experimental':True,'proposal':proposal.record if proposal else None,
+                        'experiment_eligible':eligible,'acceptance_allowed':False,
+                        'message':'实验结果已保留，仍需后续审查。' if proposal and eligible else '结果未通过当前完整性或授权检查；保留原始输出。'}
+                    return
+        finally:
+            if not settled:
+                self.runtime.finish(self.call['id'],'outcome_unknown' if dispatched else 'cancelled_before_dispatch')
+            if model_call is not None and not model_started:
+                # Reservation is owned by this execution; no network dispatch occurred.
+                self.policy.finish(model_call.reservation['id'],'cancelled_before_dispatch')
