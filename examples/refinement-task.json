@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.1.0",
+  "job_id": "11111111111111111111111111111111",
+  "document_id": "22222222222222222222222222222222",
+  "source_version": "33333333333333333333333333333333",
+  "source_revision": 0,
+  "source_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "text_type": "commentary",
+  "scope": [{"start": 0, "end": 10, "exact_quote": "一些情况下可能有效。"}],
+  "mode": "suggest_only",
+  "goals": ["合成契约示例；保留限定条件，不增强原文主张。"],
+  "protected_spans": [{"start": 0, "end": 7, "exact_quote": "一些情况下可能", "reason": "保留不确定程度"}],
+  "length_policy": null,
+  "connection_id": null,
+  "skill_versions": [],
+  "budget": null,
+  "external_search": "not_authorized",
+  "external_detection": "not_authorized"
+}

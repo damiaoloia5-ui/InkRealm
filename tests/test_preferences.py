@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from engine.library import Library, LibraryError, RevisionConflict, IntegrityError, SchemaError, DDL, ACCEPTANCE_DDL, DRAFT_DDL
+from engine.library import Library, LibraryError, RevisionConflict, IntegrityError, SchemaError, DDL, ACCEPTANCE_DDL, DRAFT_DDL, SCHEMA_VERSION
 from engine.preferences import PreferenceStore
 from engine.library_backup import create_backup, verify_backup, restore_backup
 
@@ -249,7 +249,7 @@ class PreferenceTests(unittest.TestCase):
         backup, target = self.root / 'backup', self.root / 'restore'
         create_backup(self.lib.directory, backup)
         manifest = verify_backup(backup)
-        self.assertEqual((manifest['schema_version'], manifest['preference_events'], manifest['preferences']), (4, 1, 1))
+        self.assertEqual((manifest['schema_version'], manifest['preference_events'], manifest['preferences']), (SCHEMA_VERSION, 1, 1))
         restore_backup(backup, target)
         restored = PreferenceStore(Library(target))
         self.assertEqual(restored.state(self.p), self.store.state(self.p))

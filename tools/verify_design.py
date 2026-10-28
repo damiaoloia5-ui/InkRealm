@@ -37,6 +37,7 @@ def main() -> None:
         "chapter-task": root / "examples" / "chapter-task.json",
         "detection-record": root / "examples" / "detection-record.json",
         "skill-catalog": root / "skills" / "catalog.json",
+        "refinement-task": root / "examples" / "refinement-task.json",
     }
     for name, document_path in documents.items():
         schema = json.loads((root / "schemas" / f"{name}.schema.json").read_text("utf-8"))
@@ -89,6 +90,16 @@ def main() -> None:
     bad = copy.deepcopy(examples["detection-record"])
     bad["goal_result"] = "met"
     expect_rejected("detection-record", bad, "unrun_cannot_pass")
+    for field, value, case in (
+        ("source_hash", "missing", "refinement_requires_source_hash"),
+        ("scope", [], "refinement_requires_selected_scope"),
+        ("source_revision", True, "refinement_revision_cannot_be_boolean"),
+        ("status", "accepted", "refinement_input_cannot_claim_acceptance"),
+        ("external_search", "authorized", "refinement_m1_cannot_authorize_search"),
+    ):
+        bad = copy.deepcopy(examples["refinement-task"])
+        bad[field] = value
+        expect_rejected("refinement-task", bad, case)
     for field, value, case in (
         ("status", "failed", "failure_cannot_have_score"),
         ("raw_report", None, "completed_requires_report"),

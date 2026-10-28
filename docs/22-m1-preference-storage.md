@@ -2,6 +2,8 @@
 
 2026-10-28，IR-023a 本地服务/CLI。实现 PreferenceEvent、StylePreference、PreferenceRelease 的存储约束，承接 [版本与接受](19-m1-author-acceptance.md)、[备份](20-m1-backup-restore.md) 和 [草稿](21-m1-draft-sessions.md)。桌面编辑器、偏好采集界面与模型工作流尚未接入。
 
+后续 [IR-021a 文章存储](23-m1-article-import.md) 已引入 schema v5；下文 v4 为偏好功能引入时的记录。偏好事件目前仍引用小说章节版本，独立文章偏好适配留待后续。
+
 ## 事件不等于长期偏好
 
 `PreferenceStore.record_event` 保存事件 ID、作品/章节、来源正文版本、actor、action、reason，以及可选 before/after 锚点。actor 分 author/model/reader，action 分 accepted/rejected/edited/requested；这是调用方提交的来源记录，不证明对应版本已成为正式稿。

@@ -1,0 +1,309 @@
+{
+  "$defs": {
+    "Budget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_input_tokens": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Max Input Tokens",
+          "type": "integer"
+        },
+        "max_output_tokens": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Max Output Tokens",
+          "type": "integer"
+        },
+        "max_rounds": {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Max Rounds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_input_tokens",
+        "max_output_tokens",
+        "max_rounds"
+      ],
+      "title": "Budget",
+      "type": "object"
+    },
+    "LengthPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "min_characters": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Min Characters",
+          "type": "integer"
+        },
+        "max_characters": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Max Characters",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min_characters",
+        "max_characters"
+      ],
+      "title": "LengthPolicy",
+      "type": "object"
+    },
+    "ProtectedSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        },
+        "exact_quote": {
+          "minLength": 1,
+          "title": "Exact Quote",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "exact_quote",
+        "reason"
+      ],
+      "title": "ProtectedSpan",
+      "type": "object"
+    },
+    "SkillVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "sha256"
+      ],
+      "title": "SkillVersion",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        },
+        "exact_quote": {
+          "minLength": 1,
+          "title": "Exact Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "exact_quote"
+      ],
+      "title": "Span",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job_id": {
+      "pattern": "^[0-9a-f]{32}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "document_id": {
+      "pattern": "^[0-9a-f]{32}$",
+      "title": "Document Id",
+      "type": "string"
+    },
+    "source_version": {
+      "pattern": "^[0-9a-f]{32}$",
+      "title": "Source Version",
+      "type": "string"
+    },
+    "source_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Source Revision",
+      "type": "integer"
+    },
+    "source_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Hash",
+      "type": "string"
+    },
+    "text_type": {
+      "enum": [
+        "novel",
+        "essay",
+        "commentary",
+        "exposition"
+      ],
+      "title": "Text Type",
+      "type": "string"
+    },
+    "scope": {
+      "items": {
+        "$ref": "#/$defs/Span"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Scope",
+      "type": "array"
+    },
+    "mode": {
+      "enum": [
+        "proofread",
+        "preserve_style",
+        "structure_plan",
+        "diagnose",
+        "suggest_only"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "goals": {
+      "items": {
+        "maxLength": 4000,
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Goals",
+      "type": "array"
+    },
+    "protected_spans": {
+      "items": {
+        "$ref": "#/$defs/ProtectedSpan"
+      },
+      "maxItems": 256,
+      "title": "Protected Spans",
+      "type": "array"
+    },
+    "length_policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LengthPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "connection_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Connection Id"
+    },
+    "skill_versions": {
+      "items": {
+        "$ref": "#/$defs/SkillVersion"
+      },
+      "maxItems": 32,
+      "title": "Skill Versions",
+      "type": "array"
+    },
+    "budget": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Budget"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "external_search": {
+      "const": "not_authorized",
+      "title": "External Search",
+      "type": "string"
+    },
+    "external_detection": {
+      "const": "not_authorized",
+      "title": "External Detection",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "job_id",
+    "document_id",
+    "source_version",
+    "source_revision",
+    "source_hash",
+    "text_type",
+    "scope",
+    "mode",
+    "goals",
+    "protected_spans",
+    "length_policy",
+    "connection_id",
+    "skill_versions",
+    "budget",
+    "external_search",
+    "external_detection"
+  ],
+  "title": "RefinementTask",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:inkrealm:refinement-task:0.1.0"
+}

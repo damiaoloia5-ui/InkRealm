@@ -10,6 +10,7 @@ from engine.library import Library, LibraryError, SCHEMA_VERSION
 from engine.library_backup import create_backup, verify_backup, restore_backup
 from engine.drafts import DraftStore
 from engine.preferences import PreferenceStore
+from engine.documents import DocumentStore
 
 
 def main():
@@ -22,6 +23,26 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('documents', 'article-import', 'article-info', 'article-export', 'article-map',
+                 'refinement-create', 'refinement-state', 'document-source'):
+        document = commands.add_parser(name)
+        document.add_argument('project')
+        if name not in ('documents', 'refinement-create', 'refinement-state'):
+            document.add_argument('document_id')
+        if name in ('article-import', 'article-export', 'refinement-create'):
+            document.add_argument('file', type=Path)
+        if name == 'article-import':
+            document.add_argument('--title', required=True)
+            document.add_argument('--encoding', default='utf-8')
+        if name == 'article-export':
+            document.add_argument('--original', action='store_true')
+        if name == 'article-map':
+            document.add_argument('start', type=int)
+            document.add_argument('end', type=int)
+        if name == 'refinement-state':
+            document.add_argument('job_id')
+        if name == 'document-source':
+            document.add_argument('version_id')
     for name in ('preference-event', 'preference-propose', 'preference-change', 'preference-release',
                  'preferences', 'preference-events', 'preference-release-state'):
         preference = commands.add_parser(name)
@@ -108,7 +129,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command == 'preferences' or args.command.startswith('preference-'):
+        if args.command == 'documents' or args.command.startswith(('article-', 'refinement-', 'document-')):
+            result = document_command(DocumentStore(library), args)
+        elif args.command == 'preferences' or args.command.startswith('preference-'):
             result = preference_command(PreferenceStore(library), args)
         elif args.command == 'drafts' or args.command.startswith('draft-'):
             result = draft_command(DraftStore(library), args)
@@ -152,6 +175,28 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def document_command(store, args):
+    if args.command == 'documents':
+        return store.list_documents(args.project)
+    if args.command == 'article-import':
+        return store.import_article(args.project, document_id=args.document_id, title=args.title,
+                                    data=args.file.read_bytes(), filename=args.file.name, encoding=args.encoding)
+    if args.command == 'article-info':
+        return store.article(args.project, args.document_id)
+    if args.command == 'article-map':
+        return store.map_span(args.project, args.document_id, args.start, args.end)
+    if args.command == 'document-source':
+        return store.source(args.project, args.document_id, args.version_id)
+    if args.command == 'refinement-create':
+        return store.create_job(args.project, json.loads(args.file.read_text('utf-8-sig')))
+    if args.command == 'refinement-state':
+        return store.job(args.project, args.job_id)
+    data = store.read_article(args.project, args.document_id, original=args.original)
+    with args.file.open('xb') as file:
+        file.write(data)
+    return {'exported': str(args.file), 'bytes': len(data), 'original': args.original}
 
 
 def preference_command(store, args):

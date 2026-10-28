@@ -10,6 +10,7 @@ import sqlite3
 
 from engine.library import DDL, ACCEPTANCE_DDL, DRAFT_DDL, SCHEMA_VERSION, LibraryError, IntegrityError, SchemaError
 from engine.preference_schema import PREFERENCE_DDL
+from engine.document_schema import DOCUMENT_DDL, DOCUMENT_BLOB_QUERY
 
 
 FORMAT_VERSION = 1
@@ -31,12 +32,12 @@ def _schema(db):
 def _database_info(path):
     with closing(_readonly(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1, 2, 3, 4):
+        if version not in (1, 2, 3, 4, 5):
             raise SchemaError('备份 schema 不受支持。')
         # Fail closed for added tables/config, including credential-bearing extensions.
         with closing(sqlite3.connect(':memory:')) as expected:
             for sql in (DDL + (ACCEPTANCE_DDL if version >= 2 else []) + (DRAFT_DDL if version >= 3 else [])
-                        + (PREFERENCE_DDL if version >= 4 else [])):
+                        + (PREFERENCE_DDL if version >= 4 else []) + (DOCUMENT_DDL if version >= 5 else [])):
                 expected.execute(sql)
             if _schema(db) != _schema(expected):
                 raise SchemaError('数据库结构与受支持版本不一致，拒绝打包或恢复。')
@@ -46,6 +47,8 @@ def _database_info(path):
         query = 'SELECT project_id,content_hash FROM versions'
         if version >= 3:
             query += ' UNION SELECT project_id,content_hash FROM draft_saves'
+        if version >= 5:
+            query += ' UNION ' + DOCUMENT_BLOB_QUERY
         for project, digest in db.execute(query):
             relative = f'blobs/{project}/{digest}'
             if not FILE_PATTERN.fullmatch(relative):
@@ -61,6 +64,10 @@ def _database_info(path):
             info.update(preference_events=db.execute('SELECT count(*) FROM preference_events').fetchone()[0],
                         preferences=db.execute('SELECT count(*) FROM style_preferences').fetchone()[0],
                         preference_releases=db.execute('SELECT count(*) FROM preference_releases').fetchone()[0])
+        if version >= 5:
+            info.update(articles=db.execute('SELECT count(*) FROM text_documents').fetchone()[0],
+                        article_versions=db.execute('SELECT count(*) FROM document_versions').fetchone()[0],
+                        refinement_jobs=db.execute('SELECT count(*) FROM refinement_jobs').fetchone()[0])
         return info, references
 
 
