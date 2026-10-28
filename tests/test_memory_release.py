@@ -143,6 +143,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_v10_migration_does_not_invent_ready(self):
         with self.lib.connection() as db:
+            db.execute('DROP TABLE scene_candidates')
             db.execute('DROP TABLE memory_ready_releases'); db.execute('PRAGMA user_version=10')
         with self.assertRaises(SchemaError): Library(self.lib.directory)
         upgraded=Library(self.lib.directory,upgrade=True)

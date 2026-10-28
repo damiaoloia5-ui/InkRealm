@@ -401,6 +401,13 @@ for entry in json.loads(pathlib.Path('skills/catalog.json').read_text(encoding='
         raise SystemExit(1)
 '@ | python -X utf8 -B -
 ```
+# M3 生成候选与作者接受验证（2026-10-28）
+
+- 起点 ff18ac1 工作区干净；新增 schema v12。11 项新增用例覆盖不可变/幂等候选、作者确认/未决事项、原始依据过期、普通入口与派生版本门禁、正式接受后的手工编辑、备份恢复、显式升级及事务失败回滚、CLI。
+- 先行候选/记忆发布 22 项通过（22.169 秒）；最终 `npm test` 426 项全部通过（141.605 秒），日志 `.cache/test-scene-candidates-full.log`。旧版本迁移夹具同步移除仅存在于测试临时库中的新表后模拟历史 schema；没有删除用户数据。
+- lint、typecheck、Vite build、`git diff --check` 通过。前端未改，包体积保持上一阶段；57 份 Markdown、272 个本地链接、10 份 Skill、4 份 Schema/契约、22 个拒绝用例检查通过。
+- 没有修改真实作品库，没有执行真实模型/检测/原生桌面或新安装包。当前源码新增后端接受入口，桌面交互、声音准备、计划外行为反查和真实长稿验收仍未完成；用户已明确长篇数据开发后再添加。
+
 # M3 场景诊断与修订链验证（2026-10-28）
 
 - 起点 4ba59c3 工作区干净。8 项新增专项通过（33.074 秒）；完整 `npm test` 415 项通过（130.879 秒），日志 `.cache/test-scene-revision-full.log`。

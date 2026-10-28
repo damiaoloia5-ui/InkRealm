@@ -15,6 +15,8 @@ from engine.story_memory import MemoryStore
 from engine.memory_extraction import MemoryExtractor, ExtractionScope
 from engine.skill_registry import canonical, SkillRegistry, SkillError, unique_keys
 from engine.scene_runner import SceneRunner
+from engine.scene_candidates import SceneCandidates
+from engine.skill_runtime import SkillRuntime
 from engine.skill_outputs import validate_output, OutputError
 from engine.context_builder import ContextBuilder, ContextBlocked
 from engine.plans import PlanStore
@@ -39,6 +41,12 @@ def main():
     scene.add_argument('project'); scene.add_argument('branch'); scene.add_argument('file',type=Path)
     scene.add_argument('--model',required=True)
     scene.add_argument('--skill-root',type=Path,default=Path(__file__).resolve().parents[1])
+    for name in ('scene-save','scene-accept'):
+        candidate=commands.add_parser(name)
+        candidate.add_argument('project'); candidate.add_argument('chapter'); candidate.add_argument('file',type=Path)
+        candidate.add_argument('--runtime-directory',type=Path,required=True)
+        candidate.add_argument('--skill-root',type=Path,default=Path(__file__).resolve().parents[1])
+        if name=='scene-accept': candidate.add_argument('--confirm-author',action='store_true')
     for name in ('memory-withdraw-preview','memory-withdraw'):
         withdrawal=commands.add_parser(name)
         withdrawal.add_argument('project'); withdrawal.add_argument('branch')
@@ -197,6 +205,18 @@ def main():
             request=json.loads(raw,object_pairs_hook=unique_keys)
             result=SceneRunner(library,SkillRegistry(args.skill_root)).prepare(
                 args.project,args.branch,request,model=args.model).record
+        elif args.command in ('scene-save','scene-accept'):
+            with args.file.open('rb') as source: raw=source.read(2_000_001)
+            if len(raw)>2_000_000: raise LibraryError('场景候选请求超过上限。')
+            request=json.loads(raw,object_pairs_hook=unique_keys)
+            if not isinstance(request,dict) or 'author_confirmed' in request:
+                raise LibraryError('场景候选请求须为对象，作者确认只能通过命令行参数提供。')
+            service=SceneCandidates(library,SkillRegistry(args.skill_root),SkillRuntime(args.runtime_directory))
+            method=service.save if args.command=='scene-save' else service.accept
+            if args.command=='scene-accept': request['author_confirmed']=args.confirm_author
+            try: inspect.signature(method).bind(args.project,args.chapter,**request)
+            except TypeError as exc: raise LibraryError('场景候选字段缺失或包含额外字段。') from exc
+            result=method(args.project,args.chapter,**request)
         elif args.command in ('memory-withdraw-preview','memory-withdraw'):
             request=json.loads(args.file.read_text('utf-8-sig'))
             service=MemoryRetirement(library)

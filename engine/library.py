@@ -16,6 +16,7 @@ from engine.readiness_schema import READINESS_DDL, seed_existing, invalidate
 from engine.rebuild_review_schema import REBUILD_REVIEW_DDL
 from engine.retirement_schema import RETIREMENT_DDL
 from engine.ready_release_schema import READY_RELEASE_DDL
+from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
 
 
 class LibraryError(Exception):
@@ -34,7 +35,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -127,7 +128,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -172,6 +173,9 @@ class Library:
                     db.execute(statement)
             if version < 11:
                 for statement in READY_RELEASE_DDL:
+                    db.execute(statement)
+            if version < 12:
+                for statement in SCENE_CANDIDATE_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -358,8 +362,25 @@ class Library:
                                  base_revision, expected_current_version, None,
                                  {'reason': reason}, request_id, author_confirmed)
 
+    def scene_ancestor(self, db, project_id, chapter_id, version_id):
+        current=version_id
+        for _ in range(4096):
+            if current is None: return None
+            # An accepted ancestor is now an author-editable manuscript baseline.
+            if current!=version_id and db.execute("SELECT 1 FROM acceptance_events WHERE project_id=? AND chapter_id=? "
+                    "AND version_id=? AND operation='accept' LIMIT 1",(project_id,chapter_id,current)).fetchone():
+                return None
+            bound=db.execute('SELECT * FROM scene_candidates WHERE project_id=? AND chapter_id=? AND version_id=?',
+                             (project_id,chapter_id,current)).fetchone()
+            if bound: return dict(bound)
+            row=db.execute('SELECT parent_id FROM versions WHERE project_id=? AND chapter_id=? AND id=?',
+                           (project_id,chapter_id,current)).fetchone()
+            if row is None: raise LibraryError('候选祖先版本不存在。')
+            current=row['parent_id']
+        raise LibraryError('候选祖先链超过检查上限。')
+
     def _change_head(self, project_id, chapter_id, operation, target, base_revision,
-                     expected, digest, review, request_id, author_confirmed):
+                     expected, digest, review, request_id, author_confirmed, *, scene_guard=None):
         if author_confirmed is not True:
             raise LibraryError('未确认作者操作；候选不会自动接受。')
         if type(base_revision) is not int or base_revision < 0:
@@ -399,6 +420,11 @@ class Library:
                 if operation == 'accept' and version['content_hash'] != digest:
                     raise RevisionConflict('候选 hash 与已审查内容不一致。')
                 self.read_blob(project_id, version['content_hash'])
+                if operation == 'accept':
+                    provenance=self.scene_ancestor(db,project_id,chapter_id,new_version)
+                    if provenance is not None:
+                        if scene_guard is None: raise LibraryError('生成候选须经过来源绑定的场景接受入口。')
+                        scene_guard(db,provenance)
             if operation == 'accept' and new_version == current:
                 raise RevisionConflict('该版本已是正式稿，无需重复接受。')
             event_id, revision = uuid.uuid4().hex, base_revision + 1
