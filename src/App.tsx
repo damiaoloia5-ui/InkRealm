@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -22,6 +29,7 @@ import SceneHost from "./visual/SceneHost";
 import VisualSettings from "./visual/VisualSettings";
 import { useVisualPreferences } from "./visual/preferences";
 import { useSceneTransition } from "./visual/useSceneTransition";
+const PlanningWorkspace = lazy(() => import("./PlanningWorkspace"));
 const DISPLAY_BOOKS: Book[] = [
   {
     id: "display-a",
@@ -62,6 +70,8 @@ export default function App() {
   const [lost, setLost] = useState(false);
   const [sceneEpoch, setSceneEpoch] = useState(0);
   const [visualOpen, setVisualOpen] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const previousPlanning = useRef(false);
   const { preferences, update, reduced, hidden, storageFailed } =
     useVisualPreferences();
   const flat = preferences.quality === "flat";
@@ -115,6 +125,11 @@ export default function App() {
     previousEditing.current = Boolean(editing);
   }, [editing]);
   useEffect(() => {
+    if (!planning && previousPlanning.current)
+      document.querySelector<HTMLButtonElement>(".planning-entry")?.focus();
+    previousPlanning.current = planning;
+  }, [planning]);
+  useEffect(() => {
     if (!create && !pair && !connection && !visualOpen) return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLElement>(".modal-scrim");
@@ -152,7 +167,7 @@ export default function App() {
   }, [create, pair, connection, visualOpen, busy]);
   useGSAP(
     () => {
-      if (reduced || editing || hidden) return;
+      if (reduced || editing || planning || hidden) return;
       gsap.from(".reveal", {
         y: 18,
         opacity: 0,
@@ -164,7 +179,7 @@ export default function App() {
     },
     {
       scope: root,
-      dependencies: [editing, reduced, hidden],
+      dependencies: [editing, planning, reduced, hidden],
       revertOnUpdate: true,
     },
   );
@@ -218,7 +233,21 @@ export default function App() {
       data-reading={preferences.reading}
       style={{ "--reading-size": `${preferences.fontSize}px` } as CSSProperties}
     >
-      {editing ? (
+      {planning ? (
+        <Suspense
+          fallback={
+            <div className="planning-notice" role="status">
+              正在打开规划室…
+            </div>
+          }
+        >
+          <PlanningWorkspace
+            onBack={() => setPlanning(false)}
+            reduced={reduced || flat}
+            hidden={hidden}
+          />
+        </Suspense>
+      ) : editing ? (
         <Editor
           key={editing.id}
           book={editing}
@@ -242,6 +271,14 @@ export default function App() {
               我的书库
             </div>
             <div className="nav-actions">
+              <button
+                className="quiet planning-entry"
+                disabled={!connected}
+                onClick={() => setPlanning(true)}
+              >
+                <Feather size={16} />
+                灵感与规划
+              </button>
               <button
                 className={`quiet ${reduced ? "active" : ""}`}
                 onClick={() => update({ motion: reduced ? "full" : "reduced" })}

@@ -60,6 +60,21 @@
           "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
         }
       ]
+    },
+    {
+      "id": "planning-papers-v1",
+      "origin": "Project procedural CSS; no external image or model",
+      "author": "InkRealm project",
+      "distribution": "Project implementation; no third-party artwork",
+      "parameters": "CSS perspective paper stack; 550 ms sheet transform; reduced and hidden animation pause",
+      "fallback": "Static DOM planning forms and readable outline",
+      "files": [
+        {
+          "path": "src/planning.css",
+          "encoding": "utf8_lf",
+          "sha256": "eb50736cb6b5d223ccb5afb0cbcac14ac13c08eb507be05a3d1f6c11541295d5"
+        }
+      ]
     }
   ],
   "system_fonts": {

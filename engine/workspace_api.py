@@ -1,0 +1,107 @@
+"""Formal planning workspace behind the existing local session boundary."""
+from pathlib import Path
+from threading import RLock
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException
+from pydantic import Field
+from engine.library import Library, LibraryError, RevisionConflict, SCHEMA_VERSION
+from engine.memory_contract import Contract, Id, Tick
+from engine.plan_contract import PlanContent
+from engine.plans import PlanStore
+
+
+class Initialize(Contract):
+    migrate: bool = False
+
+
+class ProjectInput(Contract):
+    request_id: Id
+    title: Annotated[str,Field(min_length=1,max_length=200)]
+
+
+class SavePlan(Contract):
+    version_id: Id
+    parent_id: Id | None
+    expected_plan_revision: Tick
+    expected_manuscript_revision: Tick
+    content: PlanContent
+
+
+class SelectPlan(Contract):
+    version_id: Id | None
+    expected_plan_revision: Tick
+    expected_current_version: Id | None
+    expected_manuscript_revision: Tick
+    request_id: Id
+    author_confirmed: bool
+
+
+def workspace_router(directory: Path):
+    router=APIRouter(prefix='/workspace')
+    root=directory/'formal-library'
+    lock=RLock()
+    cached=None
+
+    def library():
+        nonlocal cached
+        with lock:
+            if cached is None:
+                if not (root/'library.sqlite3').exists():
+                    raise HTTPException(409,'请先建立正式作品资料库。')
+                cached=Library(root)
+            return cached
+
+    @router.get('/status')
+    def status():
+        if not (root/'library.sqlite3').exists():
+            return {'state':'not_initialized','schema_version':SCHEMA_VERSION,'prototype_preserved':True}
+        try:
+            library()
+            return {'state':'ready','schema_version':SCHEMA_VERSION,'prototype_preserved':True}
+        except LibraryError as exc:
+            return {'state':'needs_attention','message':str(exc),'schema_version':SCHEMA_VERSION,'prototype_preserved':True}
+
+    @router.post('/initialize')
+    def initialize(payload: Initialize):
+        nonlocal cached
+        with lock:
+            cached=Library(root,upgrade=payload.migrate)
+        return status()
+
+    @router.get('/projects')
+    def projects(): return library().list_projects()
+
+    @router.post('/projects')
+    def create_project(payload: ProjectInput):
+        store=library()
+        title=store.title(payload.title)
+        # Request identity is the project identity, so lost acknowledgements do not create duplicates.
+        with store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            old=db.execute('SELECT * FROM projects WHERE id=?',(payload.request_id,)).fetchone()
+            if old:
+                if old['title']!=title: raise RevisionConflict('创建作品请求已用于其他书名。')
+                return dict(old)
+            import uuid
+            db.execute('INSERT INTO projects VALUES (?,?,?,0)',(payload.request_id,title,uuid.uuid4().hex))
+            return dict(db.execute('SELECT * FROM projects WHERE id=?',(payload.request_id,)).fetchone())
+
+    @router.get('/projects/{project_id}/branches/{branch_id}/plans')
+    def plans(project_id: str, branch_id: str):
+        store=PlanStore(library())
+        return {'state':store.state(project_id,branch_id),'versions':store.versions(project_id,branch_id)}
+
+    @router.get('/projects/{project_id}/branches/{branch_id}/plans/{version_id}')
+    def version(project_id: str, branch_id: str, version_id: str):
+        return PlanStore(library()).version(project_id,branch_id,version_id)
+
+    @router.post('/projects/{project_id}/branches/{branch_id}/plans')
+    def save(project_id: str, branch_id: str, payload: SavePlan):
+        return PlanStore(library()).save(project_id,branch_id,**payload.model_dump(),created_by='author')
+
+    @router.post('/projects/{project_id}/branches/{branch_id}/plan-selection')
+    def select(project_id: str, branch_id: str, payload: SelectPlan):
+        return PlanStore(library()).select(project_id,branch_id,**payload.model_dump())
+
+    return router

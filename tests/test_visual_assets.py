@@ -31,7 +31,7 @@ class VisualAssetTests(unittest.TestCase):
                 self.assertEqual(verify(root)['files'], 1)
 
     def test_inventory_and_cross_platform_text_hash(self):
-        self.assertEqual(verify()['assets'], 3)
+        self.assertEqual(verify()['assets'], 4)
         self.run_fixture(lambda value: None)
 
     def test_reject_changed_source(self):

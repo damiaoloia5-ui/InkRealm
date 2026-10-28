@@ -18,6 +18,8 @@ from engine.connections import ConnectionManager
 from engine.credential_vault import CredentialVault, VaultFailure
 from engine.usage_policy import UsagePolicy
 from engine.model_adapter import TextRequest, SubscriptionTextAdapter, ModelCall
+from engine.workspace_api import workspace_router
+from engine.library import LibraryError, RevisionConflict, IntegrityError, SchemaError
 
 ORIGINS = ['http://127.0.0.1:1420', 'http://localhost:1420', 'http://tauri.localhost', 'tauri://localhost']
 
@@ -109,6 +111,12 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
 
     app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
                        allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Authorization', 'Content-Type'])
+    app.include_router(workspace_router(directory))
+
+    @app.exception_handler(LibraryError)
+    async def formal_error(_request, exc):
+        status = 409 if isinstance(exc,(RevisionConflict,SchemaError)) else 503 if isinstance(exc,IntegrityError) else 422
+        return JSONResponse({'detail':str(exc)},status_code=status)
 
     @app.exception_handler(Conflict)
     async def conflict(_request, exc):

@@ -47,6 +47,15 @@ def main():
             prose = '窗外下着雨。\n“明天再说。”她把信收回口袋。'
             saved = client.put(f'/books/{book}/draft', json={'base_revision': 0, 'content': prose})
             assert saved.status_code == 200 and saved.json()['revision'] == 1
+            assert client.post('/workspace/initialize',json={'migrate':False}).status_code == 200
+            project = client.post('/workspace/projects',json={'request_id':'a'*32,'title':'打包规划'}).json()
+            plan_path = f"/workspace/projects/{project['id']}/branches/{project['branch_id']}/plans"
+            plan = {'title':'打包规划','audience':'合成验收读者','directions':[{'id':'direction-a','title':'来信',
+                'premise':'收到一封信','reader_promise':'追查来信','central_conflict':'是否回信','emotional_cost':'面对旧事'}],
+                'chosen_direction_id':None,'arcs':[],'chapters':[],'protected_constraints':[],'unresolved':[]}
+            created = client.post(plan_path,json={'version_id':'b'*32,'parent_id':None,'expected_plan_revision':0,
+                'expected_manuscript_revision':0,'content':plan})
+            assert created.status_code == 200, created.text
             second = subprocess.run([str(EXE), '--data-dir', str(directory)], input=b'', capture_output=True,
                                     timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             assert second.returncode == 2, f'Second writer did not exit with lock status: {second.returncode}'
@@ -55,6 +64,7 @@ def main():
         process, client, warm = start(directory)
         try:
             assert client.get(f'/books/{book}/draft').json()['content'] == prose
+            assert client.get(plan_path+'/'+'b'*32).json()['content'] == plan
             with client.stream('POST', '/demo/stream') as response:
                 first = next(response.iter_lines())
                 assert json.loads(first)['source'] == 'local_fixture'
@@ -63,7 +73,7 @@ def main():
             stop(process, client)
         print(json.dumps({'status': 'passed', 'cold_ready_seconds': cold, 'restart_ready_seconds': warm,
                           'checks': ['packaged_no_python_command', 'chinese_space_path', 'auth_origin',
-                                     'save_restart_readback', 'second_writer_rejected', 'stream_cancel', 'stdin_exit'],
+                                     'save_restart_readback', 'formal_plan_restart_readback', 'second_writer_rejected', 'stream_cancel', 'stdin_exit'],
                           'real_model_called': False}, ensure_ascii=False, indent=2))
 
 
