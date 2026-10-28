@@ -8,6 +8,7 @@ from pydantic import Field, ValidationError, model_validator
 from engine.library import LibraryError, RevisionConflict
 from engine.memory_contract import Contract, MemoryQuery, Id, Ids, Text, Evidence
 from engine.story_memory import MemoryStore
+from engine.memory_readiness import MemoryReadiness
 from engine.skill_registry import canonical, digest
 
 
@@ -124,6 +125,7 @@ class ContextBuilder:
         except ValidationError as exc:
             raise LibraryError('上下文请求字段无效。') from exc
         before=self.memory.state(project_id,branch_id)
+        readiness=MemoryReadiness(self.library).state(project_id,branch_id)
         query=request.query.model_dump()
         if (query['base_revision'],query['memory_revision'])!=(before['base_revision'],before['memory_revision']):
             raise RevisionConflict('上下文须绑定当前正文和记忆修订；历史审查请使用 memory-query。')
@@ -180,13 +182,14 @@ class ContextBuilder:
                 manifest.append({'excerpt_id':item.id,'source':item.evidence.model_dump(),'required':False})
         after=self.memory.state(project_id,branch_id)
         if before!=after: raise RevisionConflict('构造期间正文或记忆变化，请重建上下文。')
+        MemoryReadiness(self.library).recheck(readiness)
         record={'schema_version':'0.1.0','project_id':project_id,'branch_id':branch_id,
             'request':request.model_dump(),'resolved_query':query,'model_payload':payload,
             'model_payload_hash':digest(canonical(payload)),'source_manifest':manifest,
             'omitted':omitted,'untriggered_rule_ids':[rule.id for rule in request.rules if rule not in active],
             'budget':{**request.budget.model_dump(),'estimated_input_tokens':estimate_tokens(payload),
                 'token_count_quality':'estimated','estimator':'utf8_bytes_v1','provider_tokenizer_verified':False},
-            'generation_ready':False,'assembly_status':'complete','absence_means':'unknown_not_false',
+            'generation_ready':False,'readiness_snapshot':readiness,'assembly_status':'complete','absence_means':'unknown_not_false',
             'source_manifest_visibility':'author_only'}
         return ContextPack(canonical(record))
 

@@ -12,6 +12,7 @@ from engine.preference_schema import PREFERENCE_DDL
 from engine.document_schema import DOCUMENT_DDL, DOCUMENT_BLOB_QUERY
 from engine.memory_schema import MEMORY_DDL
 from engine.plan_schema import PLAN_DDL
+from engine.readiness_schema import READINESS_DDL, seed_existing, invalidate
 
 
 class LibraryError(Exception):
@@ -30,7 +31,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -123,7 +124,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -156,6 +157,10 @@ class Library:
             if version < 7:
                 for statement in PLAN_DDL:
                     db.execute(statement)
+            if version < 8:
+                for statement in READINESS_DDL:
+                    db.execute(statement)
+                seed_existing(db)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
         with self.connection() as db:
@@ -396,6 +401,12 @@ class Library:
                                  (revision, project_id, base_revision))
             if changed.rowcount != 1:
                 raise RevisionConflict('作品修订冲突。')
+            memory = db.execute('SELECT revision FROM memory_heads WHERE project_id=? AND branch_id=?',
+                                (project_id, project['branch_id'])).fetchone()
+            chapter = self.chapter(db, project_id, chapter_id)
+            invalidate(db, project_id, project['branch_id'], revision=revision,
+                       memory_revision=memory['revision'] if memory else 0, dirty_from=chapter['position'],
+                       cause='manuscript_'+operation, source_ref=event_id)
             receipt = dict(db.execute('SELECT * FROM acceptance_events WHERE id=?', (event_id,)).fetchone())
         return receipt
 

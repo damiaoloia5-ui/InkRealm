@@ -6,6 +6,7 @@ import json
 from pydantic import ValidationError
 from engine.library import LibraryError, IntegrityError, RevisionConflict
 from engine.memory_contract import MemoryDelta, MemoryQuery
+from engine.readiness_schema import invalidate
 
 MAX_QUERY_RECORDS = 4096
 
@@ -198,6 +199,8 @@ class MemoryStore:
             db.executemany('INSERT INTO memory_links VALUES (?,?,?,?,?)', links)
             db.execute('INSERT INTO memory_heads VALUES (?,?,?) ON CONFLICT(project_id,branch_id) '
                        'DO UPDATE SET revision=excluded.revision', (project_id, branch_id, revision + 1))
+            invalidate(db, project_id, branch_id, revision=delta.base_revision, memory_revision=revision + 1,
+                       dirty_from=1, cause='memory_delta', source_ref=delta.request_id)
             return dict(db.execute('SELECT * FROM memory_batches WHERE project_id=? AND branch_id=? AND revision=?',
                                    (project_id, branch_id, revision + 1)).fetchone())
 

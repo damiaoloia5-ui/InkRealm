@@ -14,7 +14,7 @@ import uuid
 
 import httpx
 
-from engine.library import Library, LibraryError, RevisionConflict, SchemaError, DDL, ACCEPTANCE_DDL, DRAFT_DDL
+from engine.library import Library, LibraryError, RevisionConflict, SchemaError, DDL, ACCEPTANCE_DDL, DRAFT_DDL, SCHEMA_VERSION
 from engine.preference_schema import PREFERENCE_DDL
 from engine.document_schema import DOCUMENT_DDL
 from engine.memory_schema import MEMORY_DDL
@@ -180,7 +180,7 @@ class PlanTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError): db.execute('UPDATE plan_versions SET payload=?',('{}',))
         package=self.root/'backup'; create_backup(self.lib.directory,package)
         info=verify_backup(package)
-        self.assertEqual((info['schema_version'],info['plan_versions'],info['plan_selections']),(7,1,1))
+        self.assertEqual((info['schema_version'],info['plan_versions'],info['plan_selections']),(SCHEMA_VERSION,1,1))
         restored=self.root/'restored'; restore_backup(package,restored)
         self.assertEqual(PlanStore(Library(restored)).state(self.project,self.branch),self.store.state(self.project,self.branch))
 
