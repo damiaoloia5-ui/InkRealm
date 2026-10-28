@@ -1,5 +1,14 @@
 # 设计包交付检查
 
+## M2 Skill 输出 IR-005b（2026-10-28）
+
+- 修改前 e47fba2/main 干净。新增四类角色输出契约、源文本/报告证据校验及提示分层，原有 Skill/catalog 状态未改变，无小说写入、迁移或外部调用。
+- 原文 hash、Unicode code point 范围、引用、指定人物、作者所选问题及保护范围逐项检查。补丁按原坐标构造预览，原件保留；候选始终 acceptance_allowed=false/semantic_status=not_verified。检测解释不能直接输出最终达标判定。
+- 固定 Skill/schema 放应用指令；作者约束单独 developer 消息，正文/网页/报告放 user 数据。内容与契约固定 hash；指令分层不宣称已证明抗注入。构造文本请求不授予派发权。
+- 19 项专项、完整 250 项 unittest 全部通过；包含 emoji 索引、原件保留、乱序多补丁、保护区、缺证据、旧版本、重复 JSON、虚构来源、报告缺失与角色请求分层。全量因既有 Windows 联接测试在已授权的本地验证环境执行。无真实模型输出质量结论。
+- lint/typecheck/build 通过，前端产物未变；文档检查 37 Markdown/223 本地链接、4 Schema/4 契约/4 Skill/22 反例通过（新实现链接另计）。未改 UI/打包入口，未重复浏览器或原生桌面测试。
+- [实现说明](docs/29-m2-skill-outputs.md)。正式角色任务、候选持久化、语义复核和作者接受仍按后续工作流接入；下一项 IR-005c。
+
 ## M2 Skill 注册表 IR-005a（2026-10-28）
 
 - 修改前 fec98de/main 干净。新增本地加载器与只读 CLI，原 catalog、Skill 文本、Schema 及 not_run 状态未修改。无数据迁移，无网络/模型调用。
