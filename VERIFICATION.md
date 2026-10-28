@@ -401,3 +401,10 @@ for entry in json.loads(pathlib.Path('skills/catalog.json').read_text(encoding='
         raise SystemExit(1)
 '@ | python -X utf8 -B -
 ```
+# M3 场景运行器验证（2026-10-28）
+
+- 起点 230a87f 工作区干净。新增 12 项覆盖空作品/已发布记忆、完整请求预算、伪造快照、派发前及流期间变更、恢复和取消、CLI 重复键拒绝。
+- `npm test`：407 项通过（120.432 秒），日志 `.cache/test-scene-runner-full.log`；此前场景运行器与 Skill 执行专项 20 项通过。完整回归使用项目临时目录并允许 Windows junction 安全测试。
+- `npm run lint`、`npm run build`（包含 typecheck）通过。前端未改，主包 347.30 kB / gzip 114.30 kB，3D 包 915.66 kB / gzip 243.17 kB；未重新打安装包或进行原生桌面验证。
+- 设计验证通过：55 份 Markdown、270 本地链接、10 份 Skill、4 份 Schema/契约及 22 个拒绝用例；`git diff --check` 通过。
+- 只完成初稿派发与来源检查，接受仍关闭。离线模型流不代表真实订阅用量、文学质量或长篇真实语义验收；真实数据按用户要求开发后补充。

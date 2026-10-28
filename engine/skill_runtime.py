@@ -301,6 +301,8 @@ class SkillRuntime:
             call = db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
             if not call or call['state'] != 'completed':
                 return False
+            if db.execute("SELECT 1 FROM lifecycle_events WHERE entity=? AND kind='workflow_stale' LIMIT 1",(call_id,)).fetchone():
+                return False
             admission = json.loads(call['admission'])
             try:
                 profile, skill, _ = self._admission(db,call['experiment_id'],call['skill_key'],
@@ -314,7 +316,7 @@ class SkillRuntime:
         raise SkillError('默认发布需要 M5a 的适用评价证据与发布校验器；实验完成或模型自评不能替代。')
 
     def checkpoint(self, call_id, *, owner, kind, payload):
-        if kind not in ('output_chunk','output_checked','output_rejected','execution_link'):
+        if kind not in ('output_chunk','output_checked','output_rejected','execution_link','workflow_scope','workflow_stale'):
             raise SkillError('未知执行记录种类。')
         encoded = canonical(payload)
         if len(encoded.encode('utf-8')) > 2_000_000:

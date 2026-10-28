@@ -13,7 +13,8 @@ from engine.preferences import PreferenceStore
 from engine.documents import DocumentStore
 from engine.story_memory import MemoryStore
 from engine.memory_extraction import MemoryExtractor, ExtractionScope
-from engine.skill_registry import canonical
+from engine.skill_registry import canonical, SkillRegistry, SkillError, unique_keys
+from engine.scene_runner import SceneRunner
 from engine.skill_outputs import validate_output, OutputError
 from engine.context_builder import ContextBuilder, ContextBlocked
 from engine.plans import PlanStore
@@ -34,6 +35,10 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    scene = commands.add_parser('scene-prepare')
+    scene.add_argument('project'); scene.add_argument('branch'); scene.add_argument('file',type=Path)
+    scene.add_argument('--model',required=True)
+    scene.add_argument('--skill-root',type=Path,default=Path(__file__).resolve().parents[1])
     for name in ('memory-withdraw-preview','memory-withdraw'):
         withdrawal=commands.add_parser(name)
         withdrawal.add_argument('project'); withdrawal.add_argument('branch')
@@ -186,7 +191,13 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command in ('memory-withdraw-preview','memory-withdraw'):
+        if args.command == 'scene-prepare':
+            with args.file.open('rb') as source: raw = source.read(2_000_001)
+            if len(raw)>2_000_000: raise LibraryError('场景请求文件超过上限。')
+            request=json.loads(raw,object_pairs_hook=unique_keys)
+            result=SceneRunner(library,SkillRegistry(args.skill_root)).prepare(
+                args.project,args.branch,request,model=args.model).record
+        elif args.command in ('memory-withdraw-preview','memory-withdraw'):
             request=json.loads(args.file.read_text('utf-8-sig'))
             service=MemoryRetirement(library)
             result=(service.preview(args.project,args.branch,request) if args.command=='memory-withdraw-preview' else
@@ -247,7 +258,7 @@ def main():
     except ContextBlocked as exc:
         print(json.dumps({'error':str(exc),'reason':exc.reason,'details':exc.details},ensure_ascii=False))
         return 1
-    except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
+    except (LibraryError, SkillError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
 

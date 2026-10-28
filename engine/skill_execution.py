@@ -7,6 +7,7 @@ from engine.skill_registry import SkillError, canonical
 from engine.skill_prompt import build_skill_request
 from engine.skill_outputs import SourceText, OutputError, validate_output
 from engine.memory_extraction import ExtractionScope
+from engine.library import LibraryError
 
 
 def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
@@ -56,11 +57,19 @@ def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_iss
 
 class SkillExecution:
     def __init__(self, runtime, registry, policy, adapter, context, *, profile_id, project_id, model,
-                 run_id, request_key, estimated_input, **validation):
+                 run_id, request_key, estimated_input, scope_check=None, workflow_scope=None, **validation):
         self.runtime, self.registry, self.policy, self.adapter = runtime, registry, policy, adapter
         self.context = context
         self.request = build_skill_request(registry,context,model)
         self.scope = bind_output_scope(context, **validation)
+        if (scope_check is None) != (workflow_scope is None):
+            raise SkillError('工作流校验器和来源快照须同时提供。')
+        self.scope_check = scope_check
+        self.workflow_scope = canonical(workflow_scope) if workflow_scope is not None else None
+        if self.workflow_scope is not None:
+            if len(self.workflow_scope.encode('utf-8')) > 2_000_000:
+                raise SkillError('工作流来源快照超过记录上限。')
+            scope_check()
         self.call = runtime.reserve(registry,context,profile_id=profile_id,project_id=project_id,model=model,
             run_id=run_id,request_key=request_key,estimated_input=estimated_input)
         self.estimated_input = estimated_input
@@ -90,10 +99,15 @@ class SkillExecution:
         dispatched = settled = model_started = False
         raw_parts = []
         try:
+            if self.scope_check:
+                self.scope_check()
+                self.runtime.checkpoint(self.call['id'],owner=owner,kind='workflow_scope',
+                                        payload=json.loads(self.workflow_scope))
             model_call = ModelCall(self.policy,self.adapter,self.request,estimated_input_tokens=self.estimated_input,
                                    request_key='skill-'+self.call['id'])
             self.runtime.checkpoint(self.call['id'],owner=owner,kind='execution_link',
                                     payload={'model_call_id':model_call.reservation['id']})
+            if self.scope_check: self.scope_check()
             self.runtime.dispatch(self.registry,self.context,self.call['id'],owner=owner)
             dispatched = True
             async with aclosing(model_call.stream()) as events:
@@ -122,6 +136,13 @@ class SkillExecution:
                             eligible = self.runtime.result_eligible(self.registry,self.context,self.call['id'])
                         except SkillError:
                             eligible = False
+                        if self.scope_check:
+                            try:
+                                self.scope_check()
+                            except (LibraryError,SkillError):
+                                eligible = False
+                                self.runtime.checkpoint(self.call['id'],owner=owner,kind='workflow_stale',
+                                    payload={'reason':'source_snapshot_changed','raw_preserved':True})
                     yield {**item, 'type':'completed' if proposal and eligible else 'incomplete' if state in ('completed','incomplete','outcome_unknown') else 'failed',
                         'outcome':state,'skill_call_id':self.call['id'],'experimental':True,'proposal':proposal.record if proposal else None,
                         'experiment_eligible':eligible,'acceptance_allowed':False,

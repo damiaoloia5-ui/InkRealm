@@ -1,0 +1,133 @@
+"""Plan/memory-bound scene runs; candidate-only, no manuscript acceptance."""
+from dataclasses import dataclass
+import json
+from typing import Annotated
+
+from pydantic import Field, ValidationError, model_validator
+
+from engine.context_builder import ContextBuilder, ContextRequest, ContextBudget, ContextBlocked
+from engine.library import LibraryError, RevisionConflict
+from engine.memory_contract import Contract, Id, Text
+from engine.memory_readiness import MemoryReadiness
+from engine.plans import PlanStore
+from engine.scene_draft import SceneDraftInput
+from engine.skill_execution import SkillExecution
+from engine.skill_prompt import build_skill_request
+from engine.skill_registry import SkillError, canonical, digest
+from engine.story_memory import MemoryStore
+
+
+class SceneRunRequest(Contract):
+    version_id: Id
+    expected_plan_revision: Annotated[int, Field(ge=1)]
+    chapter_node_id: Annotated[str, Field(pattern=r'^[a-z][a-z0-9_-]{0,63}$')]
+    scene_intent: Text
+    target_characters: Annotated[int, Field(ge=100, le=10000)]
+    context_request: ContextRequest | None = None
+    bootstrap_budget: ContextBudget | None = None
+
+    @model_validator(mode='after')
+    def mode(self):
+        if (self.context_request is None) == (self.bootstrap_budget is None):
+            raise ValueError('须选择已发布记忆上下文或空作品首章预算之一。')
+        return self
+
+
+@dataclass(frozen=True)
+class SceneRunScope:
+    encoded: str
+
+    @property
+    def record(self): return json.loads(self.encoded)
+
+
+class SceneRunner:
+    def __init__(self, library, registry):
+        self.library, self.registry = library, registry
+        self.plans, self.builder = PlanStore(library), ContextBuilder(library)
+
+    def prepare(self, project_id, branch_id, raw, *, model):
+        try:
+            request = SceneRunRequest.model_validate(raw)
+        except ValidationError as exc:
+            raise LibraryError('场景运行请求字段无效。') from exc
+        reference = self.plans.generation_reference(project_id,branch_id,version_id=request.version_id,
+            expected_plan_revision=request.expected_plan_revision,chapter_node_id=request.chapter_node_id)
+        context = None
+        readiness = MemoryReadiness(self.library).state(project_id,branch_id)
+        if request.bootstrap_budget is not None:
+            state = MemoryStore(self.library).state(project_id,branch_id)
+            if (state['base_revision'] or state['memory_revision'] or state['counts'] or readiness['epoch'] or
+                    reference['chapter']['position'] != 1 or reference['chapter']['depends_on']):
+                raise LibraryError('空作品入口仅用于从未接受正文、没有记忆的第一章。')
+            budget = request.bootstrap_budget
+            material = {'scene':{'goal':request.scene_intent,'entity_ids':[],'actions':[]},
+                'author_constraints':reference['protected_constraints'],'visibility':'author_audit',
+                'facts':[],'claims':[],'knowledge':[],'triggered_rules':[],'optional_excerpts':[],
+                'absence_means':'unknown_not_false'}
+            mode = 'empty_story_first_chapter'
+        else:
+            context = self.builder.build(project_id,branch_id,request.context_request.model_dump())
+            readiness = self.builder.require_memory_ready(context)
+            material = context.model_payload
+            if request.context_request.query.narrative.chapter != reference['chapter']['position']:
+                raise LibraryError('叙述查询位置与目标章纲不一致。')
+            budget = request.context_request.budget
+            mode = 'published_memory'
+        constraints = list(dict.fromkeys([*reference['protected_constraints'],*material['author_constraints']]))
+        inputs = SceneDraftInput.model_validate({'plan_version_id':reference['version_id'],
+            'chapter':reference['chapter'],'direction':reference['direction'],'context_hash':digest(canonical(material)),
+            'context_material':material,'scene_intent':request.scene_intent,'target_characters':request.target_characters}).model_dump()
+        skill_context = self.registry.prepare('scene_draft',{**inputs,'author_constraints':constraints})
+        outgoing = build_skill_request(self.registry,skill_context,model)
+        estimate = len(outgoing.encoded.encode('utf-8'))
+        if estimate > budget.input_tokens:
+            raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,
+                'input_limit':budget.input_tokens,'action':'split_scene_or_increase_verified_budget',
+                'dropped_required_records':[]})
+        # A fresh check after preparation catches concurrent source edits before a run is reserved.
+        self.plans.recheck_reference(reference)
+        MemoryReadiness(self.library).recheck(readiness)
+        record = {'kind':'scene_draft_run_v1','project_id':project_id,'branch_id':branch_id,
+            'request':request.model_dump(),'model':model,'mode':mode,'plan_reference':reference,
+            'readiness_snapshot':readiness,'context_pack':context.record if context else None,
+            'skill_context':skill_context.record,'request_hash':outgoing.fingerprint,
+            'budget':{**budget.model_dump(),'estimated_input_tokens':estimate,'estimator':'utf8_bytes_v1',
+                'provider_tokenizer_verified':False,'provider_output_cap_enforced':False},
+            'acceptance_allowed':False,'source_manifest_visibility':'author_only'}
+        encoded = canonical(record)
+        if len(encoded.encode('utf-8')) > 2_000_000: raise LibraryError('运行快照超过本地记录上限。')
+        return SceneRunScope(encoded)
+
+    def recheck(self, scope):
+        record = scope.record
+        current = self.prepare(record['project_id'],record['branch_id'],record['request'],model=record['model'])
+        if current.encoded != scope.encoded:
+            raise RevisionConflict('场景规划、记忆、Skill 或请求预算已变化，须重新准备。')
+        return True
+
+    def execution(self, scope, runtime, policy, adapter, *, profile_id, run_id, request_key):
+        self.recheck(scope)
+        record = scope.record
+        context = self.registry.prepare('scene_draft',record['skill_context']['inputs'])
+        return SkillExecution(runtime,self.registry,policy,adapter,context,profile_id=profile_id,
+            project_id=record['project_id'],model=record['model'],run_id=run_id,request_key=request_key,
+            estimated_input=record['budget']['estimated_input_tokens'],scope_check=lambda:self.recheck(scope),
+            workflow_scope=record)
+
+    def result(self, runtime, call_id):
+        """Recover output with a *current* source check; never automatically replay a call."""
+        receipt = runtime.execution_record(call_id)
+        scopes = [e['detail'] for e in receipt['events'] if e['kind']=='workflow_scope']
+        checked = [e['detail'] for e in receipt['events'] if e['kind']=='output_checked']
+        current = False
+        if len(scopes)==1 and scopes[0].get('kind')=='scene_draft_run_v1' and len(checked)==1:
+            try:
+                scope = SceneRunScope(canonical(scopes[0]))
+                self.recheck(scope)
+                context = self.registry.prepare('scene_draft',scopes[0]['skill_context']['inputs'])
+                current = runtime.result_eligible(self.registry,context,call_id)
+            except (LibraryError,SkillError):
+                current = False
+        return {**receipt,'workflow_current':current,'proposal':checked[0] if len(checked)==1 else None,
+                'acceptance_allowed':False,'automatic_replay':False}
