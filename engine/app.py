@@ -1,8 +1,10 @@
 import asyncio
+import hashlib
 import json
 import secrets
 import sqlite3
 import webbrowser
+import uuid
 from pathlib import Path
 
 import httpx
@@ -12,7 +14,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from engine.store import Store, Conflict
-from engine.subscription import Subscription, AuthFailure, RESOURCE
+from engine.subscription import AuthFailure, RESOURCE
+from engine.connections import ConnectionManager
+from engine.credential_vault import CredentialVault, VaultFailure
+from engine.usage_policy import UsagePolicy
 
 ORIGINS = ['http://127.0.0.1:1420', 'http://localhost:1420', 'http://tauri.localhost', 'tauri://localhost']
 
@@ -32,16 +37,55 @@ class ProbeInput(BaseModel):
     acknowledge_usage: bool = False
 
 
+class LoginInput(BaseModel):
+    new_account: bool = False
+
+
+class SelectConnectionInput(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=128)
+
+
+class BudgetInput(BaseModel):
+    max_calls: int = Field(strict=True, ge=1, le=1000)
+    max_input_tokens: int = Field(strict=True, ge=1, le=10000000)
+    mode: str = 'subscription'
+    acknowledge_credits: bool = False
+
+
+class InterruptedInput(BaseModel):
+    call_id: str = Field(min_length=1, max_length=128)
+    approved: bool = False
+
+
 def event(payload):
     return json.dumps(payload, ensure_ascii=False) + '\n'
 
 
-def create_app(directory: Path, token: str, port: int):
+def create_app(directory: Path, token: str, port: int, *, connection_manager=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     store = Store(directory)
-    subscription = Subscription(store.host_id(), f'http://127.0.0.1:{port}/auth/callback')
+    connection_error = None
+    try:
+        subscription = connection_manager or ConnectionManager(CredentialVault(directory / 'connection-runtime'),
+                                                               f'http://127.0.0.1:{port}/auth/callback', host_id=store.host_id())
+    except VaultFailure as exc:
+        subscription = None
+        connection_error = str(exc)
+    usage_policy = UsagePolicy(subscription) if subscription else None
     app.state.store, app.state.subscription = store, subscription
     app.state.probe_running = False
+
+    def require_connections():
+        if subscription is None:
+            raise VaultFailure(connection_error)
+
+    def connection_status():
+        try:
+            require_connections()
+            return {**subscription.status(), 'usage_policy': usage_policy.status()}
+        except VaultFailure as exc:
+            return {'state': 'storage_error', 'eligible': False, 'models': [], 'profiles': [],
+                    'message': str(exc), 'allocation': 'unknown', 'api_fallback': False}
 
     @app.middleware('http')
     async def boundary(request: Request, call_next):
@@ -70,6 +114,11 @@ def create_app(directory: Path, token: str, port: int):
     async def conflict(_request, exc):
         return JSONResponse({'detail': str(exc)}, status_code=409)
 
+    @app.exception_handler(AuthFailure)
+    @app.exception_handler(VaultFailure)
+    async def connection_failure(_request, exc):
+        return JSONResponse({'detail': str(exc)}, status_code=409)
+
     @app.exception_handler(KeyError)
     async def missing(_request, _exc):
         return JSONResponse({'detail': '作品不存在。'}, status_code=404)
@@ -81,7 +130,7 @@ def create_app(directory: Path, token: str, port: int):
     @app.get('/health')
     def health():
         return {'status': 'ready', 'stage': 'M0', 'data_directory': str(directory),
-                'persistence': 'prototype_sqlite', 'model_connected': subscription.status()['eligible']}
+                'persistence': 'prototype_sqlite', 'model_connected': connection_status()['eligible']}
 
     @app.get('/books')
     def books():
@@ -115,27 +164,31 @@ def create_app(directory: Path, token: str, port: int):
 
     @app.get('/connection')
     def connection():
-        return subscription.status()
+        return connection_status()
 
     @app.post('/connection/login')
-    def login():
+    def login(payload: LoginInput = LoginInput()):
+        require_connections()
         if app.state.probe_running:
             raise HTTPException(409, '请先停止当前连接测试。')
-        url = subscription.begin()
+        url = subscription.begin(new_account=payload.new_account)
         if not webbrowser.open(url, new=1):
+            subscription.cancel_pending()
             raise HTTPException(503, '系统浏览器未能打开，请检查默认浏览器后重试。')
         return {'state': 'pending'}
 
     @app.get('/auth/callback', response_class=HTMLResponse)
     def callback(request: Request):
         try:
+            require_connections()
             if any(len(request.query_params.getlist(key)) > 1 for key in request.query_params):
                 raise AuthFailure('重复的回调字段。')
             subscription.complete(dict(request.query_params))
             message = '授权处理完成。请返回墨境查询模型。'
-        except AuthFailure as exc:
+        except (AuthFailure, VaultFailure) as exc:
             message = str(exc)
-            subscription.message = message
+            if subscription:
+                subscription.last_error = message
         # Messages are fixed local strings, never provider query or token content.
         return HTMLResponse('<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
                             '<title>墨境授权</title><h1>墨境</h1><p>' + message + '</p>',
@@ -143,13 +196,34 @@ def create_app(directory: Path, token: str, port: int):
 
     @app.post('/connection/disconnect')
     def disconnect():
+        require_connections()
         if app.state.probe_running:
             raise HTTPException(409, '请先停止当前连接测试。')
         subscription.disconnect()
-        return subscription.status()
+        return connection_status()
+
+    @app.post('/connection/select')
+    def select_connection(payload: SelectConnectionInput):
+        require_connections()
+        subscription.select(payload.profile_id)
+        return connection_status()
+
+    @app.post('/connection/budget')
+    def configure_budget(payload: BudgetInput):
+        require_connections()
+        return usage_policy.configure(**payload.model_dump())
+
+    @app.post('/connection/resolve-interrupted')
+    def resolve_interrupted(payload: InterruptedInput):
+        require_connections()
+        if app.state.probe_running:
+            raise HTTPException(409, '请求仍在运行，请先停止读取。')
+        usage_policy.acknowledge_interrupted(payload.call_id, payload.approved)
+        return connection_status()
 
     @app.post('/connection/models')
     def models():
+        require_connections()
         try:
             return subscription.list_models()
         except (AuthFailure, httpx.HTTPError, KeyError, ValueError):
@@ -157,24 +231,36 @@ def create_app(directory: Path, token: str, port: int):
 
     @app.post('/connection/probe')
     async def probe(payload: ProbeInput):
+        require_connections()
         if not payload.acknowledge_usage:
             raise HTTPException(422, '请确认测试可能使用套餐或 credits。')
         if app.state.probe_running:
             raise HTTPException(409, '已有连接测试正在进行。')
+        current = subscription.status()
+        if not current['eligible']:
+            raise HTTPException(409, '需要有效的套餐授权，不会切换 API。')
+        text = '只回复：墨境连接测试完成。'
+        reservation = usage_policy.reserve(connection_id=current['id'], revision=current['revision'], model=payload.model,
+            input_hash=hashlib.sha256(text.encode()).hexdigest(), estimated_input_tokens=128, request_key=str(uuid.uuid4()))
         try:
-            access, body = subscription.probe_request(payload.model)
-        except AuthFailure as exc:
-            raise HTTPException(409, str(exc)) from None
+            access = usage_policy.dispatch(reservation['id'])
+        except (AuthFailure, VaultFailure):
+            usage_policy.finish(reservation['id'], 'cancelled_before_dispatch')
+            raise
+        body = {'model': payload.model, 'input': [{'role': 'user', 'content': text}], 'store': False, 'stream': True}
         app.state.probe_running = True
 
         async def generate():
             completed = False
+            outcome, actual_usage, pause = 'incomplete', None, False
             size = 0
             try:
                 async with asyncio.timeout(45), httpx.AsyncClient(timeout=30) as client:
                     async with client.stream('POST', RESOURCE + '/responses', json=body,
                                              headers={'Authorization': 'Bearer ' + access}) as response:
                         if response.status_code != 200:
+                            outcome = 'failed'
+                            pause = response.status_code in (401, 403, 429)
                             yield event({'type': 'failed', 'message': f'服务返回 HTTP {response.status_code}；未完成，费用归属未知。'})
                             return
                         async for line in response.aiter_lines():
@@ -191,11 +277,16 @@ def create_app(directory: Path, token: str, port: int):
                                 yield event({'type': 'delta', 'text': delta})
                             elif kind == 'response.completed':
                                 completed = True
+                                outcome = 'completed'
                                 result = data.get('response', {})
+                                actual_usage = result.get('usage')
                                 yield event({'type': 'completed', 'request_id': result.get('id'),
                                              'usage': result.get('usage'), 'allocation': 'unknown'})
                                 return
                             elif kind in ['response.failed', 'response.incomplete', 'error']:
+                                outcome = 'failed'
+                                error = data.get('error') or data.get('response', {}).get('error') or {}
+                                pause = isinstance(error, dict) and error.get('code') in ('subscription_sharing_usage_limit_exceeded', 'subscription_sharing_user_not_eligible')
                                 yield event({'type': 'failed', 'message': '服务返回未成功终态；不自动重试，实际用量未知。'})
                                 return
                 if not completed:
@@ -203,7 +294,10 @@ def create_app(directory: Path, token: str, port: int):
             except (httpx.HTTPError, ValueError, TimeoutError):
                 yield event({'type': 'incomplete', 'message': '网络、时限或响应错误；候选未完成，实际用量未知。'})
             finally:
-                app.state.probe_running = False
+                try:
+                    usage_policy.finish(reservation['id'], outcome, actual_usage, pause=pause)
+                finally:
+                    app.state.probe_running = False
         return StreamingResponse(generate(), media_type='application/x-ndjson')
 
     return app

@@ -58,7 +58,8 @@ class Subscription:
                       'code_challenge_method': 'S256', 'code_challenge': base64.urlsafe_b64encode(
                           hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')}
             if previous:
-                params['id_token_hint'] = previous['id_token']
+                if previous.get('id_token'):
+                    params['id_token_hint'] = previous['id_token']
             else:
                 params['agent_name_hint'] = 'InkRealm'
             self.message = '请在系统浏览器完成官方授权。'
@@ -106,7 +107,9 @@ class Subscription:
                 raise AuthFailure('授权响应缺少可用的 Bearer 会话。')
             credential = {'client_id': issued, 'subject': identity['sub'], 'scopes': scopes,
                           'id_token': tokens['id_token'], 'access_token': tokens['access_token'],
-                          'expires_at': time.time() + min(max(int(tokens.get('expires_in', 0)), 0), 86400)}
+                          'expires_at': time.time() + min(max(int(tokens.get('expires_in', 0)), 0), 86400),
+                          'refresh_token': tokens.get('refresh_token'),
+                          'earliest_refresh_at': tokens.get('earliest_refresh_at')}
             with self.lock:
                 if pending['generation'] != self.generation:
                     raise AuthFailure('该授权已取消或被新请求替代。')

@@ -7,6 +7,8 @@
 *.crt
 id_rsa
 id_ed25519
+*.dpapi
+connections.lock
 
 # Python environments and caches
 __pycache__/

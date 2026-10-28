@@ -22,6 +22,17 @@ export type Connection = {
   eligible: boolean;
   models: { id: string; name: string }[];
   allocation: string;
+  active_id?: string;
+  profiles?: { id: string; label: string; state: string }[];
+  usage_policy?: {
+    configured: boolean;
+    mode?: string;
+    paused?: boolean;
+    max_calls?: number;
+    calls_used_or_reserved?: number;
+    input_tokens_used_or_reserved?: number;
+    pending: { id: string; state: string; model: string; created_at: number }[];
+  };
 };
 export type StreamEvent = {
   type: string;
