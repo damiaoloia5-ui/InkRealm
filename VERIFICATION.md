@@ -401,6 +401,13 @@ for entry in json.loads(pathlib.Path('skills/catalog.json').read_text(encoding='
         raise SystemExit(1)
 '@ | python -X utf8 -B -
 ```
+# M3 场景诊断与修订链验证（2026-10-28）
+
+- 起点 4ba59c3 工作区干净。8 项新增专项通过（33.074 秒）；完整 `npm test` 415 项通过（130.879 秒），日志 `.cache/test-scene-revision-full.log`。
+- 实际覆盖固定候选 → 诊断 → 选问题 → 补丁预览、跳步/未知问题拒绝、保护区偏移继承、保护区改动拒绝、过期链保留、空诊断与共享调用次数。全部为合成文本和离线 SSE，没有真实模型请求。
+- lint、typecheck、Vite build、`git diff --check` 通过；前端包大小与上一阶段相同。设计检查：56 份 Markdown、271 本地链接、10 份 Skill，4 份 Schema/契约及 22 个拒绝用例通过。
+- 接受仍关闭；声音准备、计划外实体反查、候选版本接受及桌面接线尚未完成。测试不作为语义、质量或真实长稿验收。
+
 # M3 场景运行器验证（2026-10-28）
 
 - 起点 230a87f 工作区干净。新增 12 项覆盖空作品/已发布记忆、完整请求预算、伪造快照、派发前及流期间变更、恢复和取消、CLI 重复键拒绝。
