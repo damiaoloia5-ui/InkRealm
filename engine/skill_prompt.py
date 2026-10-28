@@ -2,6 +2,7 @@
 from engine.model_adapter import TextRequest
 from engine.skill_registry import SkillError, canonical
 from engine.skill_outputs import OUTPUT_CONTRACTS
+from engine.refinement_router import TEXT_TYPES
 
 
 def build_skill_request(registry, context, model):
@@ -14,10 +15,15 @@ def build_skill_request(registry, context, model):
     if contract is None or skill['version'] != '0.1.0':
         raise SkillError('没有匹配此 Skill 版本的输出契约。')
     expected_roles = {'character-voice':'planner', 'narrative-review':'reviewer',
-                      'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer'}
+                      'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer',
+                      'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer'}
     if set(skill['outputs']) != set(contract.model_fields) or skill['role'] != expected_roles[skill['id']]:
         raise SkillError('Skill 声明的角色或输出与当前契约冲突。')
     inputs = dict(record['inputs'])
+    if skill['id'] in ('article-review','article-local-revision') and inputs.get('text_type') not in TEXT_TYPES[1:]:
+        raise SkillError('一般文章 Skill 需要明确的非小说体裁。')
+    if skill['id']=='meaning-preservation-review' and inputs.get('text_type') not in TEXT_TYPES:
+        raise SkillError('原意复核需要明确的支持体裁。')
     author_constraints = inputs.pop('author_constraints', [])
     if (not isinstance(author_constraints, list) or len(author_constraints) > 64 or
             any(not isinstance(item, str) or not item.strip() or len(item) > 4000 for item in author_constraints)):

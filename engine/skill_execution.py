@@ -9,24 +9,25 @@ from engine.skill_outputs import SourceText, OutputError, validate_output
 
 
 def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_issues=(),
-                      protected_spans=(), known_characters=(), report_reference=None):
+                      protected_spans=(), known_characters=(), report_reference=None, comparison_source=None):
     inputs = context.record['inputs']
     sources = {item.source_id:item for item in evidence_sources}
     if len(sources) != len(evidence_sources):
         raise SkillError('校验来源标识重复。')
-    if source:
-        if source.source_id in sources and source != sources[source.source_id]:
-            raise SkillError('校验来源版本冲突。')
-        sources[source.source_id] = source
+    for bound in (source,comparison_source):
+        if bound:
+            if bound.source_id in sources and bound != sources[bound.source_id]:
+                raise SkillError('校验来源版本冲突。')
+            sources[bound.source_id] = bound
     serialized_sources = [{'source_id':item.source_id,'version_id':item.version_id,
                            'text':item.text,'sha256':item.sha256} for item in sorted(sources.values(),key=lambda item:item.source_id)]
     if inputs.get('evidence_sources') != serialized_sources:
         raise SkillError('实际发送的证据清单与结果校验来源不一致。')
     skill_id = context.record['skills'][0]['id']
-    if skill_id=='narrative-review' and (source is None or inputs.get('full_scene') != source.text or
+    if skill_id in ('narrative-review','article-review') and (source is None or inputs.get('full_scene') != source.text or
             inputs.get('document_hash') != source.sha256 or inputs.get('document_version') != source.version_id):
         raise SkillError('诊断正文与校验基准不一致。')
-    if skill_id=='local-revision' and (source is None or inputs.get('source_text') != source.text or
+    if skill_id in ('local-revision','article-local-revision') and (source is None or inputs.get('source_text') != source.text or
             inputs.get('base_hash') != source.sha256 or inputs.get('accepted_issues') != list(accepted_issues) or
             inputs.get('protected_spans') != list(protected_spans)):
         raise SkillError('修订正文、已选问题或保护范围与校验基准不一致。')
@@ -34,7 +35,12 @@ def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_iss
         raise SkillError('人物清单与校验基准不一致。')
     if skill_id=='detection-evidence-review' and inputs.get('raw_report_reference') != report_reference:
         raise SkillError('报告引用与校验基准不一致。')
+    if skill_id=='meaning-preservation-review' and (source is None or comparison_source is None or
+            inputs.get('before_text') != source.text or inputs.get('after_text') != comparison_source.text or
+            inputs.get('before_hash') != source.sha256 or inputs.get('after_hash') != comparison_source.sha256):
+        raise SkillError('原意复核的发送文本与校验版本不一致。')
     return canonical({'source_id':source.source_id if source else None,'sources':serialized_sources,
+        'comparison_id':comparison_source.source_id if comparison_source else None,
         'accepted_issues':list(accepted_issues),'protected_spans':list(protected_spans),
         'known_characters':list(known_characters),'report_reference':report_reference})
 
@@ -56,6 +62,7 @@ class SkillExecution:
         sources = {item['source_id']:SourceText(item['source_id'],item['version_id'],item['text']) for item in scope['sources']}
         return validate_output(self.context.record['skills'][0]['id'],raw,
             source=sources.get(scope['source_id']), evidence_sources=tuple(sources.values()),
+            comparison_source=sources.get(scope['comparison_id']),
             accepted_issues=scope['accepted_issues'], protected_spans=scope['protected_spans'],
             known_characters=scope['known_characters'], report_reference=scope['report_reference'])
 

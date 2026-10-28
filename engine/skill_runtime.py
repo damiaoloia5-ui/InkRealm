@@ -93,6 +93,8 @@ class SkillRuntime:
         for skill in fresh.skills:
             spec = skill.spec
             inputs = {key:[] if key == 'author_constraints' else 'engineering-check' for key in spec['required_inputs']}
+            if 'text_type' in inputs:
+                inputs['text_type']='essay'
             context = fresh.prepare(spec['compatible_task_types'][0], inputs)
             build_skill_request(fresh, context, 'engineering-check')
             contract_hash = digest(canonical(OUTPUT_CONTRACTS[spec['id']].model_json_schema()))
