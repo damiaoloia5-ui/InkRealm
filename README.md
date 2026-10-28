@@ -4,7 +4,7 @@
 
 **体验第一部分：[M0 原型运行说明](docs/17-m0-prototype.md)**。包含 3D 书库、单章保存/回读、独立候选演示与官方连接探测入口；本轮按用户选择完成构建和浏览器检查。
 
-2026-10-28 顺序推进：[M1 版本存储](docs/18-m1-version-storage.md)、[作者接受事务](docs/19-m1-author-acceptance.md) 和 [整库备份恢复](docs/20-m1-backup-restore.md) 已提供本地服务与 CLI；尚未接入桌面，下一项为 IR-001e 持久化草稿协议。
+2026-10-28 顺序推进：[M1 版本存储](docs/18-m1-version-storage.md)、[作者接受事务](docs/19-m1-author-acceptance.md)、[整库备份恢复](docs/20-m1-backup-restore.md) 和 [持久化草稿协议](docs/21-m1-draft-sessions.md) 已提供本地服务与 CLI；尚未接入桌面，下一项为 IR-023a 作者偏好存储。
 
 **从这里开始：[InkRealm 完整项目计划书](PROJECT_PLAN.md)**。它统一产品范围、需求追踪、架构、交付依赖、预算、风险和验收；页面、材质、镜头与性能要求见 [3D 视觉与动效规格](docs/15-visual-motion-spec.md)。
 

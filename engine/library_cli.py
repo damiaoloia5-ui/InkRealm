@@ -3,12 +3,16 @@ import argparse
 import json
 from pathlib import Path
 import sqlite3
+import sys
 
 from engine.library import Library, LibraryError, SCHEMA_VERSION
 from engine.library_backup import create_backup, verify_backup, restore_backup
+from engine.drafts import DraftStore
 
 
 def main():
+    # Keep machine-readable receipts/errors UTF-8 even in Windows redirected pipes.
+    sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description='墨境 M1 版本库（不会迁移 M0 草稿）')
     parser.add_argument('--directory', required=True, type=Path)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -16,6 +20,28 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    for name in ('draft-start', 'drafts', 'draft-state', 'draft-save', 'draft-export', 'draft-recover'):
+        draft = commands.add_parser(name)
+        draft.add_argument('project')
+        draft.add_argument('chapter')
+        if name != 'drafts':
+            draft.add_argument('draft_id', help='32 lowercase hex characters; reuse on retry')
+        if name in ('draft-start', 'draft-save'):
+            draft.add_argument('--writer-session', required=True)
+            draft.add_argument('--kind', choices=('author', 'model'), required=True)
+            draft.add_argument('--base-revision', type=int, required=True)
+        if name == 'draft-start':
+            draft.add_argument('--expected-current', required=True, help='version ID or none')
+        if name in ('draft-save', 'draft-export'):
+            draft.add_argument('file', type=Path)
+        if name in ('draft-save', 'draft-export', 'draft-recover'):
+            draft.add_argument('--seq', type=int, required=True)
+        if name in ('draft-save', 'draft-recover'):
+            draft.add_argument('--hash', dest='content_hash', required=True)
+        if name == 'draft-save':
+            draft.add_argument('--composition-pending', action='store_true')
+        if name == 'draft-recover':
+            draft.add_argument('--confirm-author', action='store_true')
     for name in ('backup', 'restore'):
         action = commands.add_parser(name)
         action.add_argument('target', type=Path, help='new directory; existing parent required')
@@ -70,7 +96,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
-        if args.command == 'projects':
+        if args.command == 'drafts' or args.command.startswith('draft-'):
+            result = draft_command(DraftStore(library), args)
+        elif args.command == 'projects':
             result = library.list_projects()
         elif args.command == 'audit':
             result = library.audit()
@@ -110,6 +138,31 @@ def main():
     except (LibraryError, OSError, sqlite3.Error, ValueError) as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         return 1
+
+
+def draft_command(store, args):
+    location = (args.project, args.chapter)
+    if args.command == 'drafts':
+        return store.list(*location)
+    location += (args.draft_id,)
+    if args.command == 'draft-start':
+        return store.create(args.project, args.chapter, draft_id=args.draft_id,
+                            writer_session_id=args.writer_session, writer_kind=args.kind,
+                            base_accepted_revision=args.base_revision,
+                            expected_current_version=None if args.expected_current == 'none' else args.expected_current)
+    if args.command == 'draft-state':
+        return store.state(*location)
+    if args.command == 'draft-save':
+        return store.save(*location, args.file.read_bytes(), writer_session_id=args.writer_session,
+                          writer_kind=args.kind, base_accepted_revision=args.base_revision,
+                          edit_seq=args.seq, content_hash=args.content_hash, composition_pending=args.composition_pending)
+    if args.command == 'draft-recover':
+        return store.recover(*location, edit_seq=args.seq, content_hash=args.content_hash,
+                             author_confirmed=args.confirm_author)
+    data = store.preview(*location, edit_seq=args.seq)
+    with args.file.open('xb') as file:
+        file.write(data)
+    return {'exported': str(args.file), 'bytes': len(data)}
 
 
 if __name__ == '__main__':

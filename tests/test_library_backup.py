@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from engine.library import Library, LibraryError, IntegrityError, SchemaError, DDL
+from engine.library import Library, LibraryError, IntegrityError, SchemaError, DDL, SCHEMA_VERSION
 from engine.library_backup import create_backup, verify_backup, restore_backup
 from engine import library_backup
 
@@ -223,7 +223,7 @@ class LibraryBackupTests(unittest.TestCase):
         with self.assertRaises(SchemaError):
             create_backup(self.source, self.backup)
         with self.lib.connection() as db:
-            db.execute('PRAGMA user_version=2')
+            db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
             db.execute('CREATE TABLE credentials(secret TEXT)')
         with self.assertRaises(SchemaError):
             create_backup(self.source, self.root / 'unexpected')

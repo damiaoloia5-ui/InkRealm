@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from engine.library import DDL, ACCEPTANCE_DDL, LibraryError, IntegrityError, SchemaError
+from engine.library import DDL, ACCEPTANCE_DDL, DRAFT_DDL, SCHEMA_VERSION, LibraryError, IntegrityError, SchemaError
 
 
 FORMAT_VERSION = 1
@@ -30,25 +30,32 @@ def _schema(db):
 def _database_info(path):
     with closing(_readonly(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1, 2):
+        if version not in (1, 2, 3):
             raise SchemaError('备份 schema 不受支持。')
         # Fail closed for added tables/config, including credential-bearing extensions.
         with closing(sqlite3.connect(':memory:')) as expected:
-            for sql in DDL + (ACCEPTANCE_DDL if version == 2 else []):
+            for sql in DDL + (ACCEPTANCE_DDL if version >= 2 else []) + (DRAFT_DDL if version >= 3 else []):
                 expected.execute(sql)
             if _schema(db) != _schema(expected):
                 raise SchemaError('数据库结构与受支持版本不一致，拒绝打包或恢复。')
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or db.execute('PRAGMA foreign_key_check').fetchall():
             raise IntegrityError('数据库完整性或引用校验失败。')
         references = set()
-        for project, digest in db.execute('SELECT DISTINCT project_id,content_hash FROM versions'):
+        query = 'SELECT project_id,content_hash FROM versions'
+        if version >= 3:
+            query += ' UNION SELECT project_id,content_hash FROM draft_saves'
+        for project, digest in db.execute(query):
             relative = f'blobs/{project}/{digest}'
             if not FILE_PATTERN.fullmatch(relative):
                 raise IntegrityError('数据库含无效正文路径。')
             references.add(relative)
-        return {'schema_version': version, 'projects': db.execute('SELECT count(*) FROM projects').fetchone()[0],
+        info = {'schema_version': version, 'projects': db.execute('SELECT count(*) FROM projects').fetchone()[0],
                 'chapters': db.execute('SELECT count(*) FROM chapters').fetchone()[0],
-                'versions': db.execute('SELECT count(*) FROM versions').fetchone()[0]}, references
+                'versions': db.execute('SELECT count(*) FROM versions').fetchone()[0]}
+        if version >= 3:
+            info.update(drafts=db.execute('SELECT count(*) FROM draft_sessions').fetchone()[0],
+                        draft_saves=db.execute('SELECT count(*) FROM draft_saves').fetchone()[0])
+        return info, references
 
 
 def _snapshot_db(source, target):
@@ -251,4 +258,5 @@ def restore_backup(directory: Path, target: Path):
         raise IntegrityError('恢复后的数据库引用不一致。')
     (target / 'blobs').mkdir(exist_ok=True)
     (target / 'RESTORE_INCOMPLETE').unlink()
-    return {'restored': str(target), **info, 'files': len(manifest['files']), 'requires_migration': info['schema_version'] == 1}
+    return {'restored': str(target), **info, 'files': len(manifest['files']),
+            'requires_migration': info['schema_version'] < SCHEMA_VERSION}

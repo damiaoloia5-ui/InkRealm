@@ -26,7 +26,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -66,6 +66,46 @@ ACCEPTANCE_DDL = [
 ]
 
 
+DRAFT_DDL = [
+    '''CREATE TABLE draft_sessions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+       chapter_id TEXT NOT NULL, document_id TEXT NOT NULL REFERENCES chapters(document_id),
+       branch_id TEXT NOT NULL, base_accepted_revision INTEGER NOT NULL CHECK(base_accepted_revision>=0),
+       base_version_id TEXT, writer_session_id TEXT NOT NULL,
+       writer_kind TEXT NOT NULL CHECK(writer_kind IN ('author','model')),
+       edit_seq INTEGER NOT NULL DEFAULT 0, ack_seq INTEGER NOT NULL DEFAULT 0,
+       content_hash TEXT, persisted_at TEXT, composition_pending INTEGER NOT NULL DEFAULT 0 CHECK(composition_pending=0),
+       CHECK(edit_seq=ack_seq AND ack_seq>=0),
+       CHECK((ack_seq=0 AND content_hash IS NULL AND persisted_at IS NULL) OR
+             (ack_seq>0 AND content_hash IS NOT NULL AND persisted_at IS NOT NULL)),
+       UNIQUE(project_id,chapter_id,id),
+       FOREIGN KEY(project_id,chapter_id) REFERENCES chapters(project_id,id),
+       FOREIGN KEY(project_id,chapter_id,base_version_id) REFERENCES versions(project_id,chapter_id,id))''',
+    '''CREATE TABLE draft_saves (project_id TEXT NOT NULL, chapter_id TEXT NOT NULL,
+       draft_id TEXT NOT NULL, edit_seq INTEGER NOT NULL CHECK(edit_seq>0),
+       content_hash TEXT NOT NULL, persisted_at TEXT NOT NULL,
+       PRIMARY KEY(project_id,chapter_id,draft_id,edit_seq),
+       FOREIGN KEY(project_id,chapter_id,draft_id) REFERENCES draft_sessions(project_id,chapter_id,id))''',
+    '''CREATE TABLE draft_recoveries (project_id TEXT NOT NULL, chapter_id TEXT NOT NULL,
+       draft_id TEXT NOT NULL, edit_seq INTEGER NOT NULL, version_id TEXT NOT NULL,
+       PRIMARY KEY(project_id,chapter_id,draft_id,edit_seq),
+       FOREIGN KEY(project_id,chapter_id,draft_id,edit_seq) REFERENCES draft_saves(project_id,chapter_id,draft_id,edit_seq),
+       FOREIGN KEY(project_id,chapter_id,version_id) REFERENCES versions(project_id,chapter_id,id))''',
+    '''CREATE TRIGGER draft_identity_no_update BEFORE UPDATE OF id,project_id,chapter_id,document_id,
+       branch_id,base_accepted_revision,base_version_id,writer_session_id,writer_kind ON draft_sessions
+       BEGIN SELECT RAISE(ABORT,'draft identity is immutable'); END''',
+    '''CREATE TRIGGER draft_no_delete BEFORE DELETE ON draft_sessions
+       BEGIN SELECT RAISE(ABORT,'draft sessions are retained'); END''',
+    '''CREATE TRIGGER draft_saves_no_update BEFORE UPDATE ON draft_saves
+       BEGIN SELECT RAISE(ABORT,'draft receipts are immutable'); END''',
+    '''CREATE TRIGGER draft_saves_no_delete BEFORE DELETE ON draft_saves
+       BEGIN SELECT RAISE(ABORT,'draft receipts are immutable'); END''',
+    '''CREATE TRIGGER draft_recoveries_no_update BEFORE UPDATE ON draft_recoveries
+       BEGIN SELECT RAISE(ABORT,'draft recovery receipts are immutable'); END''',
+    '''CREATE TRIGGER draft_recoveries_no_delete BEFORE DELETE ON draft_recoveries
+       BEGIN SELECT RAISE(ABORT,'draft recovery receipts are immutable'); END''',
+]
+
+
 class Library:
     def __init__(self, directory: Path, *, upgrade=False):
         self.directory = Path(directory).resolve()
@@ -79,24 +119,28 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, SCHEMA_VERSION):
+            if version not in (0, 1, 2, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
-            if version == 1:
+            if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
-                    raise SchemaError('需要显式 migrate 升级 v1；升级前将保存完整快照。')
+                    raise SchemaError(f'需要显式 migrate 升级 v{version}；升级前将保存完整快照。')
                 backup_dir = self.directory / 'schema-backups'
                 backup_dir.mkdir(exist_ok=True)
                 from engine.library_backup import create_backup
-                # Hold writers until the complete v1 database + referenced blobs are safe.
-                create_backup(self.directory, backup_dir / ('v1-' + uuid.uuid4().hex))
+                # Hold writers until the database and every referenced blob are safe.
+                create_backup(self.directory, backup_dir / (f'v{version}-' + uuid.uuid4().hex))
             if version == 0:
                 if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
                     raise SchemaError('未标记版本的已有数据库不能自动初始化。')
                 for statement in DDL:
                     db.execute(statement)
-            if version < SCHEMA_VERSION:
+            if version < 2:
                 for statement in ACCEPTANCE_DDL:
                     db.execute(statement)
+            if version < 3:
+                for statement in DRAFT_DDL:
+                    db.execute(statement)
+            if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
         with self.connection() as db:
             db.execute('PRAGMA journal_mode=WAL')
@@ -342,7 +386,8 @@ class Library:
     def audit(self):
         """Report recovery work without mutating originals or accepting candidates."""
         with self.connection() as db:
-            rows = db.execute('SELECT DISTINCT project_id,content_hash FROM versions').fetchall()
+            rows = db.execute('SELECT project_id,content_hash FROM versions UNION '
+                              'SELECT project_id,content_hash FROM draft_saves').fetchall()
             database = [row[0] for row in db.execute('PRAGMA integrity_check')]
             foreign_keys = [tuple(row) for row in db.execute('PRAGMA foreign_key_check')]
         referenced, damaged = set(), []

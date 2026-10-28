@@ -2,6 +2,8 @@
 
 2026-10-28，IR-001c 本地服务/CLI 实现。承接 [版本存储](18-m1-version-storage.md)，桌面界面和 HTTP 接受路由尚未接入；不更新 M0 安装包。
 
+后续 IR-001e 已新增 [schema v3 草稿协议](21-m1-draft-sessions.md)。下文 v2 为接受事务引入时的记录；当前新库使用 v3，v1/v2 需备份后显式 migrate，接受/撤回行为保持独立。
+
 ## 行为与边界
 
 `Library.accept` 要求 base_revision、expected_current_version、candidate_hash、review、request_id 和 author_confirmed=True。review 必须含 decision=approved、reviewer=author、reviewed_hash，并与候选 hash 一致。候选归属和磁盘文件再次核验后，接受事件、正式稿指针、作品修订号在同一事务提交。
