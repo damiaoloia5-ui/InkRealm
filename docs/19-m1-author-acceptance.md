@@ -22,9 +22,9 @@
 .venv\Scripts\python.exe -m engine.library_cli --directory data/library-m1 migrate
 ```
 
-升级在写锁下先使用 SQLite backup 保存 `schema-backups/v1-<随机标识>.sqlite3` 并检查完整性，再事务化建表和推进 schema；失败时回滚到 v1，副本保留。重复 migrate 已是 v2 时只返回 ready，不重复升级。升级不会改正文 blob，也不会处理 M0 库。旧版本程序重新打开 v2 时拒绝写入；升级前应退出其他旧版本进程，不能依靠旧进程缓存的 schema 信息。
+升级在写锁下先使用 SQLite backup 保存快照并检查完整性，再事务化建表和推进 schema；失败时回滚到 v1，快照保留。重复 migrate 已是 v2 时只返回 ready，不重复升级。升级不会改正文 blob，也不会处理 M0 库。旧版本程序重新打开 v2 时拒绝写入；升级前应退出其他旧版本进程，不能依靠旧进程缓存的 schema 信息。
 
-这是 schema 升级前数据库副本，**不含 blob，不能当作整库备份包**。完整 hash 清单、正文文件、恢复到新目录和坏包拒绝属于下一项 IR-001d。仅对合成数据库验证了迁移，没有对用户真实资料执行升级。
+IR-001d 已将原数据库单文件副本扩展为包含正文/hash 清单的完整快照，路径为 `schema-backups/v1-<随机标识>/`；详见 [整库备份与恢复](20-m1-backup-restore.md)。旧 `.sqlite3` 副本不含 blob，仍不能当作整库备份包。仅对合成数据库验证了迁移，没有对用户真实资料执行升级。
 
 ## 操作示例
 

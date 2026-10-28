@@ -1,5 +1,5 @@
 """M1 immutable manuscript storage. No automatic acceptance or M0 migration."""
-from contextlib import contextmanager, closing
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -69,6 +69,8 @@ ACCEPTANCE_DDL = [
 class Library:
     def __init__(self, directory: Path, *, upgrade=False):
         self.directory = Path(directory).resolve()
+        if any((self.directory / name).exists() for name in ('RESTORE_INCOMPLETE', 'BACKUP_INCOMPLETE', 'COMPLETE')):
+            raise IntegrityError('未完成资料或备份包不能直接打开；请恢复到新目录。')
         # Never silently turn a prototype folder into the formal library.
         if (self.directory / 'prototype.sqlite3').exists():
             raise SchemaError('请选择独立正式资料目录；M0 原型迁移尚未实现。')
@@ -81,15 +83,12 @@ class Library:
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if version == 1:
                 if not upgrade:
-                    raise SchemaError('需要显式 migrate 升级 v1；升级前将保存数据库副本。')
+                    raise SchemaError('需要显式 migrate 升级 v1；升级前将保存完整快照。')
                 backup_dir = self.directory / 'schema-backups'
                 backup_dir.mkdir(exist_ok=True)
-                backup = backup_dir / ('v1-' + uuid.uuid4().hex + '.sqlite3')
-                # BEGIN IMMEDIATE holds other writers while a separate reader snapshots v1.
-                with closing(sqlite3.connect(self.path)) as source, closing(sqlite3.connect(backup)) as dest:
-                    source.backup(dest)
-                    if dest.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-                        raise IntegrityError('升级前数据库副本校验失败。')
+                from engine.library_backup import create_backup
+                # Hold writers until the complete v1 database + referenced blobs are safe.
+                create_backup(self.directory, backup_dir / ('v1-' + uuid.uuid4().hex))
             if version == 0:
                 if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
                     raise SchemaError('未标记版本的已有数据库不能自动初始化。')

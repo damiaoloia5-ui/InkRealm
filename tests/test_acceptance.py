@@ -157,8 +157,12 @@ class AcceptanceTests(unittest.TestCase):
             self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name='partial'").fetchone())
         upgraded = Library(old, upgrade=True)
         self.assertEqual(upgraded.list_projects()[0]['title'], 'preserved')
-        for backup in (old / 'schema-backups').glob('*.sqlite3'):
-            with closing(sqlite3.connect(backup)) as db:
+        backups = list((old / 'schema-backups').glob('v1-*'))
+        self.assertEqual(len(backups), 2)
+        from engine.library_backup import verify_backup
+        for backup in backups:
+            self.assertEqual(verify_backup(backup)['schema_version'], 1)
+            with closing(sqlite3.connect(backup / 'library.sqlite3')) as db:
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
                 self.assertEqual(db.execute('SELECT title FROM projects').fetchone()[0], 'preserved')
 

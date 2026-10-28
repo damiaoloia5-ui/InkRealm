@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 
 from engine.library import Library, LibraryError, SCHEMA_VERSION
+from engine.library_backup import create_backup, verify_backup, restore_backup
 
 
 def main():
@@ -14,6 +15,10 @@ def main():
     commands.add_parser('projects')
     commands.add_parser('audit')
     commands.add_parser('migrate')
+    commands.add_parser('verify-backup')
+    for name in ('backup', 'restore'):
+        action = commands.add_parser(name)
+        action.add_argument('target', type=Path, help='new directory; existing parent required')
     state = commands.add_parser('state')
     state.add_argument('project')
     state.add_argument('chapter')
@@ -53,6 +58,17 @@ def main():
     export.add_argument('file', type=Path)
     args = parser.parse_args()
     try:
+        if args.command in ('backup', 'verify-backup', 'restore'):
+            if args.command == 'backup':
+                result = create_backup(args.directory, args.target)
+            elif args.command == 'restore':
+                result = restore_backup(args.directory, args.target)
+            else:
+                manifest = verify_backup(args.directory)
+                result = {key: value for key, value in manifest.items() if key != 'files'}
+                result.update(verified=True, files=len(manifest['files']))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         library = Library(args.directory, upgrade=args.command == 'migrate')
         if args.command == 'projects':
             result = library.list_projects()

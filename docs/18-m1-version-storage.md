@@ -2,7 +2,7 @@
 
 2026-10-28，IR-001b 首轮存储实现。复用现有 Python 工程与依赖，M0 原型库和桌面 UI 保持原状。当前通过本地 Python 服务和 CLI 操作；尚未切换桌面业务、实现作者接受事务或整库备份。
 
-后续进展：IR-001c 已新增 [作者接受/撤回与 schema v2](19-m1-author-acceptance.md)。下文 schema v1 和“下一项”为 IR-001b 交付时记录；当前升级流程以该新文档为准，整库备份仍待实现。
+后续进展：已新增 [作者接受/撤回与 schema v2](19-m1-author-acceptance.md) 和 [整库备份恢复](20-m1-backup-restore.md)。下文 schema v1 和“下一项”为 IR-001b 交付时记录；当前升级和备份流程以新文档为准。
 
 ## 数据约束
 
