@@ -1,5 +1,13 @@
 # 设计包交付检查
 
+## M2 Skill 生命周期第一部分 IR-005c（2026-10-28）
+
+- 修改前 8454836/main 干净。新增独立 skill-runtime.sqlite3 v1 的服务/CLI；未迁移小说库、未改候选 catalog、不保存凭据/正文、不进行实际推理。
+- 版本键绑定指令/权限/输出契约；旧 catalog 只读导入 candidate。显式确认实验范围后为 experimental，evaluation 仍 not_run。预算预留、幂等、派发及结果 epoch 校验、停用/重新检查、跨配置每轮上限与事件记录已实现。
+- 15 项专项、完整 265 项 unittest 通过。首次专项两个清理错误来自测试 SQLite 连接未显式 close，Windows 占用临时库；改用 closing 后专项/全量通过。事务代码自身关闭连接。包含两运行对象并发与陌生数据库字节保持；非物理断电测试。
+- CLI 实测合成目录 register/versions、无确认 authorize 拒绝、显式确认后生成实验 ID；没有调用模型。lint/typecheck/build 通过，产物未变；4 Schema/4 契约/4 Skill/22 反例及 38 Markdown/225 本地链接检查通过（新链接另计）。
+- [实现说明](docs/30-m2-skill-lifecycle.md)。这是可提交的管理/预算阶段，完整 IR-005c 尚未完成：模型桥接、正式结果持久化/工作台接入仍待做，默认发布须后续适用评价校验器。小说备份目前不包含此独立授权库；未重复 UI/原生/安装包验证。
+
 ## M2 Skill 输出 IR-005b（2026-10-28）
 
 - 修改前 e47fba2/main 干净。新增四类角色输出契约、源文本/报告证据校验及提示分层，原有 Skill/catalog 状态未改变，无小说写入、迁移或外部调用。
