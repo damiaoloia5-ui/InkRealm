@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from engine.context_builder import ContextBudget, ContextBlocked
 from engine.library import LibraryError, RevisionConflict
 from engine.scene_runner import SceneRunner
+from engine.scene_backcheck import SceneBackcheck
 from engine.skill_execution import SkillExecution
 from engine.skill_outputs import SourceText, Evidence, check_evidence
 from engine.skill_prompt import build_skill_request
@@ -56,6 +57,8 @@ class SceneRevision:
         text = proposal['preview'] if scope['stage']=='revision' else parent['text']
         protected = scope['protected_spans']
         unresolved = parent['unresolved']
+        if scope['stage']=='review':
+            unresolved=list(dict.fromkeys([*unresolved,*scope['backcheck']['author_only']['unresolved']]))
         if scope['stage']=='revision':
             revised = proposal['output']['revision_candidate']
             unresolved = list(dict.fromkeys([*unresolved,*revised['unresolved_issues']]))
@@ -96,12 +99,14 @@ class SceneRevision:
         except ValidationError as exc:
             raise LibraryError('预算或保护区字段无效。') from exc
         root=parent['root_scope']; basis=root['skill_context']['inputs']
-        material=basis['context_material']
-        reference=SourceText('context:'+basis['context_hash'],basis['context_hash'],canonical(material))
+        backcheck=(SceneBackcheck(self.scenes.library).scan(root,source) if stage=='review' else parent['scope']['backcheck'])
+        material=backcheck['model_context'] or basis['context_material']
+        material_hash=digest(canonical(material))
+        reference=SourceText('context:'+material_hash,material_hash,canonical(material))
         sources=sorted([source_record(source),source_record(reference)],key=lambda s:s['source_id'])
         common={'adjacent_context':reference.text,'author_constraints':basis['author_constraints'],
                 'evidence_sources':sources,'protected_spans':protected,'unresolved':parent['unresolved'],
-                'voice_constraints':basis.get('voice_constraints',[])}
+                'voice_constraints':basis.get('voice_constraints',[]),'continuity_hints':backcheck['model_hints']}
         issues=[]
         if stage=='review':
             task='review'
@@ -122,6 +127,7 @@ class SceneRevision:
             'selected_issue_codes':selected,'added_protected_spans':added_protected,'protected_spans':protected,
             'budget_request':budget.model_dump(),'estimated_input_tokens':estimate,'request_hash':request.fingerprint,
             'skill_context':context.record,'source':source_record(source),'evidence_sources':sources,
+            'backcheck':backcheck,
             'accepted_issues':issues,'acceptance_allowed':False,'semantic_status':'not_verified'}
         encoded=canonical(record)
         if len(encoded.encode('utf-8'))>2_000_000: raise LibraryError('编辑快照超过本地记录上限。')
