@@ -1,0 +1,94 @@
+:root {
+  --ink: #10171c;
+  --ink-depth: #080d11;
+  --paper: #f2ebdd;
+  --paper-ink: #242a2b;
+  --green: #8ac5b6;
+  --gold: #c5ab7d;
+  --muted: #99aaa9;
+  --line: #ffffff14;
+  --focus-ring: #8ac5b6;
+  --error-ink: #ffb8ac;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --radius-control: 8px;
+  --radius-panel: 18px;
+  --layer-dialog: 50;
+  --motion-fast: 140ms;
+  --motion-panel: 240ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --reading-size: 18px;
+}
+.app-shell[data-reading="dark"] {
+  --paper: #192329;
+  --paper-ink: #e6dfd1;
+}
+.app-shell[data-reduced="true"] {
+  --motion-fast: 0ms;
+  --motion-panel: 0ms;
+}
+.visual-settings h2 {
+  margin-bottom: var(--space-lg);
+}
+.visual-settings select {
+  margin-top: var(--space-sm);
+}
+.visual-settings .note {
+  margin: var(--space-lg) 0;
+}
+.visual-settings output {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.scene-notice {
+  position: absolute;
+  bottom: 12px;
+  left: 24px;
+  max-width: 75%;
+  z-index: 2;
+  color: var(--muted);
+  font-size: 13px;
+}
+.scene-notice button {
+  text-decoration: underline;
+  margin-left: 12px;
+}
+.paper {
+  background: var(--paper);
+  color: var(--paper-ink);
+}
+.paper textarea {
+  color: var(--paper-ink);
+  font-size: var(--reading-size);
+}
+.app-shell[data-reading="dark"] .paper-top,
+.app-shell[data-reading="dark"] .paper footer {
+  color: #b5b7b0;
+  border-color: #ffffff24;
+}
+.app-shell[data-reading="dark"] .paper textarea::placeholder {
+  color: #9ca39e;
+}
+.app-shell[data-reading="dark"] .paper h1 {
+  color: var(--paper-ink);
+}
+.paper textarea:focus-visible {
+  outline: 2px solid #39786b;
+  outline-offset: 5px;
+}
+.app-shell[data-reading="dark"] .paper textarea:focus-visible {
+  outline-color: var(--focus-ring);
+}
+.modal-scrim {
+  z-index: var(--layer-dialog);
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-color: var(--focus-ring);
+}

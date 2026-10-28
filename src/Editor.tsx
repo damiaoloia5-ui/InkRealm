@@ -9,15 +9,18 @@ import {
   Play,
   Save,
   Square,
+  SlidersHorizontal,
 } from "lucide-react";
 import { api, exportText, stream, type Book, type Draft } from "./api";
 
 export default function Editor({
   book,
   onBack,
+  onVisualSettings,
 }: {
   book: Book;
   onBack: () => void;
+  onVisualSettings: () => void;
 }) {
   const [text, setText] = useState("");
   const [ready, setReady] = useState(false);
@@ -62,6 +65,11 @@ export default function Editor({
       abort.current?.abort();
     };
   }, [book.id]);
+
+  useEffect(() => {
+    if (ready && document.activeElement === document.body)
+      editor.current?.focus({ preventScroll: true });
+  }, [ready]);
 
   const save = useCallback(async (): Promise<void> => {
     if (!local.current.ready) throw new Error("草稿尚未加载，请保留窗口。");
@@ -220,6 +228,13 @@ export default function Editor({
         >
           <Download size={16} />
           导出
+        </button>
+        <button
+          className="icon-button"
+          aria-label="视觉与阅读设置"
+          onClick={onVisualSettings}
+        >
+          <SlidersHorizontal size={18} />
         </button>
         <button
           className="icon-button"

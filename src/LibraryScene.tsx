@@ -182,19 +182,21 @@ export default function LibraryScene({
   reduced,
   onFailure,
   opening,
+  dprCap,
 }: {
-  books: Book[];
+  books: readonly Book[];
   selected: string;
   onSelect: (id: string) => void;
   reduced: boolean;
   onFailure: () => void;
   opening?: string;
+  dprCap: number;
 }) {
   return (
     <Canvas
       aria-hidden="true"
       shadows={{ type: THREE.PCFShadowMap }}
-      dpr={[1, 1.5]}
+      dpr={[1, dprCap]}
       frameloop="demand"
       camera={{ position: [0, 0.9, 6.8], fov: 30 }}
       onCreated={({ gl }) => {

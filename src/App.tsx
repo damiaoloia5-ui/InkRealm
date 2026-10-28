@@ -1,12 +1,4 @@
-import {
-  Component,
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -19,13 +11,17 @@ import {
   Plus,
   Search,
   Sparkles,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { api, connect, type Book, type Session } from "./api";
 import Editor from "./Editor";
 import ConnectionPanel from "./ConnectionPanel";
 
-const LibraryScene = lazy(() => import("./LibraryScene"));
+import SceneHost from "./visual/SceneHost";
+import VisualSettings from "./visual/VisualSettings";
+import { useVisualPreferences } from "./visual/preferences";
+import { useSceneTransition } from "./visual/useSceneTransition";
 const DISPLAY_BOOKS: Book[] = [
   {
     id: "display-a",
@@ -52,19 +48,6 @@ const DISPLAY_BOOKS: Book[] = [
     saved_at: "",
   },
 ];
-class SceneBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
-
 export default function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [selected, setSelected] = useState("");
@@ -76,16 +59,19 @@ export default function App() {
   const [create, setCreate] = useState(false);
   const [connection, setConnection] = useState(false);
   const [pair, setPair] = useState(false);
-  const [flat, setFlat] = useState(false);
   const [lost, setLost] = useState(false);
-  const [reduced, setReduced] = useState(
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [sceneEpoch, setSceneEpoch] = useState(0);
+  const [visualOpen, setVisualOpen] = useState(false);
+  const { preferences, update, reduced, hidden, storageFailed } =
+    useVisualPreferences();
+  const flat = preferences.quality === "flat";
   const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState<string>();
-  const transition = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const {
+    opening,
+    start: startTransition,
+    cancel: cancelTransition,
+  } = useSceneTransition(reduced || flat || lost || hidden);
+  const previousEditing = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const filtered = books.filter((b) => b.title.includes(search));
   const current = books.find((b) => b.id === selected) ?? filtered[0];
@@ -121,14 +107,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    const media = matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  useEffect(() => () => clearTimeout(transition.current), []);
+    if (!editing && previousEditing.current) {
+      document
+        .querySelector<HTMLButtonElement>(".round-arrow")
+        ?.focus({ preventScroll: true });
+    }
+    previousEditing.current = Boolean(editing);
+  }, [editing]);
   useEffect(() => {
-    if (!create && !pair && !connection) return;
+    if (!create && !pair && !connection && !visualOpen) return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLElement>(".modal-scrim");
     const focusable = () =>
@@ -139,6 +126,12 @@ export default function App() {
       );
     if (!dialog?.contains(document.activeElement)) focusable()[0]?.focus();
     const trap = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing && !busy) {
+        setCreate(false);
+        setPair(false);
+        setConnection(false);
+        setVisualOpen(false);
+      }
       if (event.key !== "Tab") return;
       const list = focusable(),
         first = list[0],
@@ -156,10 +149,10 @@ export default function App() {
       document.removeEventListener("keydown", trap);
       previous?.focus();
     };
-  }, [create, pair, connection]);
+  }, [create, pair, connection, visualOpen, busy]);
   useGSAP(
     () => {
-      if (reduced || editing) return;
+      if (reduced || editing || hidden) return;
       gsap.from(".reveal", {
         y: 18,
         opacity: 0,
@@ -169,7 +162,11 @@ export default function App() {
         clearProps: "all",
       });
     },
-    { scope: root, dependencies: [editing, reduced], revertOnUpdate: true },
+    {
+      scope: root,
+      dependencies: [editing, reduced, hidden],
+      revertOnUpdate: true,
+    },
   );
 
   async function createBook(event: React.FormEvent<HTMLFormElement>) {
@@ -192,15 +189,8 @@ export default function App() {
     }
   }
   function enter(book: Book) {
-    if (opening) return;
     setSelected(book.id);
-    setOpening(book.id);
-    const finish = () => {
-      setEditing(book);
-      setOpening(undefined);
-    };
-    if (reduced || flat || lost) finish();
-    else transition.current = setTimeout(finish, 620);
+    startTransition(book.id, () => setEditing(book));
   }
   const flatScene = (
     <div className="flat-books">
@@ -221,11 +211,18 @@ export default function App() {
   );
 
   return (
-    <div ref={root} className="app-shell" data-reduced={reduced}>
+    <div
+      ref={root}
+      className="app-shell"
+      data-reduced={reduced}
+      data-reading={preferences.reading}
+      style={{ "--reading-size": `${preferences.fontSize}px` } as CSSProperties}
+    >
       {editing ? (
         <Editor
           key={editing.id}
           book={editing}
+          onVisualSettings={() => setVisualOpen(true)}
           onBack={() => {
             setEditing(undefined);
             void refresh().catch((e) => setError(String(e)));
@@ -247,7 +244,7 @@ export default function App() {
             <div className="nav-actions">
               <button
                 className={`quiet ${reduced ? "active" : ""}`}
-                onClick={() => setReduced((v) => !v)}
+                onClick={() => update({ motion: reduced ? "full" : "reduced" })}
               >
                 <Sparkles size={16} />
                 {reduced ? "已减少动效" : "空间动效"}
@@ -259,6 +256,14 @@ export default function App() {
               >
                 <Link size={16} />
                 模型连接
+              </button>
+              <button
+                className="quiet"
+                onClick={() => setVisualOpen(true)}
+                aria-label="视觉与阅读设置"
+              >
+                <SlidersHorizontal size={16} />
+                视觉设置
               </button>
               <span className="avatar">墨</span>
             </div>
@@ -308,36 +313,41 @@ export default function App() {
                   onClick={() => {
                     if (lost) {
                       setLost(false);
-                      setFlat(false);
-                    } else setFlat((v) => !v);
+                      update({ quality: "balanced" });
+                      setSceneEpoch((v) => v + 1);
+                    } else update({ quality: flat ? "balanced" : "flat" });
                   }}
                 >
                   {flat || lost ? <Layers size={15} /> : <List size={15} />}
                   {flat || lost ? "立体陈列" : "平面陈列"}
                 </button>
               </div>
-              <div className="scene-stage">
-                {flat || lost ? (
-                  flatScene
-                ) : (
-                  <SceneBoundary fallback={flatScene}>
-                    <Suspense fallback={flatScene}>
-                      <LibraryScene
-                        books={showcase}
-                        selected={current?.id ?? "display-b"}
-                        reduced={reduced}
-                        opening={opening}
-                        onSelect={(id) => {
-                          if (opening) return;
-                          if (books.length) setSelected(id);
-                          else setCreate(true);
-                        }}
-                        onFailure={() => setLost(true)}
-                      />
-                    </Suspense>
-                  </SceneBoundary>
-                )}
-              </div>
+              <SceneHost
+                books={showcase}
+                selected={current?.id ?? "display-b"}
+                reduced={reduced}
+                hidden={hidden}
+                quality={preferences.quality}
+                failed={lost}
+                epoch={sceneEpoch}
+                opening={opening}
+                fallback={flatScene}
+                onSelect={(id) => {
+                  if (books.length) setSelected(id);
+                  else setCreate(true);
+                }}
+                onFailure={() => setLost(true)}
+              />
+              {lost && (
+                <p className="scene-notice" role="status">
+                  立体场景暂不可用，作品仍可打开。
+                </p>
+              )}
+              {opening && (
+                <p className="scene-notice">
+                  <button onClick={cancelTransition}>取消转场（Esc）</button>
+                </p>
+              )}
               <div className="shelf-bottom">
                 <div>
                   <span className="eyebrow">
@@ -351,7 +361,7 @@ export default function App() {
                 </div>
                 <button
                   className="round-arrow"
-                  disabled={!connected || Boolean(opening)}
+                  disabled={!connected}
                   aria-label={current ? "进入写作室" : "创建第一部作品"}
                   onClick={() => (current ? enter(current) : setCreate(true))}
                 >
@@ -399,7 +409,7 @@ export default function App() {
                       key={book.id}
                       className={`manuscript-row ${selected === book.id ? "selected" : ""}`}
                       onClick={() => setSelected(book.id)}
-                      onDoubleClick={() => setEditing(book)}
+                      onDoubleClick={() => enter(book)}
                     >
                       <span
                         className="mini-cover"
@@ -435,6 +445,14 @@ export default function App() {
             </footer>
           </main>
         </>
+      )}
+      {visualOpen && (
+        <VisualSettings
+          value={preferences}
+          update={update}
+          storageFailed={storageFailed}
+          onClose={() => setVisualOpen(false)}
+        />
       )}
       {create && (
         <div className="modal-scrim">
