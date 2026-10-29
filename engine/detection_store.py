@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from engine.detection_evidence import Contract, ImportRequest, digest, preview
+from engine.detection_comparison import ComparisonRequest, compare_records
 from engine.documents import DocumentStore
 from engine.library import LibraryError, RevisionConflict
 from engine.memory_contract import Id
@@ -204,3 +205,11 @@ class DetectionStore:
             ids = db.execute('SELECT id FROM detection_reports WHERE project_id=? ORDER BY rowid DESC LIMIT 51 OFFSET ?', (project_id, offset)).fetchall()
             return {'items': [self._record(db, project_id, r['id']) for r in ids[:50]],
                     'next_offset': offset + 50 if len(ids) > 50 else None}
+
+    def compare(self, project_id, request):
+        request = ComparisonRequest.model_validate(request)
+        with self.library.connection() as db:
+            db.execute('BEGIN')
+            self.library.project(db, project_id)
+            records = [self._record(db, project_id, report_id) for report_id in request.report_ids]
+            return compare_records(records, request.goals)

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { hash, studioBase, uid, type StudioState } from "./studio";
+import DetectionComparisonView, {
+  type Comparison,
+} from "./DetectionComparisonView";
 
 type Source = {
   document_id: string;
@@ -100,6 +103,10 @@ export default function StudioDetectionPanel({
   }>();
   const [confirmed, setConfirmed] = useState(false);
   const [items, setItems] = useState<Record[]>([]);
+  const [selectedReports, setSelectedReports] = useState<string[]>([]);
+  const [comparisonMetrics, setComparisonMetrics] = useState("both");
+  const [comparisonGoal, setComparisonGoal] = useState("exact_numeric_zero");
+  const [comparison, setComparison] = useState<Comparison>();
   const [next, setNext] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -150,6 +157,7 @@ export default function StudioDetectionPanel({
     }
   }
   async function reports(offset = 0) {
+    setComparison(undefined);
     const result = await api<{ items: Record[]; next_offset: number | null }>(
       base + "/reports?offset=" + offset,
     );
@@ -530,10 +538,82 @@ export default function StudioDetectionPanel({
       <button disabled={busy} onClick={() => void action(() => reports())}>
         刷新报告状态
       </button>
+      {!!items.length && (
+        <fieldset disabled={busy}>
+          <legend>比较已保存报告</legend>
+          <p>先在下方勾选报告。只比较所选记录，不代表全部检测尝试的成功率。</p>
+          <label>
+            比较哪些指标
+            <select
+              value={comparisonMetrics}
+              onChange={(e) => {
+                setComparisonMetrics(e.target.value);
+                setComparison(undefined);
+              }}
+            >
+              <option value="both">AI 和疑似都满足</option>
+              <option value="ai">只看 AI</option>
+              <option value="suspected">只看疑似</option>
+            </select>
+          </label>
+          <label>
+            比较目标
+            <select
+              value={comparisonGoal}
+              onChange={(e) => {
+                setComparisonGoal(e.target.value);
+                setComparison(undefined);
+              }}
+            >
+              <option value="exact_numeric_zero">数值精确为零</option>
+              <option value="reported_zero">报告显示零</option>
+            </select>
+          </label>
+          <button
+            disabled={!selectedReports.length}
+            onClick={() =>
+              void action(async () => {
+                const metrics =
+                  comparisonMetrics === "both"
+                    ? ["ai", "suspected"]
+                    : [comparisonMetrics];
+                setComparison(
+                  await api<Comparison>(base + "/comparison", "POST", {
+                    report_ids: selectedReports,
+                    goals: metrics.map((metric) => ({
+                      metric,
+                      goal: comparisonGoal,
+                    })),
+                  }),
+                );
+              })
+            }
+          >
+            比较所选报告（{selectedReports.length}）
+          </button>
+        </fieldset>
+      )}
+      {comparison && <DetectionComparisonView value={comparison} />}
       {!items.length && <p>尚无报告。</p>}
       {items.map((item) => (
         <article key={item.id} className="studio-review">
           <h4>{item.payload.filename}</h4>
+          <label>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={selectedReports.includes(item.id)}
+              onChange={(e) => {
+                setSelectedReports((old) =>
+                  e.target.checked
+                    ? [...old, item.id]
+                    : old.filter((id) => id !== item.id),
+                );
+                setComparison(undefined);
+              }}
+            />
+            选择比较：{item.payload.filename} · {item.id.slice(0, 8)}
+          </label>
           <p>{item.created_at}</p>
           {result(item.current_result)}
           <p>{item.payload.note}</p>

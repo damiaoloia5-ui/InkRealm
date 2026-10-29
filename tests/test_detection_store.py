@@ -151,5 +151,9 @@ class DetectionApiTests(WorkspaceTests):
         path=base+'/reports/'+saved.json()['id']
         self.assertEqual(base64.b64decode(self.client.get(path+'/original').json()['base64']),raw)
         self.assertEqual(len(self.client.get(base+'/reports').json()['items']),1)
+        compared = self.client.post(base+'/comparison',json={'report_ids':[saved.json()['id']],
+            'goals':[{'metric':'ai','goal':'exact_numeric_zero'}]})
+        self.assertEqual(compared.status_code,200,compared.text)
+        self.assertEqual(compared.json()['groups'][0]['selected_reports_result'],'met')
         self.assertEqual(self.client.get(path,headers={'Authorization':''}).status_code,401)
         self.assertEqual(self.client.post(base+'/reports',json={**cmd,'goal_result':'met'}).status_code,422)

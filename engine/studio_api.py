@@ -35,6 +35,7 @@ from engine.subscription import AuthFailure
 from engine.refinement_workflow import RefinementWorkflow
 from engine.studio_auxiliary import StudioAuxiliary
 from engine.detection_store import DetectionStore, ReportImport, SaveReport
+from engine.detection_comparison import ComparisonRequest
 
 
 class Command(Contract):
@@ -134,6 +135,10 @@ def studio_router(directory, library, policy):
     @router.get('/detection/sources')
     def detection_sources(project_id: str):
         return DetectionStore(library()).sources(project_id)
+
+    @router.post('/detection/comparison')
+    def detection_comparison(project_id: str, payload: ComparisonRequest):
+        return DetectionStore(library()).compare(project_id, payload.model_dump())
 
     @router.get('/detection/source/{document_id}/{version_id}')
     def detection_source(project_id: str, document_id: str, version_id: str):
