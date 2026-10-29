@@ -906,8 +906,7 @@ i.good {
     height: 76px;
   }
   .nav-current,
-  .avatar,
-  .nav-actions .quiet:first-child {
+  .avatar {
     display: none;
   }
   .library-intro {

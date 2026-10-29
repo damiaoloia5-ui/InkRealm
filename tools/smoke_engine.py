@@ -1,5 +1,6 @@
 """Exercise the packaged engine over HTTP, with temporary books and no remote calls."""
 import json
+import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -56,6 +57,31 @@ def main():
             created = client.post(plan_path,json={'version_id':'b'*32,'parent_id':None,'expected_plan_revision':0,
                 'expected_manuscript_revision':0,'content':plan})
             assert created.status_code == 200, created.text
+            studio = f"/workspace/studio/projects/{project['id']}"
+            runtime = client.get(studio + '/runtime')
+            assert runtime.status_code == 200, runtime.text
+            assert len(runtime.json()['versions']) == 10, 'Packaged Skill assets missing'
+            chapter = client.post(studio + '/chapters', json={'request_id':'c'*32,'title':'正式章节'}).json()
+            chapter_path = studio + '/chapters/' + chapter['id']
+            draft = client.post(chapter_path + '/drafts', json={'arguments': {
+                'draft_id':'d'*32,'writer_session_id':'e'*32,'base_accepted_revision':0,'expected_current_version':None}})
+            assert draft.status_code == 200, draft.text
+            prose_hash = hashlib.sha256(prose.encode()).hexdigest()
+            draft_path = chapter_path + '/drafts/' + 'd'*32
+            formal_saved = client.put(draft_path, json={'content':prose,'content_hash':prose_hash,
+                'writer_session_id':'e'*32,'base_accepted_revision':0,'edit_seq':1,'composition_pending':False})
+            assert formal_saved.status_code == 200, formal_saved.text
+            candidate = client.post(draft_path + '/recover',json={'arguments': {
+                'edit_seq':1,'content_hash':prose_hash,'author_confirmed':True}})
+            assert candidate.status_code == 200, candidate.text
+            version_id = candidate.json()['version_id']
+            accepted = client.post(chapter_path + '/versions/' + version_id + '/accept', json={'arguments': {
+                'base_revision':0,'expected_current_version':None,'candidate_hash':prose_hash,
+                'review':{'decision':'approved','reviewer':'author','reviewed_hash':prose_hash},
+                'request_id':'f'*32,'author_confirmed':True}})
+            assert accepted.status_code == 200, accepted.text
+            article = client.post(studio + '/articles',json={'document_id':'1'*32,'title':'独立原稿','content':prose})
+            assert article.status_code == 200, article.text
             second = subprocess.run([str(EXE), '--data-dir', str(directory)], input=b'', capture_output=True,
                                     timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             assert second.returncode == 2, f'Second writer did not exit with lock status: {second.returncode}'
@@ -65,6 +91,11 @@ def main():
         try:
             assert client.get(f'/books/{book}/draft').json()['content'] == prose
             assert client.get(plan_path+'/'+'b'*32).json()['content'] == plan
+            assert client.get(chapter_path + '/versions/' + version_id).json()['content'] == prose
+            assert client.get(chapter_path).json()['acceptance']['current_version'] == version_id
+            assert client.get(studio + '/state').json()['readiness']['status'] == 'dirty'
+            assert client.get(studio + '/articles/' + '1'*32).json()['content'] == prose
+            assert len(client.get(studio + '/runtime').json()['versions']) == 10
             with client.stream('POST', '/demo/stream') as response:
                 first = next(response.iter_lines())
                 assert json.loads(first)['source'] == 'local_fixture'
@@ -73,7 +104,9 @@ def main():
             stop(process, client)
         print(json.dumps({'status': 'passed', 'cold_ready_seconds': cold, 'restart_ready_seconds': warm,
                           'checks': ['packaged_no_python_command', 'chinese_space_path', 'auth_origin',
-                                     'save_restart_readback', 'formal_plan_restart_readback', 'second_writer_rejected', 'stream_cancel', 'stdin_exit'],
+                                     'save_restart_readback', 'formal_plan_restart_readback', 'packaged_ten_skills',
+                                     'formal_draft_accept_restart', 'acceptance_memory_dirty', 'article_original_restart',
+                                     'second_writer_rejected', 'stream_cancel', 'stdin_exit'],
                           'real_model_called': False}, ensure_ascii=False, indent=2))
 
 

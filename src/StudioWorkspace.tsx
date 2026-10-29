@@ -1,0 +1,806 @@
+import { useEffect, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  ArrowLeft,
+  BookOpen,
+  Feather,
+  Save,
+  Download,
+  Layers,
+  RefreshCw,
+} from "lucide-react";
+import { api, exportText } from "./api";
+import type { Project, WorkspaceStatus } from "./planning";
+import {
+  command,
+  hash,
+  studioBase,
+  uid,
+  type Chapter,
+  type ChapterState,
+  type DraftSession,
+  type StudioState,
+  type Version,
+} from "./studio";
+import StudioRunPanel from "./StudioRunPanel";
+import StudioMemoryPanel from "./StudioMemoryPanel";
+import StudioPreferencePanel from "./StudioPreferencePanel";
+import StudioRefinementPanel from "./StudioRefinementPanel";
+import "./studio.css";
+
+type Tab = "write" | "run" | "memory" | "preferences" | "refine";
+export default function StudioWorkspace({
+  onBack,
+  reduced,
+  hidden,
+}: {
+  onBack: () => void;
+  reduced: boolean;
+  hidden: boolean;
+}) {
+  const [status, setStatus] = useState<WorkspaceStatus>();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [project, setProject] = useState<Project>();
+  const [state, setState] = useState<StudioState>();
+  const [chapter, setChapter] = useState<Chapter>();
+  const [details, setDetails] = useState<ChapterState>();
+  const [version, setVersion] = useState<Version>();
+  const [draft, setDraft] = useState<DraftSession>();
+  const [text, setText] = useState("");
+  const [baseline, setBaseline] = useState("");
+  const [comparison, setComparison] = useState("");
+  const [tab, setTab] = useState<Tab>("write");
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [childBusy, setChildBusy] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [note, setNote] = useState("");
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const [withdrawConfirmed, setWithdrawConfirmed] = useState(false);
+  const [resolutions, setResolutions] = useState<Record<string, string>>({});
+  const pending = useRef<{ content: string; seq: number; hash: string } | null>(
+    null,
+  );
+  const requestIds = useRef(new Map<string, string>());
+  const saving = useRef(false);
+  const closeGuard = useRef(false);
+  const dirty = Boolean(draft && text !== baseline);
+  const locked = busy || childBusy || dirty || composing;
+  const base = project ? studioBase(project) : "";
+  const chapterPath = chapter ? `${base}/chapters/${chapter.id}` : "";
+  const lastAcceptance = details?.acceptance.events.at(-1);
+  function requestId(key: string) {
+    let value = requestIds.current.get(key);
+    if (!value) {
+      value = uid();
+      requestIds.current.set(key, value);
+    }
+    return value;
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const value = await api<WorkspaceStatus>("/workspace/status");
+        const books =
+          value.state === "ready"
+            ? await api<Project[]>("/workspace/projects")
+            : [];
+        if (!cancelled) {
+          setStatus(value);
+          setProjects(books);
+        }
+      } catch (e) {
+        if (!cancelled) setError(String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    closeGuard.current = locked;
+    const guard = (e: BeforeUnloadEvent) => {
+      if (closeGuard.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [locked]);
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    if (isTauri())
+      void getCurrentWindow()
+        .onCloseRequested((event) => {
+          if (closeGuard.current) {
+            event.preventDefault();
+            setError("请先保存当前输入并结束运行，再关闭窗口。");
+          }
+        })
+        .then((fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
+        });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  async function action(task: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await task();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function refresh() {
+    if (!project) return;
+    setState(await api<StudioState>(`${base}/state`));
+    if (chapter) setDetails(await api<ChapterState>(chapterPath));
+  }
+  async function chooseProject(book: Project) {
+    const next = await api<StudioState>(`${studioBase(book)}/state`);
+    setProject(book);
+    setTab("write");
+    setState(next);
+    setChapter(undefined);
+    setDetails(undefined);
+    setDraft(undefined);
+    setVersion(undefined);
+    setText("");
+    setBaseline("");
+    setComparison("");
+    setTitle("");
+    setConfirmed(false);
+  }
+  async function chooseChapter(value: Chapter) {
+    const next = await api<ChapterState>(`${base}/chapters/${value.id}`);
+    const accepted = next.versions.find(
+      (v) => v.id === next.acceptance.current_version,
+    );
+    const content = accepted
+      ? (
+          await api<{ content: string }>(
+            `${base}/chapters/${value.id}/versions/${accepted.id}`,
+          )
+        ).content
+      : "";
+    setChapter(value);
+    setDetails(next);
+    setVersion(accepted);
+    setText(content);
+    setBaseline(content);
+    setComparison(content);
+    setDraft(undefined);
+    pending.current = null;
+    setConfirmed(false);
+    setNote("");
+    setWithdrawConfirmed(false);
+    setWithdrawReason("");
+    setResolutions({});
+  }
+  async function createDraft() {
+    if (!details) return;
+    const current = details.acceptance.current_version;
+    const content = current
+      ? (await api<{ content: string }>(`${chapterPath}/versions/${current}`))
+          .content
+      : "";
+    const next = await command<DraftSession>(`${chapterPath}/drafts`, {
+      draft_id: requestId(
+        "draft:" + chapterPath + ":" + details.acceptance.base_revision,
+      ),
+      writer_session_id: requestId("writer:" + chapterPath),
+      base_accepted_revision: details.acceptance.base_revision,
+      expected_current_version: current,
+    });
+    const restored =
+      next.ack_seq > 0
+        ? (
+            await api<{ content: string }>(
+              `${chapterPath}/drafts/${next.id}?edit_seq=${next.ack_seq}`,
+            )
+          ).content
+        : content;
+    setDraft(next);
+    setVersion(undefined);
+    setText(restored);
+    setBaseline(restored);
+    pending.current = null;
+    setNotice("作者草稿已建立。输入稳定后自动保存；正式稿需另行接受。");
+  }
+  async function save() {
+    if (!draft || composing || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const packet = pending.current ?? {
+        content: text,
+        seq: draft.ack_seq + 1,
+        hash: await hash(text),
+      };
+      pending.current = packet;
+      const result = await api<{ state: DraftSession }>(
+        `${chapterPath}/drafts/${draft.id}`,
+        "PUT",
+        {
+          content: packet.content,
+          content_hash: packet.hash,
+          edit_seq: packet.seq,
+          writer_session_id: draft.writer_session_id,
+          base_accepted_revision: draft.base_accepted_revision,
+          composition_pending: false,
+        },
+      );
+      setDraft(result.state);
+      setBaseline(packet.content);
+      pending.current = null;
+      setNotice(`已持久保存 · 编辑序号 ${result.state.ack_seq}`);
+    } catch (e) {
+      setError(String(e) + "；当前输入保留，请重试保存或导出。");
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!dirty || composing || busy || error || hidden) return;
+    const timer = setTimeout(() => {
+      void save();
+    }, 1000);
+    return () => clearTimeout(timer);
+    // Save the exact render snapshot; retries retain the same packet until its ACK.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, dirty, composing, busy, error, hidden]);
+
+  async function viewVersion(value: Version) {
+    const result = await api<{ content: string }>(
+      `${chapterPath}/versions/${value.id}`,
+    );
+    setVersion(value);
+    setDraft(undefined);
+    setText(result.content);
+    setBaseline(result.content);
+    setConfirmed(false);
+    setNote("");
+    setResolutions({});
+  }
+  const provenance = details?.provenance.find(
+    (p) => p.version_id === version?.id,
+  );
+  const unresolved = provenance?.payload.unresolved ?? [];
+
+  return (
+    <section className="studio" data-still={reduced || hidden}>
+      <header className="studio-header">
+        <button className="quiet" disabled={locked} onClick={onBack}>
+          <ArrowLeft size={17} />
+          返回书库
+        </button>
+        <div className="studio-wordmark">
+          <Feather size={23} />
+          <span>
+            墨境 · 创作室<small>THE MANUSCRIPT ATELIER</small>
+          </span>
+        </div>
+        <span role="status" className="studio-status">
+          {busy
+            ? "正在处理…"
+            : composing
+              ? "输入法组合中"
+              : dirty
+                ? "尚未保存"
+                : notice || "本地作品 · 作者决定"}
+        </span>
+      </header>
+      {error && (
+        <p className="studio-alert" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="studio-layout">
+        <aside className="studio-shelf">
+          <div className="studio-emblem" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <span>墨</span>
+          </div>
+          <h2>我的作品</h2>
+          {status?.state !== "ready" && (
+            <>
+              <p>{status?.message || "先建立正式作品资料库，再开始创作。"}</p>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void action(async () => {
+                    setStatus(
+                      await api<WorkspaceStatus>(
+                        "/workspace/initialize",
+                        "POST",
+                        { migrate: status?.state === "needs_attention" },
+                      ),
+                    );
+                    setProjects(await api<Project[]>("/workspace/projects"));
+                  })
+                }
+              >
+                {status?.state === "needs_attention"
+                  ? "备份并升级资料库"
+                  : "建立作品资料库"}
+              </button>
+            </>
+          )}
+          {projects.map((book) => (
+            <button
+              key={book.id}
+              className={project?.id === book.id ? "selected" : ""}
+              disabled={locked}
+              onClick={() => void action(() => chooseProject(book))}
+            >
+              <BookOpen size={16} />
+              {book.title}
+            </button>
+          ))}
+          {status?.state === "ready" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void action(async () => {
+                  const book = await api<Project>(
+                    "/workspace/projects",
+                    "POST",
+                    { title, request_id: requestId("project:" + title) },
+                  );
+                  setProjects(await api<Project[]>("/workspace/projects"));
+                  await chooseProject(book);
+                });
+              }}
+            >
+              <label>
+                新作品书名
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={200}
+                  disabled={locked}
+                />
+              </label>
+              <button disabled={locked || !title.trim()}>建立作品</button>
+            </form>
+          )}
+          {state && (
+            <>
+              <div className="studio-rule" />
+              <h3>章节目录</h3>
+              {state.chapters.map((item) => (
+                <button
+                  key={item.id}
+                  disabled={locked}
+                  className={item.id === chapter?.id ? "selected" : ""}
+                  onClick={() => void action(() => chooseChapter(item))}
+                >
+                  <small>{String(item.position).padStart(2, "0")}</small>
+                  {item.title}
+                </button>
+              ))}
+              <button
+                disabled={locked}
+                onClick={() =>
+                  void action(async () => {
+                    const next = await api<Chapter>(
+                      `${base}/chapters`,
+                      "POST",
+                      {
+                        request_id: requestId(
+                          "chapter:" + base + ":" + state.chapters.length,
+                        ),
+                        title: `第 ${state.chapters.length + 1} 章`,
+                      },
+                    );
+                    await refresh();
+                    await chooseChapter(next);
+                  })
+                }
+              >
+                ＋ 新建章节
+              </button>
+            </>
+          )}
+        </aside>
+        <main className="studio-main">
+          <nav className="studio-tabs" aria-label="创作工作区">
+            {(
+              [
+                ["write", "正文"],
+                ["run", "场景生成"],
+                ["memory", "故事记忆"],
+                ["preferences", "写作偏好"],
+                ["refine", "文章精修"],
+              ] as [Tab, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                aria-current={tab === key ? "page" : undefined}
+                disabled={locked || !project}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {!project ? (
+            <div className="studio-empty">
+              <small>每一个故事，都从一次选择开始</small>
+              <h1>
+                把心里的世界
+                <br />
+                写成可抵达的地方。
+              </h1>
+              <p>选择一部作品。原稿、候选与正式稿，都在这里留下各自的来路。</p>
+            </div>
+          ) : (
+            <>
+              <div className="studio-title">
+                <div>
+                  <small>{project.title}</small>
+                  <h1>{chapter?.title ?? "开始这部作品"}</h1>
+                </div>
+                <span className="studio-watermark">
+                  {state?.readiness.memory_ready
+                    ? "记忆已发布"
+                    : state?.readiness.epoch
+                      ? "记忆待更新"
+                      : "新作品"}
+                </span>
+              </div>
+              {tab === "write" && (
+                <>
+                  <div className="studio-toolbar">
+                    <button
+                      disabled={!chapter || locked}
+                      onClick={() => void action(createDraft)}
+                    >
+                      <Feather size={15} />
+                      编辑正式稿的副本
+                    </button>
+                    <button
+                      disabled={!draft || busy || composing}
+                      onClick={() => void save()}
+                    >
+                      <Save size={15} />
+                      保存草稿
+                    </button>
+                    <button
+                      disabled={!chapter || composing}
+                      onClick={() =>
+                        exportText(
+                          (chapter?.title ?? "正文") +
+                            (draft ? "-作者草稿" : "-所选版本"),
+                          text,
+                        )
+                      }
+                    >
+                      <Download size={15} />
+                      导出所选文本
+                    </button>
+                    <button
+                      disabled={locked || !chapter}
+                      onClick={() => void action(refresh)}
+                      aria-label="刷新章节"
+                    >
+                      <RefreshCw size={15} />
+                    </button>
+                  </div>
+                  {chapter ? (
+                    <div className="studio-paper">
+                      <div className="studio-paper-meta">
+                        <span>
+                          {draft
+                            ? "作者工作稿"
+                            : version
+                              ? "已保存版本 · 只读"
+                              : "还没有正文"}
+                        </span>
+                        <span>{Array.from(text).length} 字符</span>
+                      </div>
+                      <textarea
+                        aria-label="章节正文"
+                        value={text}
+                        readOnly={!draft}
+                        onChange={(e) => setText(e.target.value)}
+                        onCompositionStart={() => setComposing(true)}
+                        onCompositionEnd={() => setComposing(false)}
+                        spellCheck={false}
+                        placeholder="先建立作者草稿，或到场景生成中准备初稿。"
+                      />
+                      {draft?.base_conflict && (
+                        <p role="alert">
+                          正式基准已变化。草稿仍保留，请导出并回读新的正式稿；不能直接覆盖。
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="studio-hint">从左侧新建或选择章节。</p>
+                  )}
+                  {draft && (
+                    <div className="studio-review">
+                      <button
+                        disabled={busy || dirty || composing || !draft.ack_seq}
+                        onClick={() =>
+                          void action(async () => {
+                            const result = await command<{
+                              version_id: string;
+                            }>(`${chapterPath}/drafts/${draft.id}/recover`, {
+                              edit_seq: draft.ack_seq,
+                              content_hash: draft.content_hash,
+                              author_confirmed: true,
+                            });
+                            const next = await api<ChapterState>(chapterPath);
+                            setDetails(next);
+                            await viewVersion(
+                              next.versions.find(
+                                (v) => v.id === result.version_id,
+                              )!,
+                            );
+                            setNotice("已恢复为候选，尚未接受为正式稿。");
+                          })
+                        }
+                      >
+                        将已保存草稿恢复为候选
+                      </button>
+                    </div>
+                  )}
+                  {version && (
+                    <div className="studio-review">
+                      <h2>作者回读</h2>
+                      <details>
+                        <summary>与当前正式稿对照</summary>
+                        <pre>{comparison || "当前没有正式稿。"}</pre>
+                      </details>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(e) => setConfirmed(e.target.checked)}
+                        />
+                        我已回读连续性、人物声音和修改接缝，确认接受所选版本
+                      </label>
+                      <label>
+                        回读记录
+                        <textarea
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          maxLength={4000}
+                        />
+                      </label>
+                      {unresolved.map((item) => (
+                        <label key={item}>
+                          {item}
+                          <input
+                            value={resolutions[item] ?? ""}
+                            onChange={(e) =>
+                              setResolutions({
+                                ...resolutions,
+                                [item]: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      ))}
+                      <button
+                        disabled={
+                          busy ||
+                          !confirmed ||
+                          !note.trim() ||
+                          unresolved.some(
+                            (item) => !resolutions[item]?.trim(),
+                          ) ||
+                          version.id === details?.acceptance.current_version
+                        }
+                        onClick={() =>
+                          void action(async () => {
+                            if (!details) return;
+                            const review = {
+                              decision: "approved",
+                              reviewer: "author",
+                              reviewed_hash: version.content_hash,
+                              ...(provenance
+                                ? {
+                                    continuity_checked: true,
+                                    voice_checked: true,
+                                    seams_checked: true,
+                                    note,
+                                    resolutions: unresolved.map((item) => ({
+                                      item,
+                                      note: resolutions[item],
+                                    })),
+                                  }
+                                : { note }),
+                            };
+                            await command(
+                              `${chapterPath}/versions/${version.id}/accept`,
+                              {
+                                base_revision: details.acceptance.base_revision,
+                                expected_current_version:
+                                  details.acceptance.current_version,
+                                candidate_hash: version.content_hash,
+                                review,
+                                request_id: requestId(
+                                  "accept:" +
+                                    version.id +
+                                    ":" +
+                                    JSON.stringify(review),
+                                ),
+                                author_confirmed: true,
+                              },
+                            );
+                            await refresh();
+                            setComparison(text);
+                            setConfirmed(false);
+                            setNotice("已接受为正式稿，故事记忆进入更新待办。");
+                          })
+                        }
+                      >
+                        接受为正式稿
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+              {tab === "run" && state && (
+                <StudioRunPanel
+                  key={project.id + ":" + (chapter?.id ?? "")}
+                  state={state}
+                  chapter={chapter}
+                  onBusy={setChildBusy}
+                  onChanged={refresh}
+                />
+              )}
+              {tab === "memory" && state && (
+                <StudioMemoryPanel
+                  state={state}
+                  chapter={chapter}
+                  onBusy={setChildBusy}
+                  onChanged={refresh}
+                />
+              )}
+              {tab === "preferences" && state && (
+                <StudioPreferencePanel
+                  state={state}
+                  chapter={chapter}
+                  details={details}
+                  onBusy={setChildBusy}
+                  onChanged={refresh}
+                />
+              )}
+              {tab === "refine" && state && (
+                <StudioRefinementPanel
+                  state={state}
+                  onBusy={setChildBusy}
+                  onChanged={refresh}
+                />
+              )}
+            </>
+          )}
+        </main>
+        <aside className="studio-history">
+          <h2>
+            <Layers size={17} />
+            版本与恢复
+          </h2>
+          <p>每次接受都有回执。候选不会替换正式稿。</p>
+          {lastAcceptance?.operation === "accept" && (
+            <details>
+              <summary>撤回最近一次接受</summary>
+              <p>
+                恢复接受之前的正式版本，保留所有候选和历史。故事记忆需要重新检查。
+              </p>
+              <label>
+                撤回原因
+                <textarea
+                  value={withdrawReason}
+                  maxLength={2000}
+                  onChange={(e) => setWithdrawReason(e.target.value)}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={withdrawConfirmed}
+                  onChange={(e) => setWithdrawConfirmed(e.target.checked)}
+                />
+                确认撤回最近一次接受并保留历史
+              </label>
+              <button
+                disabled={
+                  locked || !withdrawConfirmed || !withdrawReason.trim()
+                }
+                onClick={() =>
+                  void action(async () => {
+                    if (!details || !chapter) return;
+                    await command(`${chapterPath}/withdraw`, {
+                      event_id: lastAcceptance.id,
+                      base_revision: details.acceptance.base_revision,
+                      expected_current_version:
+                        details.acceptance.current_version,
+                      reason: withdrawReason,
+                      request_id: requestId(
+                        "withdraw:" + lastAcceptance.id + ":" + withdrawReason,
+                      ),
+                      author_confirmed: true,
+                    });
+                    await refresh();
+                    await chooseChapter(chapter);
+                    setNotice("已撤回最近一次接受，历史版本已保留。");
+                  })
+                }
+              >
+                确认撤回接受
+              </button>
+            </details>
+          )}
+          {details?.versions.map((value, index) => (
+            <button
+              disabled={locked}
+              key={value.id}
+              className={version?.id === value.id ? "selected" : ""}
+              onClick={() => void action(() => viewVersion(value))}
+            >
+              版本 {index + 1}
+              <small>
+                {details.acceptance.current_version === value.id
+                  ? "当前正式稿"
+                  : "保留版本"}{" "}
+                · {value.created_by}
+              </small>
+            </button>
+          ))}
+          {!!details?.drafts.length && <h3>可恢复草稿</h3>}
+          {details?.drafts
+            .filter((d) => d.recoverable)
+            .map((value) => (
+              <button
+                disabled={locked}
+                key={value.id}
+                onClick={() =>
+                  void action(async () => {
+                    const preview = await api<{ content: string }>(
+                      `${chapterPath}/drafts/${value.id}?edit_seq=${value.ack_seq}`,
+                    );
+                    setDraft(value);
+                    setVersion(undefined);
+                    setText(preview.content);
+                    setBaseline(preview.content);
+                    pending.current = null;
+                    setNotice("已读取持久草稿，可继续编辑或恢复为候选。");
+                  })
+                }
+              >
+                草稿 · 序号 {value.ack_seq}
+                <small>
+                  {value.base_conflict ? "基准有变化" : "保留的编辑快照"}
+                </small>
+              </button>
+            ))}
+        </aside>
+      </div>
+    </section>
+  );
+}

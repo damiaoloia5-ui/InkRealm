@@ -30,6 +30,7 @@ import VisualSettings from "./visual/VisualSettings";
 import { useVisualPreferences } from "./visual/preferences";
 import { useSceneTransition } from "./visual/useSceneTransition";
 const PlanningWorkspace = lazy(() => import("./PlanningWorkspace"));
+const StudioWorkspace = lazy(() => import("./StudioWorkspace"));
 const DISPLAY_BOOKS: Book[] = [
   {
     id: "display-a",
@@ -71,6 +72,7 @@ export default function App() {
   const [sceneEpoch, setSceneEpoch] = useState(0);
   const [visualOpen, setVisualOpen] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [studio, setStudio] = useState(false);
   const previousPlanning = useRef(false);
   const { preferences, update, reduced, hidden, storageFailed } =
     useVisualPreferences();
@@ -233,7 +235,28 @@ export default function App() {
       data-reading={preferences.reading}
       style={{ "--reading-size": `${preferences.fontSize}px` } as CSSProperties}
     >
-      {planning ? (
+      {studio ? (
+        <Suspense
+          fallback={
+            <div className="planning-notice" role="status">
+              正在打开创作室…
+            </div>
+          }
+        >
+          <StudioWorkspace
+            onBack={() => {
+              setStudio(false);
+              requestAnimationFrame(() =>
+                document
+                  .querySelector<HTMLButtonElement>(".studio-entry")
+                  ?.focus(),
+              );
+            }}
+            reduced={reduced || flat}
+            hidden={hidden}
+          />
+        </Suspense>
+      ) : planning ? (
         <Suspense
           fallback={
             <div className="planning-notice" role="status">
@@ -271,6 +294,14 @@ export default function App() {
               我的书库
             </div>
             <div className="nav-actions">
+              <button
+                className="quiet studio-entry"
+                disabled={!connected}
+                onClick={() => setStudio(true)}
+              >
+                <BookOpen size={16} />
+                正式创作室
+              </button>
               <button
                 className="quiet planning-entry"
                 disabled={!connected}

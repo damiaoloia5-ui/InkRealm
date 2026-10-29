@@ -39,6 +39,7 @@ export type StreamEvent = {
   text?: string;
   message?: string;
   request_id?: string;
+  skill_call_id?: string;
   usage?: unknown;
 };
 let session: Session | undefined;
