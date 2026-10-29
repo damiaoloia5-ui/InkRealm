@@ -18,6 +18,7 @@ from engine.retirement_schema import RETIREMENT_DDL
 from engine.ready_release_schema import READY_RELEASE_DDL
 from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
 from engine.refinement_schema import REFINEMENT_DDL
+from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
 
 
 class LibraryError(Exception):
@@ -36,7 +37,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -129,7 +130,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -180,6 +181,9 @@ class Library:
                     db.execute(statement)
             if version < 13:
                 for statement in REFINEMENT_DDL:
+                    db.execute(statement)
+            if version < 14:
+                for statement in DETECTION_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -475,7 +479,7 @@ class Library:
         with self.connection() as db:
             rows = db.execute('SELECT project_id,content_hash FROM versions UNION '
                               'SELECT project_id,content_hash FROM draft_saves UNION ' + DOCUMENT_BLOB_QUERY +
-                              ' UNION SELECT project_id,content_hash FROM refinement_candidates').fetchall()
+                              ' UNION SELECT project_id,content_hash FROM refinement_candidates UNION ' + DETECTION_BLOB_QUERY).fetchall()
             database = [row[0] for row in db.execute('PRAGMA integrity_check')]
             foreign_keys = [tuple(row) for row in db.execute('PRAGMA foreign_key_check')]
         referenced, damaged = set(), []

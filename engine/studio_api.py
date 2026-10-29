@@ -1,5 +1,6 @@
 """Formal writing routes. All mutations reuse the versioned domain services."""
 from contextlib import aclosing
+import base64
 import inspect
 import json
 from pathlib import Path
@@ -33,6 +34,7 @@ from engine.model_adapter import SubscriptionTextAdapter
 from engine.subscription import AuthFailure
 from engine.refinement_workflow import RefinementWorkflow
 from engine.studio_auxiliary import StudioAuxiliary
+from engine.detection_store import DetectionStore, ReportImport, SaveReport
 
 
 class Command(Contract):
@@ -128,6 +130,36 @@ def studio_router(directory, library, policy):
                              'WHERE c.id=? AND e.project_id=?', (call_id, project_id)).fetchone()
             if not row: raise LibraryError('运行不属于当前作品。')
         return runtime().execution_record(call_id)
+
+    @router.get('/detection/sources')
+    def detection_sources(project_id: str):
+        return DetectionStore(library()).sources(project_id)
+
+    @router.get('/detection/source/{document_id}/{version_id}')
+    def detection_source(project_id: str, document_id: str, version_id: str):
+        return DetectionStore(library()).source(project_id, document_id, version_id)
+
+    @router.post('/detection/preview')
+    def detection_preview(project_id: str, payload: ReportImport):
+        return DetectionStore(library()).prepare(project_id, payload.model_dump())
+
+    @router.post('/detection/reports')
+    def detection_save(project_id: str, payload: SaveReport):
+        return DetectionStore(library()).save(project_id, payload.model_dump())
+
+    @router.get('/detection/reports')
+    def detection_list(project_id: str, offset: int = 0):
+        return DetectionStore(library()).list(project_id, offset)
+
+    @router.get('/detection/reports/{report_id}')
+    def detection_get(project_id: str, report_id: str):
+        return DetectionStore(library()).get(project_id, report_id)
+
+    @router.get('/detection/reports/{report_id}/original')
+    def detection_original(project_id: str, report_id: str):
+        lib = library(); record = DetectionStore(lib).get(project_id, report_id)
+        return {'base64': base64.b64encode(lib.read_blob(project_id, record['report_hash'])).decode('ascii'),
+                'format': record['payload']['format'], 'sha256': record['report_hash']}
 
     @router.get('/state')
     def state(project_id: str):

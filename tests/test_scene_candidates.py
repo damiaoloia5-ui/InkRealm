@@ -99,6 +99,7 @@ class SceneCandidateTests(unittest.TestCase):
 
     def test_v11_requires_explicit_upgrade_and_creates_backup(self):
         with self.lib.connection() as db:
+            db.execute('DROP TABLE detection_reports')
             db.execute('DROP TABLE refinement_acceptances')
             db.execute('DROP TABLE refinement_candidates')
             db.execute('DROP TABLE scene_candidates'); db.execute('PRAGMA user_version=11')

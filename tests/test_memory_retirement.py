@@ -127,6 +127,7 @@ class RetirementTests(unittest.TestCase):
 
     def test_v9_explicit_migration_preserves_history(self):
         with self.lib.connection() as db:
+            db.execute('DROP TABLE detection_reports')
             db.execute('DROP TABLE refinement_acceptances')
             db.execute('DROP TABLE refinement_candidates')
             db.execute('DROP TABLE scene_candidates')
