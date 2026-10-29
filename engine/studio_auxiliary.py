@@ -1,0 +1,81 @@
+"""Version-bound planning and incremental memory calls for the studio."""
+from engine.library import LibraryError, RevisionConflict
+from engine.plans import PlanStore
+from engine.plan_contract import PlanningInput
+from engine.memory_extraction import MemoryExtractor, ExtractionScope
+from engine.scene_runner import SceneRunScope
+from engine.context_builder import ContextBudget, ContextBlocked
+from engine.skill_registry import canonical, digest
+from engine.skill_prompt import build_skill_request
+from engine.skill_execution import SkillExecution
+
+
+class StudioAuxiliary:
+    def __init__(self, library, registry, runtime):
+        self.library, self.registry, self.runtime = library, registry, runtime
+
+    def prepare(self, project_id, branch_id, *, stage, model, budget, seed=None, audience=None, chapter_id=None, version_id=None, ranges=None, existing_ids=None):
+        options = dict(stage=stage, model=model, budget=budget, seed=seed, audience=audience, chapter_id=chapter_id, version_id=version_id, ranges=ranges, existing_ids=existing_ids)
+        if stage == 'planning':
+            basis = PlanStore(self.library).state(project_id, branch_id)
+            inputs = PlanningInput.model_validate({'seed': seed, 'audience': audience, 'current_plan': basis['selected']['content'] if basis['selected'] else None}).model_dump()
+            inputs['author_constraints'] = basis['selected']['content']['protected_constraints'] if basis['selected'] else []
+            task_type = 'story_planning'; extraction = None
+        elif stage == 'memory':
+            extracted = MemoryExtractor(self.library).prepare(project_id, branch_id, chapter_id, version_id, ranges=ranges, existing_ids=existing_ids or []).record
+            # Stable proposal identity across prepare/dispatch and lost-ACK retry.
+            extracted.pop('proposal_id'); extracted['proposal_id'] = digest(canonical(extracted))[:32]
+            extraction = ExtractionScope(canonical(extracted))
+            basis = extraction.record; inputs = {'extraction_request': extraction.inputs(), 'author_constraints': []}; task_type = 'memory_extract'
+        else: raise LibraryError('不支持的辅助工作流。')
+        context = self.registry.prepare(task_type, inputs); request = build_skill_request(self.registry, context, model)
+        checked = ContextBudget.model_validate(budget); estimate = len(request.encoded.encode('utf-8'))
+        if estimate > checked.input_tokens: raise ContextBlocked('full_request_budget_exceeded', {'estimated_input_tokens': estimate, 'input_limit': checked.input_tokens})
+        return SceneRunScope(canonical({'kind': 'studio_auxiliary_v1', 'project_id': project_id, 'branch_id': branch_id,
+            'options': options, 'basis': basis, 'inputs': inputs, 'task_type': task_type, 'estimated_input_tokens': estimate,
+            'request_hash': request.fingerprint, 'extraction': extraction.encoded if extraction else None}))
+
+    def recheck(self, scope):
+        r = scope.record
+        current = self.prepare(r['project_id'], r['branch_id'], **r['options'])
+        if current.encoded != scope.encoded: raise RevisionConflict('规划或增量记忆来源已变化。')
+
+    def execution(self, scope, runtime, policy, adapter, *, profile_id, request_key):
+        self.recheck(scope); r = scope.record
+        validation = {'memory_scope': ExtractionScope(r['extraction'])} if r['extraction'] else {}
+        return SkillExecution(runtime, self.registry, policy, adapter, self.registry.prepare(r['task_type'], r['inputs']),
+            profile_id=profile_id, project_id=r['project_id'], model=r['options']['model'], run_id='aux-' + digest(canonical(r['basis'])),
+            request_key=request_key, estimated_input=r['estimated_input_tokens'], scope_check=lambda: self.recheck(scope), workflow_scope=r, **validation)
+
+    def result(self, project_id, call_id, *, check_current=True):
+        receipt = self.runtime.execution_record(call_id)
+        scopes = [e['detail'] for e in receipt['events'] if e['kind'] == 'workflow_scope']
+        outputs = [e['detail'] for e in receipt['events'] if e['kind'] == 'output_checked']
+        if len(scopes) != 1 or len(outputs) != 1 or scopes[0].get('kind') != 'studio_auxiliary_v1' or scopes[0]['project_id'] != project_id:
+            raise LibraryError('没有属于当前作品的完整辅助工作流结果。')
+        r = scopes[0]
+        if check_current:
+            self.recheck(SceneRunScope(canonical(r)))
+            if not self.runtime.result_eligible(self.registry, self.registry.prepare(r['task_type'], r['inputs']), call_id): raise LibraryError('辅助结果的授权已失效。')
+        return r, outputs[0]
+
+    def save_plan(self, project_id, call_id, *, version_id):
+        r, output = self.result(project_id, call_id, check_current=False)
+        if r['options']['stage'] != 'planning': raise LibraryError('该结果不是规划候选。')
+        with self.library.connection() as db:
+            old = db.execute('SELECT source_run_id FROM plan_versions WHERE project_id=? AND id=?', (project_id, version_id)).fetchone()
+        if not old: self.result(project_id, call_id)
+        elif old['source_run_id'] != call_id: raise RevisionConflict('规划候选 ID 已属于其他调用。')
+        return PlanStore(self.library).save(project_id, r['branch_id'], version_id=version_id, parent_id=r['basis']['version_id'],
+            expected_plan_revision=r['basis']['revision'], expected_manuscript_revision=r['basis']['manuscript_revision'],
+            content=output['output']['plan_candidate'], created_by='model', source_run_id=call_id)
+
+    def accept_memory(self, project_id, call_id, *, selected_ids, confirm_assertion_ids=(), author_confirmed=False):
+        r, output = self.result(project_id, call_id, check_current=False)
+        if r['options']['stage'] != 'memory': raise LibraryError('该结果不是记忆提议。')
+        with self.library.connection() as db:
+            old = db.execute('SELECT 1 FROM memory_batches WHERE project_id=? AND branch_id=? AND request_id=?',
+                (project_id, r['branch_id'], r['basis']['proposal_id'])).fetchone()
+        if not old: self.result(project_id, call_id)
+        return MemoryExtractor(self.library).accept(ExtractionScope(r['extraction']), output['output'], selected_ids=selected_ids,
+            confirm_assertion_ids=confirm_assertion_ids, author_confirmed=author_confirmed)

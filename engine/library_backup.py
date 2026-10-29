@@ -18,6 +18,7 @@ from engine.rebuild_review_schema import REBUILD_REVIEW_DDL
 from engine.retirement_schema import RETIREMENT_DDL
 from engine.ready_release_schema import READY_RELEASE_DDL
 from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
+from engine.refinement_schema import REFINEMENT_DDL
 
 
 FORMAT_VERSION = 1
@@ -39,7 +40,7 @@ def _schema(db):
 def _database_info(path):
     with closing(_readonly(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
+        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13):
             raise SchemaError('备份 schema 不受支持。')
         # Fail closed for added tables/config, including credential-bearing extensions.
         with closing(sqlite3.connect(':memory:')) as expected:
@@ -48,7 +49,7 @@ def _database_info(path):
                         + (MEMORY_DDL if version >= 6 else []) + (PLAN_DDL if version >= 7 else [])
                         + (READINESS_DDL if version >= 8 else []) + (REBUILD_REVIEW_DDL if version >= 9 else [])
                         + (RETIREMENT_DDL if version >= 10 else []) + (READY_RELEASE_DDL if version >= 11 else [])
-                        + (SCENE_CANDIDATE_DDL if version >= 12 else [])):
+                        + (SCENE_CANDIDATE_DDL if version >= 12 else []) + (REFINEMENT_DDL if version >= 13 else [])):
                 expected.execute(sql)
             if _schema(db) != _schema(expected):
                 raise SchemaError('数据库结构与受支持版本不一致，拒绝打包或恢复。')
@@ -60,6 +61,8 @@ def _database_info(path):
             query += ' UNION SELECT project_id,content_hash FROM draft_saves'
         if version >= 5:
             query += ' UNION ' + DOCUMENT_BLOB_QUERY
+        if version >= 13:
+            query += ' UNION SELECT project_id,content_hash FROM refinement_candidates'
         for project, digest in db.execute(query):
             relative = f'blobs/{project}/{digest}'
             if not FILE_PATTERN.fullmatch(relative):
@@ -95,6 +98,8 @@ def _database_info(path):
             info.update(memory_ready_releases=db.execute('SELECT count(*) FROM memory_ready_releases').fetchone()[0])
         if version >= 12:
             info.update(scene_candidates=db.execute('SELECT count(*) FROM scene_candidates').fetchone()[0])
+        if version >= 13:
+            info.update(refinement_candidates=db.execute('SELECT count(*) FROM refinement_candidates').fetchone()[0])
         return info, references
 
 

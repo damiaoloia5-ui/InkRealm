@@ -17,6 +17,7 @@ from engine.rebuild_review_schema import REBUILD_REVIEW_DDL
 from engine.retirement_schema import RETIREMENT_DDL
 from engine.ready_release_schema import READY_RELEASE_DDL
 from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
+from engine.refinement_schema import REFINEMENT_DDL
 
 
 class LibraryError(Exception):
@@ -35,7 +36,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -128,7 +129,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -176,6 +177,9 @@ class Library:
                     db.execute(statement)
             if version < 12:
                 for statement in SCENE_CANDIDATE_DDL:
+                    db.execute(statement)
+            if version < 13:
+                for statement in REFINEMENT_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -362,6 +366,20 @@ class Library:
                                  base_revision, expected_current_version, None,
                                  {'reason': reason}, request_id, author_confirmed)
 
+    def refinement_ancestor(self, db, project_id, chapter_id, version_id):
+        seen = set()
+        while version_id is not None:
+            if version_id in seen or len(seen) > 1024: raise IntegrityError('版本父链循环或过长。')
+            seen.add(version_id)
+            if db.execute("SELECT 1 FROM acceptance_events WHERE project_id=? AND chapter_id=? AND version_id=? AND operation='accept'", (project_id, chapter_id, version_id)).fetchone():
+                return None
+            bound = db.execute('SELECT * FROM refinement_candidates WHERE project_id=? AND chapter_id=? AND chapter_version_id=?', (project_id, chapter_id, version_id)).fetchone()
+            if bound: return dict(bound)
+            row = db.execute('SELECT parent_id FROM versions WHERE project_id=? AND chapter_id=? AND id=?', (project_id, chapter_id, version_id)).fetchone()
+            if row is None: raise LibraryError('版本父链不属于本章节。')
+            version_id = row['parent_id']
+        return None
+
     def scene_ancestor(self, db, project_id, chapter_id, version_id):
         current=version_id
         for _ in range(4096):
@@ -380,7 +398,7 @@ class Library:
         raise LibraryError('候选祖先链超过检查上限。')
 
     def _change_head(self, project_id, chapter_id, operation, target, base_revision,
-                     expected, digest, review, request_id, author_confirmed, *, scene_guard=None):
+                     expected, digest, review, request_id, author_confirmed, *, scene_guard=None, refinement_guard=None):
         if author_confirmed is not True:
             raise LibraryError('未确认作者操作；候选不会自动接受。')
         if type(base_revision) is not int or base_revision < 0:
@@ -421,6 +439,10 @@ class Library:
                     raise RevisionConflict('候选 hash 与已审查内容不一致。')
                 self.read_blob(project_id, version['content_hash'])
                 if operation == 'accept':
+                    refined = self.refinement_ancestor(db, project_id, chapter_id, new_version)
+                    if refined is not None:
+                        if refinement_guard is None: raise LibraryError('精修候选须经过来源绑定的精修接受入口。')
+                        refinement_guard(db, refined)
                     provenance=self.scene_ancestor(db,project_id,chapter_id,new_version)
                     if provenance is not None:
                         if scene_guard is None: raise LibraryError('生成候选须经过来源绑定的场景接受入口。')
@@ -452,7 +474,8 @@ class Library:
         """Report recovery work without mutating originals or accepting candidates."""
         with self.connection() as db:
             rows = db.execute('SELECT project_id,content_hash FROM versions UNION '
-                              'SELECT project_id,content_hash FROM draft_saves UNION ' + DOCUMENT_BLOB_QUERY).fetchall()
+                              'SELECT project_id,content_hash FROM draft_saves UNION ' + DOCUMENT_BLOB_QUERY +
+                              ' UNION SELECT project_id,content_hash FROM refinement_candidates').fetchall()
             database = [row[0] for row in db.execute('PRAGMA integrity_check')]
             foreign_keys = [tuple(row) for row in db.execute('PRAGMA foreign_key_check')]
         referenced, damaged = set(), []

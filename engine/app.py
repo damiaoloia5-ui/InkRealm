@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from engine.store import Store, Conflict
 from engine.subscription import AuthFailure
@@ -20,6 +20,7 @@ from engine.usage_policy import UsagePolicy
 from engine.model_adapter import TextRequest, SubscriptionTextAdapter, ModelCall
 from engine.workspace_api import workspace_router
 from engine.library import LibraryError, RevisionConflict, IntegrityError, SchemaError
+from engine.skill_registry import SkillError
 
 ORIGINS = ['http://127.0.0.1:1420', 'http://localhost:1420', 'http://tauri.localhost', 'tauri://localhost']
 
@@ -111,7 +112,15 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
 
     app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
                        allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Authorization', 'Content-Type'])
-    app.include_router(workspace_router(directory))
+    app.include_router(workspace_router(directory, usage_policy))
+
+    @app.exception_handler(SkillError)
+    async def skill_error(_request, exc):
+        return JSONResponse({'detail':str(exc)},status_code=422)
+
+    @app.exception_handler(ValidationError)
+    async def contract_error(_request, _exc):
+        return JSONResponse({'detail':'操作字段未通过契约校验，请核对范围和预算。'}, status_code=422)
 
     @app.exception_handler(LibraryError)
     async def formal_error(_request, exc):

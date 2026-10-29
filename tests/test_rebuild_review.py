@@ -154,6 +154,8 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(RebuildReview(Library(self.root/'restored')).submit(self.p,self.branch,request,author_confirmed=True),receipt)
         # Dedicated temporary fixture, never a user runtime directory.
         with self.lib.connection() as db:
+            db.execute('DROP TABLE refinement_acceptances')
+            db.execute('DROP TABLE refinement_candidates')
             db.execute('DROP TABLE scene_candidates')
             db.execute('DROP TABLE memory_ready_releases')
             db.execute('DROP TABLE memory_retirements')
@@ -202,6 +204,8 @@ class ReviewTests(unittest.TestCase):
 
     def test_v8_migration_failure_rolls_back_with_backup(self):
         with self.lib.connection() as db:
+            db.execute('DROP TABLE refinement_acceptances')
+            db.execute('DROP TABLE refinement_candidates')
             db.execute('DROP TABLE scene_candidates')
             db.execute('DROP TABLE memory_ready_releases')
             db.execute('DROP TABLE memory_retirements')
