@@ -1,0 +1,55 @@
+async (page) => {
+  const b=name=>page.getByRole('button',{name,exact:true});const input=(name,role='textbox')=>page.getByRole(role,{name,exact:true});const checks=[];
+  await b('开发配对').click();await page.getByLabel('回环地址').fill('http://127.0.0.1:49806');
+  await page.getByLabel('临时会话').fill('fixture-session-browser-only');await b('连接').click();
+  await page.getByText('本地引擎已连接',{exact:true}).waitFor();await b('正式创作室').click();await b('模型分块测试').click();await b('多章精修').click();
+  await page.getByText('建立精修批次',{exact:true}).click();
+  await input('批次名称').fill('模型分块浏览器 '+Date.now());
+  await input('选择来源版本（多选，按显示顺序处理）','listbox').selectOption({index:0});
+  await input('批次体裁','combobox').selectOption('essay');await input('目标每块字符数','spinbutton').fill('256');
+  await page.getByLabel('确认来源版本、处理顺序和修改范围',{exact:true}).check();await b('建立工作分支').click();
+  await page.getByText('工作分支已建立，正式稿尚未改变。',{exact:true}).waitFor();
+  await page.getByText('模型诊断与修订当前块',{exact:true}).click();
+  await input('精修模型','combobox').selectOption('fixture-model');
+  await page.getByText('设置本批次调用上限',{exact:true}).click();
+  await page.getByLabel('同意在此上限内使用所选账户额度',{exact:true}).check();
+  await input('最多调用次数','spinbutton').fill('9');
+  if(!await b('建立分块精修授权').isDisabled())throw new Error('changed budget retained consent');
+  await page.getByLabel('同意在此上限内使用所选账户额度',{exact:true}).check();await b('建立分块精修授权').click();
+  await page.getByText('额度上限已保存；准备步骤不会发送模型请求。',{exact:true}).waitFor();
+  await b('准备当前块模型步骤').click();await b('确认调用当前块模型').click();
+  await page.getByLabel('合成称呼调整：甲',{exact:true}).check();
+  checks.push('budget confirmation and real UI diagnostic stream through local mock provider');
+  await b('准备当前块模型步骤').click();await b('确认调用当前块模型').click();
+  await page.getByLabel('甲 → 那个人（关联问题：fixture-issue）',{exact:true}).check();
+  await b('准备当前块模型步骤').click();await b('确认调用当前块模型').click();
+  await page.getByRole('heading',{name:'原意复核与候选全文',exact:true}).waitFor();
+  const meaningId=await input('恢复运行记录','combobox').inputValue();
+  await page.getByLabel('甲 → 那个人（关联问题：fixture-issue）',{exact:true}).uncheck();
+  await input('本次采用说明').fill('核对当前候选');
+  if(!await b('将所选候选写入工作分支').isDisabled())throw new Error('changed selection reused meaning review');
+  await b('刷新批次进度').click();
+  if(!await input('恢复运行记录','combobox').isVisible())await page.getByText('模型诊断与修订当前块',{exact:true}).click();
+  await input('恢复运行记录','combobox').selectOption(meaningId);await b('恢复当前块结果').click();
+  await page.getByRole('heading',{name:'原意复核与候选全文',exact:true}).waitFor();
+  await input('本次采用说明').fill('恢复后重新核对候选和原意');
+  await page.getByRole('region',{name:'多章精修',exact:true}).screenshot({path:'output/playwright/longform-model-candidate.png'});
+  checks.push('selected patch binding and persisted meaning-result recovery');
+  let lost=true;const packets=[];
+  await page.route('**/longform-batches/*/model-candidate',async route=>{
+    packets.push(route.request().postDataJSON());
+    if(lost){lost=false;await route.fetch();await route.abort('failed');}else await route.continue();
+  });
+  await b('将所选候选写入工作分支').click();await page.getByRole('alert').waitFor();await b('将所选候选写入工作分支').click();
+  await page.getByText('模型候选已存入工作分支，请回读当前块与风险说明。',{exact:true}).waitFor();await page.unroute('**/longform-batches/*/model-candidate');
+  if(packets.length!==2||JSON.stringify(packets[0])!==JSON.stringify(packets[1]))throw new Error('model apply retry changed');
+  for(const label of ['已核对原意与事实限定','已核对与前文的接缝','已核对整稿约束和后文条件'])await page.getByLabel(label,{exact:true}).check();
+  await input('本块回读说明').fill('合成回读当前块');
+  if(!await b('记录当前块回读').isDisabled())throw new Error('unresolved model issue bypassed');
+  await page.getByRole('textbox',{name:/^风险处理说明 /}).fill('称呼指代与原文一致，保留限定条件。');await b('记录当前块回读').click();
+  await page.getByText('当前块回读已记录，可以继续下一块。',{exact:true}).waitFor();
+  checks.push('lost ACK candidate retry and explicit unresolved-risk disposition');
+  await page.getByText('模型诊断与修订当前块',{exact:true}).click();
+  for(const width of [1440,720]){await page.setViewportSize({width,height:1000});if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw new Error('model panel overflow');await page.getByRole('region',{name:'多章精修',exact:true}).screenshot({path:`output/playwright/longform-model-${width}.png`});}
+  checks.push('wide and narrow model workflow layout');return {checks};
+}

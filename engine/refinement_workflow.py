@@ -19,6 +19,8 @@ def source_record(source):
 
 
 class RefinementWorkflow:
+    scope_kind = 'refinement_run_v1'
+
     def __init__(self, library, registry, runtime):
         self.library, self.registry, self.runtime = library, registry, runtime
         self.documents = DocumentStore(library)
@@ -42,7 +44,7 @@ class RefinementWorkflow:
         receipt = self.runtime.execution_record(call_id)
         scopes = [e['detail'] for e in receipt['events'] if e['kind'] == 'workflow_scope']
         checked = [e['detail'] for e in receipt['events'] if e['kind'] == 'output_checked']
-        if len(scopes) != 1 or len(checked) != 1 or scopes[0].get('kind') != 'refinement_run_v1': raise LibraryError('没有完整的精修结果。')
+        if len(scopes) != 1 or len(checked) != 1 or scopes[0].get('kind') != self.scope_kind: raise LibraryError('没有完整的精修结果。')
         scope = scopes[0]
         if self.basis(scope['basis']['project_id'], scope['basis']['job_id']) != scope['basis']: raise RevisionConflict('精修来源或记忆已变化。')
         context = self.registry.prepare(scope['task_type'], scope['inputs'])
@@ -76,10 +78,10 @@ class RefinementWorkflow:
         basis = self.basis(project_id, job_id); task = basis['task']
         if stage != 'review' and task['mode'] in ('diagnose', 'suggest_only', 'structure_plan'): raise LibraryError('此任务仅诊断或建议，不允许直接修订。')
         selected_issue_codes = selected_issue_codes or []; selected_patches = selected_patches or []
-        source = SourceText('document:' + task['document_id'], task['source_version'], basis['source']['text'])
+        source = SourceText(basis.get('source_id','document:' + task['document_id']), task['source_version'], basis['source']['text'])
         protected = [{'source_id': source.source_id, 'source_hash': source.sha256,
                       'codepoint_span': {'start': s['start'], 'end': s['end']}, 'exact_quote': s['exact_quote']} for s in task['protected_spans']]
-        sources = [source_record(source)]; accepted = []; selection = None
+        sources = [source_record(source),*basis.get('context_sources',[])]; accepted = []; selection = None
         if stage != 'review':
             parent, proposal = self.node(parent_call_id)
             if parent['basis'] != basis or parent['stage'] != ('review' if stage == 'revision' else 'revision'):
@@ -99,8 +101,8 @@ class RefinementWorkflow:
             raise LibraryError('初次诊断不能携带修订父链或补丁。')
         inputs = {'text_type': task['text_type'], 'goals': task['goals'], 'author_constraints': task['goals'],
                   'protected_spans': protected, 'evidence_sources': sorted(sources, key=lambda s: s['source_id']),
-                  'scope': task['scope'], 'mode': task['mode'], 'claim_map': [],
-                  'adjacent_context': '', 'voice_constraints': [], 'unresolved': []}
+                  'scope': task['scope'], 'mode': task['mode'], 'claim_map': basis.get('claim_map',[]),
+                  'adjacent_context': basis.get('adjacent_context',''), 'voice_constraints': [], 'unresolved': []}
         if stage == 'review': inputs.update(document_version=source.version_id, document_hash=source.sha256, full_scene=source.text)
         elif stage == 'revision': inputs.update(base_hash=source.sha256, source_text=source.text, accepted_issues=accepted)
         else: inputs.update(before_text=source.text, after_text=after.text, before_hash=source.sha256, after_hash=after.sha256)
@@ -109,7 +111,7 @@ class RefinementWorkflow:
         checked_budget = ContextBudget.model_validate(budget); estimate = len(request.encoded.encode('utf-8'))
         limit = min(checked_budget.input_tokens, task['budget']['max_input_tokens'] if task['budget'] else checked_budget.input_tokens)
         if estimate > limit: raise ContextBlocked('full_request_budget_exceeded', {'estimated_input_tokens': estimate, 'input_limit': limit})
-        return SceneRunScope(canonical({'kind': 'refinement_run_v1', 'basis': basis, 'stage': stage, 'model': model,
+        return SceneRunScope(canonical({'kind': self.scope_kind, 'basis': basis, 'stage': stage, 'model': model,
             'budget': checked_budget.model_dump(), 'parent_call_id': parent_call_id, 'selected_issue_codes': selected_issue_codes,
             'selected_patches': selected_patches, 'selection': selection, 'task_type': task_type, 'inputs': inputs,
             'estimated_input_tokens': estimate, 'request_hash': request.fingerprint, 'accepted_issues': accepted}))
@@ -122,10 +124,12 @@ class RefinementWorkflow:
     def execution(self, scope, runtime, policy, adapter, *, profile_id, request_key):
         self.recheck(scope); r = scope.record
         sources = [SourceText(s['source_id'], s['version_id'], s['text']) for s in r['inputs']['evidence_sources']]
+        primary=next(s for s in sources if s.source_id==r['basis'].get('source_id','document:'+r['basis']['task']['document_id']))
+        comparison=next((s for s in sources if s.source_id=='refined:'+r['basis']['task']['document_id']),None)
         return SkillExecution(runtime, self.registry, policy, adapter, self.registry.prepare(r['task_type'], r['inputs']),
             profile_id=profile_id, project_id=r['basis']['project_id'], model=r['model'], run_id='refine-' + r['basis']['job_id'],
-            request_key=request_key, estimated_input=r['estimated_input_tokens'], source=sources[0], evidence_sources=sources,
-            comparison_source=sources[1] if len(sources) > 1 else None, protected_spans=r['inputs']['protected_spans'],
+            request_key=request_key, estimated_input=r['estimated_input_tokens'], source=primary, evidence_sources=sources,
+            comparison_source=comparison, protected_spans=r['inputs']['protected_spans'],
             accepted_issues=r['accepted_issues'], scope_check=lambda: self.recheck(scope), workflow_scope=r)
 
     def save(self, project_id, call_id, *, candidate_id, selected_patches):

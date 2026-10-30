@@ -1,10 +1,11 @@
 """Sequential working branches preserve original coordinates, edits and review coverage."""
 from datetime import datetime, timezone
+from contextlib import nullcontext
 import json
 from typing import Annotated, Literal
 import uuid
 
-from pydantic import Field
+from pydantic import Field, model_serializer
 from engine.documents import DocumentStore
 from engine.library import LibraryError, RevisionConflict, IntegrityError
 from engine.memory_contract import Contract, Id, Text
@@ -66,6 +67,13 @@ class BatchReview(BatchCommand):
     seams_checked: bool
     constraints_checked: bool
     note: Text
+    resolutions: dict[str,Text] = Field(default_factory=dict)
+
+    @model_serializer(mode='wrap')
+    def compatible_payload(self,handler):
+        value=handler(self)
+        if not self.resolutions: value.pop('resolutions',None)
+        return value
 
 
 class BatchMove(BatchCommand):
@@ -162,7 +170,7 @@ class LongformBatch:
         for entry in stored['blocks']:
             text=originals[entry['document_id']][entry['start']:entry['end']]
             if digest(text)!=entry['original_hash']: raise IntegrityError('批次原块 hash 不符。')
-            blocks.append({**entry,'text':text,'content_hash':digest(text),'review':None,'edited':False})
+            blocks.append({**entry,'text':text,'content_hash':digest(text),'review':None,'edited':False,'model_traces':[],'warnings':[]})
         revision=0
         for event in db.execute('SELECT * FROM longform_events WHERE batch_id=? ORDER BY revision',(batch_id,)):
             if event['revision']!=revision+1: raise IntegrityError('批次事件序列断裂。')
@@ -173,6 +181,9 @@ class LongformBatch:
             if kind=='edit':
                 text=self.library.read_blob(project,event['content_hash']).decode('utf-8')
                 blocks[index].update(text=text,content_hash=event['content_hash'],protected=p['protected'],edited=True)
+                if p.get('model'):
+                    blocks[index]['model_traces'].append(p['model'])
+                    blocks[index]['warnings'].extend(p['model']['warnings'])
                 for b in blocks[index:]: b['review']=None
             elif kind=='move':
                 moving=blocks.pop(index);before=p['request']['before_block_id']
@@ -275,10 +286,11 @@ class LongformBatch:
              content_hash,digest(canonical(req.model_dump())),_now()))
         return {'request_id':req.request_id,'revision':revision}
 
-    def edit(self,project,batch_id,request):
+    def edit(self,project,batch_id,request,*,_db=None,_model=None):
         req=BatchEdit.model_validate(request)
-        with self.library.connection() as db:
-            db.execute('BEGIN IMMEDIATE');state,old=self._command(db,project,batch_id,req)
+        with (self.library.connection() if _db is None else nullcontext(_db)) as db:
+            if _db is None: db.execute('BEGIN IMMEDIATE')
+            state,old=self._command(db,project,batch_id,req)
             if old:return old
             index=self._index(state,req.block_id);block=state['blocks'][index]
             if any(not b['review'] for b in state['blocks'][:index]): raise LibraryError('请先完成前块回读，再顺序处理当前块。')
@@ -300,7 +312,8 @@ class LongformBatch:
                 shift=sum(len(p.replacement)-(p.end-p.start) for p in patches if p.end<=span['start'])
                 protected.append({**span,'start':span['start']+shift,'end':span['end']+shift})
             content_hash=self.library.write_blob(project,text.encode())
-            return self._event(db,project,state,'edit',req,content_hash=content_hash,protected=protected)
+            extra={'model':_model} if _model is not None else {}
+            return self._event(db,project,state,'edit',req,content_hash=content_hash,protected=protected,**extra)
 
     def review(self,project,batch_id,request):
         req=BatchReview.model_validate(request)
@@ -312,6 +325,7 @@ class LongformBatch:
             if any(not b['review'] for b in state['blocks'][:index]): raise LibraryError('须先完成前块回读。')
             if (req.reviewed_hash,req.context_hash)!=(block['content_hash'],self._context_hash(state,index)): raise RevisionConflict('回读正文或前文上下文已变化。')
             if block['review']: raise LibraryError('本块已有当前有效回读记录。')
+            if set(req.resolutions)!={w['code'] for w in block['warnings']}: raise LibraryError('须逐项记录模型未决问题和原意风险的处理说明。')
             return self._event(db,project,state,'review',req)
 
     def move(self,project,batch_id,request):
@@ -339,7 +353,7 @@ class LongformBatch:
                     'content_hash':digest(state['assembled'][s['document_id']]),'text':state['assembled'][s['document_id']]}
                     for s in state['plan']['sources']]}
 
-    def accept(self,project,batch_id,request):
+    def accept(self,project,batch_id,request,*,model_guard=None):
         req=BatchAccept.model_validate(request)
         if not req.confirmed or not req.overall_checked: raise LibraryError('批次接受须确认整体回读与覆盖范围。')
         fingerprint=digest(canonical(req.model_dump()))
@@ -354,6 +368,10 @@ class LongformBatch:
             if state['revision']!=req.expected_revision or state['assembly_hash']!=req.assembly_hash or state['stale_documents']:
                 raise RevisionConflict('批次、正式稿或整体回读内容已变化。')
             if not self._coverage(state)['complete']: raise LibraryError('仍有未回读范围，不能把部分精修稿作为完整批次接受。')
+            traces=[t for b in state['blocks'] for t in b['model_traces']]
+            if traces:
+                if model_guard is None: raise LibraryError('含模型候选的批次须通过模型来源复核后接受。')
+                model_guard(state,traces)
             outputs=[];current_revision=self.library.project(db,project)['active_revision']
             for source in state['plan']['sources']:
                 doc=source['document_id'];basis=state['sources'][doc];text=state['assembled'][doc];content_hash=self.library.write_blob(project,text.encode())

@@ -29,7 +29,7 @@ from engine.scene_runner import SceneRunner, SceneRunRequest
 from engine.scene_revision import SceneRevision
 from engine.scene_voice import SceneVoice
 from engine.scene_candidates import SceneCandidates
-from engine.context_builder import ContextBudget
+from engine.context_builder import ContextBudget, ContextRequest
 from engine.model_adapter import SubscriptionTextAdapter
 from engine.subscription import AuthFailure
 from engine.refinement_workflow import RefinementWorkflow
@@ -43,6 +43,7 @@ from engine.preference_comparison import (PreferenceComparison, PreferenceCompar
     PreferenceComparisonOutcome, PreferenceComparisonReview)
 from engine.evaluation_detection import EvaluationDetection, DetectionPair
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
+from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 
 
 class Command(Contract):
@@ -80,7 +81,7 @@ class Authorize(Contract):
 
 
 class RunInput(Contract):
-    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory']
+    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review']
     model: Annotated[str, Field(min_length=1, max_length=128)]
     scene: SceneRunRequest | None = None
     parent_call_id: Id | None = None
@@ -88,6 +89,9 @@ class RunInput(Contract):
     selected_issue_codes: Annotated[list[str], Field(max_length=128)] = Field(default_factory=list)
     protected_spans: Annotated[list[dict], Field(max_length=128)] = Field(default_factory=list)
     job_id: Id | None = None
+    batch_id: Id | None = None
+    block_id: Id | None = None
+    context_request: ContextRequest | None = None
     selected_patches: Annotated[list[int], Field(max_length=128)] = Field(default_factory=list)
     seed: Text | None = None
     audience: Text | None = None
@@ -458,7 +462,19 @@ def studio_router(directory, library, policy):
 
     @router.post('/longform-batches/{batch_id}/accept')
     def longform_accept(project_id: str, batch_id: str, payload: BatchAccept):
-        return LongformBatch(library()).accept(project_id,batch_id,payload.model_dump())
+        service=LongformRefinement(library(),registry(),runtime(),batch_id)
+        with runtime_lock:
+            return service.batches.accept(project_id,batch_id,payload.model_dump(),model_guard=service.acceptance_guard)
+
+    @router.post('/longform-batches/{batch_id}/model-candidate')
+    def longform_model_candidate(project_id: str, batch_id: str, payload: ApplyBatchModel):
+        receipt=owned_call(project_id,payload.revision_call_id)
+        scopes=[e['detail'] for e in receipt['events'] if e['kind']=='workflow_scope']
+        if len(scopes)!=1 or scopes[0].get('kind')!='longform_refinement_v1':
+            raise LibraryError('请选择本批次的模型修订结果。')
+        service=LongformRefinement(library(),registry(),runtime(),batch_id,scopes[0]['basis']['context_request'])
+        with runtime_lock:
+            return service.apply(project_id,batch_id,payload.model_dump())
 
     @router.get('/evaluations/{study_id}/detection-pairs/options')
     def detection_pair_options(project_id: str, study_id: str):
@@ -528,11 +544,13 @@ def studio_router(directory, library, policy):
         kind = scopes[0].get('kind') if len(scopes) == 1 else None
         if kind == 'scene_draft_run_v1': return SceneRunner(library(), registry(), runtime()).result(runtime(), call_id)
         if kind == 'scene_edit_run_v1': return SceneRevision(library(), registry()).result(runtime(), call_id)
-        if kind == 'refinement_run_v1':
+        if kind in ('refinement_run_v1','longform_refinement_v1'):
             checked = [e['detail'] for e in receipt['events'] if e['kind'] == 'output_checked']
             current = False
             try:
-                RefinementWorkflow(library(), registry(), runtime()).node(call_id); current = True
+                service=(LongformRefinement(library(),registry(),runtime(),scopes[0]['basis']['batch_id'],scopes[0]['basis']['context_request'])
+                    if kind=='longform_refinement_v1' else RefinementWorkflow(library(),registry(),runtime()))
+                service.node(call_id); current = True
             except (LibraryError, SkillError): pass
             return {**receipt, 'workflow_current': current, 'proposal': checked[0] if len(checked) == 1 else None}
         if kind == 'studio_auxiliary_v1':
@@ -562,6 +580,13 @@ def studio_router(directory, library, policy):
 
     def prepare(project_id, payload):
         book = project(project_id); reg = registry(); rt = runtime()
+        if payload.stage in ('batch_review','batch_revision','batch_meaning_review'):
+            if not payload.batch_id or not payload.block_id: raise LibraryError('请选择固定工作分支与当前块。')
+            if payload.parent_call_id: owned_call(project_id,payload.parent_call_id)
+            service=LongformRefinement(library(),reg,rt,payload.batch_id,payload.context_request)
+            return service,service.prepare(project_id,payload.block_id,stage=payload.stage.removeprefix('batch_'),
+                model=payload.model,budget=payload.budget.model_dump(),parent_call_id=payload.parent_call_id,
+                selected_issue_codes=payload.selected_issue_codes,selected_patches=payload.selected_patches)
         if payload.stage in ('planning', 'memory'):
             service = StudioAuxiliary(library(), reg, rt)
             return service, service.prepare(project_id, book['branch_id'], stage=payload.stage, model=payload.model,
@@ -608,7 +633,7 @@ def studio_router(directory, library, policy):
                 existed=db.execute('SELECT 1 FROM skill_calls WHERE experiment_id=? AND request_key=?',(payload.profile_id,payload.request_key)).fetchone() is not None
             if payload.stage == 'draft':
                 execution = service.execution(scope, rt, policy, adapter, run_id='scene-' + payload.scope_hash, **kwargs)
-            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory'):
+            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review'):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
             if payload.evaluation_binding or payload.preference_binding:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
+import StudioLongformModel from "./StudioLongformModel";
 
 type Source = {
   document_id: string;
@@ -19,6 +20,7 @@ type Block = {
   review: unknown;
   edited: boolean;
   protected: { start: number; end: number; exact_quote: string }[];
+  warnings: { code: string; detail: string }[];
 };
 type Coverage = {
   total_blocks: number;
@@ -34,7 +36,7 @@ type Coverage = {
 type Batch = {
   id: string;
   revision: number;
-  plan: { title: string; mode: string; goals: string[] };
+  plan: { title: string; mode: string; goals: string[]; text_type: string };
   blocks: Block[];
   coverage: Coverage;
   assembly_hash: string;
@@ -91,12 +93,14 @@ export default function StudioLongformPanel({
   const [overall, setOverall] = useState("");
   const [overallNote, setOverallNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [modelBusy, setModelBusy] = useState(false);
+  const [resolutions, setResolutions] = useState<Record<string, string>>({});
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const requests = useRef(new Map<string, string>());
   const dirty = Boolean(replacement || editNote);
-  const locked = busy || composing;
+  const locked = busy || composing || modelBusy;
   useEffect(() => {
     onBusy(locked || dirty);
     return () => onBusy(false);
@@ -174,6 +178,7 @@ export default function StudioLongformPanel({
     setSeams(false);
     setConstraints(false);
     setReviewNote("");
+    setResolutions({});
     setOverall("");
     setMoveBefore("");
     setMoveNote("");
@@ -212,7 +217,7 @@ export default function StudioLongformPanel({
     >
       <h2>多章与长文精修</h2>
       <p>
-        原稿保留，在工作分支逐块修改和回读。前块改动会让相关后块的回读记录失效。这里当前提供作者编辑与回读，模型分块运行继续接入中。
+        原稿保留，在工作分支逐块修改和回读。前块改动会让相关后块的回读记录失效。可手动编辑，也可运行当前块的模型诊断、修订与原意复核。
       </p>
       {error && (
         <p role="alert" className="error-banner">
@@ -496,12 +501,44 @@ export default function StudioLongformPanel({
                   >
                     放弃未保存的块修改
                   </button>
+                  <StudioLongformModel
+                    key={`${batch.id}:${detail.id}:${batch.revision}`}
+                    state={state}
+                    batchId={batch.id}
+                    blockId={detail.id}
+                    revision={batch.revision}
+                    textType={batch.plan.text_type}
+                    documentId={detail.document_id}
+                    disabled={busy || composing || dirty || unavailable}
+                    onBusy={setModelBusy}
+                    onApplied={async () => {
+                      await openBatch(batch.id, detail.id);
+                      setNotice(
+                        "模型候选已存入工作分支，请回读当前块与风险说明。",
+                      );
+                    }}
+                  />
                   <fieldset
                     disabled={
                       locked || dirty || unavailable || Boolean(detail.review)
                     }
                   >
                     <legend>回读当前块</legend>
+                    {detail.warnings.map((w) => (
+                      <label key={w.code}>
+                        {w.detail}
+                        <textarea
+                          aria-label={`风险处理说明 ${w.code}`}
+                          value={resolutions[w.code] ?? ""}
+                          onChange={(e) =>
+                            setResolutions({
+                              ...resolutions,
+                              [w.code]: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
                     <label>
                       <input
                         type="checkbox"
@@ -535,7 +572,13 @@ export default function StudioLongformPanel({
                     </label>
                     <button
                       disabled={
-                        !meaning || !seams || !constraints || !reviewNote.trim()
+                        !meaning ||
+                        !seams ||
+                        !constraints ||
+                        !reviewNote.trim() ||
+                        detail.warnings.some(
+                          (w) => !resolutions[w.code]?.trim(),
+                        )
                       }
                       onClick={() =>
                         void act(async () => {
@@ -548,6 +591,7 @@ export default function StudioLongformPanel({
                             seams_checked: seams,
                             constraints_checked: constraints,
                             note: reviewNote,
+                            resolutions,
                           });
                           setNotice("当前块回读已记录，可以继续下一块。");
                         })
