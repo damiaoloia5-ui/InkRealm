@@ -31,6 +31,7 @@ import StudioDetectionPanel from "./StudioDetectionPanel";
 import StudioEvaluationPanel from "./StudioEvaluationPanel";
 import StudioLongformPanel from "./StudioLongformPanel";
 import StudioResearchPanel from "./StudioResearchPanel";
+import StudioLongformEvaluation from "./StudioLongformEvaluation";
 import "./studio.css";
 
 type Tab =
@@ -42,7 +43,8 @@ type Tab =
   | "detection"
   | "evaluation"
   | "longform"
-  | "research";
+  | "research"
+  | "longform-evaluation";
 export default function StudioWorkspace({
   onBack,
   reduced,
@@ -450,6 +452,7 @@ export default function StudioWorkspace({
                 ["evaluation", "对照评估"],
                 ["longform", "多章精修"],
                 ["research", "作品资料"],
+                ["longform-evaluation", "长稿验收"],
               ] as [Tab, string][]
             ).map(([key, label]) => (
               <button
@@ -731,6 +734,13 @@ export default function StudioWorkspace({
               )}
               {tab === "research" && state && (
                 <StudioResearchPanel
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                />
+              )}
+              {tab === "longform-evaluation" && state && (
+                <StudioLongformEvaluation
                   key={project.id}
                   state={state}
                   onBusy={setChildBusy}

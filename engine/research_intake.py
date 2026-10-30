@@ -124,8 +124,11 @@ class ResearchIntake:
         self._project(project)
         with self.runtime._transaction() as db:
             row=self._row(db,project,key);withdrawn=self._withdrawn(db,key)
+            value=row['snapshot']['manifest']
+            identity=digest(canonical([value['source_id'],value['platform_id'],value['book_id']]))
+            reserved=bool(db.execute("SELECT 1 FROM lifecycle_events WHERE kind='longform_source_reserved' AND entity=?",(identity,)).fetchone())
         manifest,_=restored(row['snapshot'])
-        return {**row['metadata'],'withdrawn':withdrawn,'chapters':[asdict(c) for c in manifest.chapters],
+        return {**row['metadata'],'withdrawn':withdrawn,'evaluation_reserved':reserved,'chapters':[asdict(c) for c in manifest.chapters],
             'provenance':row['snapshot']['provenance'],'publication_status':manifest.publication_status,
             'catalog_complete':manifest.catalog_complete}
 
@@ -144,7 +147,8 @@ class ResearchIntake:
         restored(snapshot)
         return snapshot
 
-    def require_analysis(self,project,key,*,remote=False):
+    def require_analysis(self,project,key,*,remote=False,purpose='research'):
+        if purpose not in ('research','longform_evaluation'):raise LibraryError('未知的资料处理用途。')
         self._project(project)
         with self.runtime._transaction() as db:
             row=self._row(db,project,key)
@@ -152,6 +156,16 @@ class ResearchIntake:
             manifest,texts=restored(row['snapshot'])
             if not manifest.analysis_allowed or remote and not manifest.remote_processing_allowed:
                 raise LibraryError('这份快照未允许所需的研究处理范围。')
+            if purpose=='research':
+                identity=digest(canonical([manifest.source_id,manifest.platform_id,manifest.book_id]))
+                reserved=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='longform_source_reserved' AND entity=?",(identity,)).fetchone()
+                hashes=[c.text_sha256 for c in manifest.chapters]
+                for start in range(0,len(hashes),500):
+                    if reserved:break
+                    values=hashes[start:start+500]
+                    reserved=db.execute("SELECT 1 FROM lifecycle_events e,json_each(e.detail,'$.chapter_hashes') h "
+                        "WHERE e.kind='longform_source_reserved' AND h.value IN ("+','.join('?' for _ in values)+') LIMIT 1',values).fetchone()
+                if reserved:raise LibraryError('该作品或相同章节已固定用于长稿验收，不能用于日常研究或调参。')
             return manifest,texts
 
     def withdraw(self,project,key,request):

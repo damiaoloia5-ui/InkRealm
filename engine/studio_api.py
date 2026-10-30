@@ -46,6 +46,7 @@ from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchRevi
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource
+from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 
 
 class Command(Contract):
@@ -139,6 +140,38 @@ def studio_router(directory, library, policy):
     def research(project_id):
         project(project_id)
         return ResearchIntake(library(),runtime())
+
+    def longform_evaluations(project_id):
+        project(project_id)
+        return LongformEvaluation(library(),runtime())
+
+    @router.get('/longform-evaluations')
+    def longform_evaluation_list(project_id: str):
+        return longform_evaluations(project_id).list(project_id)
+
+    @router.post('/longform-evaluations/preview')
+    def longform_evaluation_preview(project_id: str, request: FreezeStudy):
+        return longform_evaluations(project_id).prepare(project_id,request.model_dump())[1]
+
+    @router.post('/longform-evaluations')
+    def longform_evaluation_freeze(project_id: str, request: FreezeStudy):
+        return longform_evaluations(project_id).freeze(project_id,request.model_dump())
+
+    @router.get('/longform-evaluations/{study_id}')
+    def longform_evaluation_report(project_id: str, study_id: str):
+        return longform_evaluations(project_id).report(project_id,study_id)
+
+    @router.get('/longform-evaluations/{study_id}/labels')
+    def longform_evaluation_labels(project_id: str, study_id: str):
+        return longform_evaluations(project_id).labels(project_id,study_id)
+
+    @router.get('/longform-evaluations/{study_id}/tasks/{query_id}')
+    def longform_evaluation_task(project_id: str, study_id: str, query_id: str):
+        return longform_evaluations(project_id).task(project_id,study_id,query_id)
+
+    @router.post('/longform-evaluations/{study_id}/outcomes')
+    def longform_evaluation_outcome(project_id: str, study_id: str, request: QueryOutcome):
+        return longform_evaluations(project_id).outcome(project_id,study_id,request.model_dump())
 
     @router.post('/research/opennovel/books')
     def research_books(project_id: str, request: SourceLocation):

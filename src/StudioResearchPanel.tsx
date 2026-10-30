@@ -23,6 +23,7 @@ type Snapshot = {
   withdrawn: boolean;
 };
 type Detail = Snapshot & {
+  evaluation_reserved?: boolean;
   chapters: {
     chapter_id: string;
     ordinal: number;
@@ -290,6 +291,9 @@ export default function StudioResearchPanel({
       {selected && (
         <fieldset disabled={busy}>
           <legend>{selected.title} · 固定快照</legend>
+          {selected.evaluation_reserved && (
+            <p>这部作品已固定用于长稿验收，不能再用于日常研究调参。</p>
+          )}
           <p>
             来源目录尚未证明完整，不能据此声称已取得全书。正文缺失处不补写。
           </p>
