@@ -759,7 +759,7 @@ def studio_router(directory, library, policy, background_ticks=None):
             scenes = SceneRunner(library(), reg, rt)
             scope = scenes.prepare(project_id, book['branch_id'], payload.scene.model_dump(), model=payload.model)
             if payload.stage == 'voice':
-                service = SceneVoice(library(), reg)
+                service = SceneVoice(library(), reg, rt)
                 return service, service.prepare(scope, model=payload.model, budget=payload.budget.model_dump())
             return scenes, scope
         if payload.parent_call_id is None: raise LibraryError('诊断和修订需要已保存的父调用。')

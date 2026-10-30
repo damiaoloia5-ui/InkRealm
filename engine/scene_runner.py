@@ -16,6 +16,7 @@ from engine.skill_prompt import build_skill_request
 from engine.skill_registry import SkillError, canonical, digest
 from engine.story_memory import MemoryStore
 from engine.preferences import PreferenceStore
+from engine.research_contract import ResearchChoice
 
 
 class SceneRunRequest(Contract):
@@ -29,12 +30,20 @@ class SceneRunRequest(Contract):
     preference_genres: Annotated[list[Text],Field(max_length=64)] = Field(default_factory=list)
     voice_call_id: Id | None = None
     preferences_enabled: bool = True
+    research: ResearchChoice | None = None
 
     @model_validator(mode='after')
     def mode(self):
         if (self.context_request is None) == (self.bootstrap_budget is None):
             raise ValueError('须选择已发布记忆上下文或空作品首章预算之一。')
         return self
+
+    def serialized_request(self):
+        # Optional additions must not change the persisted shape of existing unassisted runs.
+        excluded=set()
+        if self.preferences_enabled:excluded.add('preferences_enabled')
+        if self.research is None:excluded.add('research')
+        return self.model_dump(exclude=excluded)
 
 
 @dataclass(frozen=True)
@@ -60,14 +69,14 @@ class SceneRunner:
             if self.runtime is None: raise LibraryError('读取人物声音结果需要原 Skill 运行库。')
             from engine.scene_voice import SceneVoice
             base=self.prepare(project_id,branch_id,{**request.model_dump(),'voice_call_id':None},model=model)
-            voices,voice_hash=SceneVoice(self.library,self.registry).resolve(self.runtime,request.voice_call_id,base)
+            voices,voice_hash=SceneVoice(self.library,self.registry,self.runtime).resolve(self.runtime,request.voice_call_id,base)
             record=base.record
             context=self.registry.prepare('scene_draft',{**record['skill_context']['inputs'],'voice_constraints':voices})
             outgoing=build_skill_request(self.registry,context,model)
             estimate=len(outgoing.encoded.encode('utf-8'))
             if estimate>record['budget']['input_tokens']:
                 raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':record['budget']['input_tokens']})
-            record.update(request=request.model_dump(exclude={'preferences_enabled'} if request.preferences_enabled else set()),skill_context=context.record,request_hash=outgoing.fingerprint,
+            record.update(request=request.serialized_request(),skill_context=context.record,request_hash=outgoing.fingerprint,
                           voice_scope_hash=voice_hash)
             record['budget']['estimated_input_tokens']=estimate
             encoded=canonical(record)
@@ -96,6 +105,14 @@ class SceneRunner:
                 raise LibraryError('叙述查询位置与目标章纲不一致。')
             budget = request.context_request.budget
             mode = 'published_memory'
+        research_context=None
+        if request.research is not None:
+            if self.runtime is None:raise LibraryError('引用研究案例需要原 Skill 运行库。')
+            from engine.research_cases import ResearchCases
+            choice=request.research
+            research_context={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True),
+                'selection_reason':choice.selection_reason}
+            material={**material,'external_research':research_context}
         preferences=PreferenceStore(self.library).recall(project_id,{
             'entities':material['scene']['entity_ids'],'scenes':[reference['chapter']['id']],
             'genres':request.preference_genres})
@@ -118,8 +135,12 @@ class SceneRunner:
         MemoryReadiness(self.library).recheck(readiness)
         if PreferenceStore(self.library).recall(project_id,preferences['context'])!=preferences:
             raise RevisionConflict('准备期间作者偏好已变化，请重新准备。')
+        if research_context is not None:
+            current={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,request.research.release_id,request.research.case_ids,remote=True),
+                'selection_reason':request.research.selection_reason}
+            if current!=research_context:raise RevisionConflict('准备期间研究案例已变化，请重新准备。')
         record = {'kind':'scene_draft_run_v1','project_id':project_id,'branch_id':branch_id,
-            'request':request.model_dump(exclude={'preferences_enabled'} if request.preferences_enabled else set()),'model':model,'mode':mode,'plan_reference':reference,
+            'request':request.serialized_request(),'model':model,'mode':mode,'plan_reference':reference,
             'readiness_snapshot':readiness,'context_pack':context.record if context else None,
             'preference_snapshot':preferences,
             'skill_context':skill_context.record,'request_hash':outgoing.fingerprint,

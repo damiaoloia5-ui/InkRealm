@@ -70,6 +70,42 @@ class SceneVoiceTests(unittest.TestCase):
                 evidence_sources=[SourceText(source['source_id'],source['version_id'],source['text'])],
                 voice_owners={source['source_id']:'other-character'})
 
+    def test_research_bound_voice_and_revision_preserve_source_revocation(self):
+        from tests.test_research_cases import ResearchCaseTests
+        from engine.research_intake import ResearchIntake
+        from engine.research_cases import ResearchCases
+        from engine.scene_revision import SceneRevision
+        research=ResearchCaseTests();research.setUp();self.addCleanup(research.doCleanups)
+        research.p=research.f.p=self.f.p
+        research.f.lib=self.f.lib;research.f.runtime=self.runtime
+        research.f.service=ResearchIntake(self.f.lib,self.runtime)
+        research.key=research.f.capture(remote_processing_allowed=True)
+        research.task['snapshot_id']=research.key
+        research.service=ResearchCases(self.f.lib,self.registry,self.runtime)
+        versions=self.runtime.register(self.registry)
+        research.profile=self.runtime.authorize(self.registry,project_id=self.f.p,task_types=['corpus_research'],
+            models=['fixture-model'],skill_keys=[r['key'] for r in versions if r['skill_id']=='corpus-research'],
+            max_calls=1,max_input_tokens=200000,confirmed=True)
+        call,_=research.execute();release=research.service.accept(self.f.p,research.accept(call))['id']
+        raw={**self.f.raw,'research':{'release_id':release,'case_ids':['case-a'],'selection_reason':'参考动作承担信息的方式'}}
+        self.base=self.runner.prepare(self.f.p,self.f.b,raw,model='fixture-model')
+        self.service=SceneVoice(self.f.lib,self.registry,self.runtime)
+        self.scope=self.service.prepare(self.base,model='fixture-model',budget=BUDGET)
+        self.assertNotIn('external_research',canonical(self.scope.record['skill_context']['inputs']))
+        voice,events=self.execute();self.assertTrue(events[-1]['experiment_eligible'])
+        scope=self.runner.prepare(self.f.p,self.f.b,{**raw,'voice_call_id':voice.call['id']},model='fixture-model')
+        adapter=SubscriptionTextAdapter(transport=httpx.MockTransport(lambda req:httpx.Response(200,
+            headers={'content-type':'text/event-stream'},stream=StreamFixture(canonical(candidate(scope.record['skill_context']['inputs']))))))
+        draft=self.runner.execution(scope,self.runtime,self.policy,adapter,profile_id=self.profile,run_id=uid(),request_key=uid())
+        async def run():return [e async for e in draft.stream()]
+        self.assertTrue(asyncio.run(run())[-1]['experiment_eligible'])
+        edits=SceneRevision(self.f.lib,self.registry)
+        review=edits.prepare(self.runtime,draft.call['id'],stage='review',model='fixture-model',budget=BUDGET)
+        self.assertTrue(edits.recheck(self.runtime,review))
+        research.service.withdraw(self.f.p,release,{'request_id':uid(),'reason':'撤回测试','confirmed':True})
+        with self.assertRaises(LibraryError):self.service.recheck(self.scope)
+        with self.assertRaises(LibraryError):edits.recheck(self.runtime,review)
+
     def test_different_scene_and_changed_memory_reject_old_voice(self):
         execution,_=self.execute()
         with self.assertRaises(LibraryError):

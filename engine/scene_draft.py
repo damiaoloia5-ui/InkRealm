@@ -5,6 +5,7 @@ from engine.memory_contract import Contract, Id, Text, Assertion, Knowledge, Sto
 from engine.plan_contract import ChapterOutline, Direction
 from engine.skill_registry import canonical, digest
 from engine.context_builder import SceneDependencies
+from engine.research_contract import ResearchContext
 
 Hash=Annotated[str,Field(pattern=r'^[a-f0-9]{64}$')]
 
@@ -27,8 +28,9 @@ class SceneDraftInput(Contract):
         if len({v.character_id for v in voices})!=len(voices): raise ValueError('人物声音约束重复。')
         material=self.context_material
         allowed={'scene','author_constraints','visibility','facts','claims','knowledge','triggered_rules','optional_excerpts','absence_means'}
-        if set(material)!=allowed or self.context_hash!=digest(canonical(material)):
+        if (set(material)-{'external_research'}!=allowed or self.context_hash!=digest(canonical(material))):
             raise ValueError('正文输入必须使用准确的有界模型材料与哈希。')
+        if 'external_research' in material:ResearchContext.model_validate(material['external_research'])
         if material['visibility'] not in ('author_audit','character') or material['absence_means']!='unknown_not_false':
             raise ValueError('正文视角策略无效。')
         SceneDependencies.model_validate(material['scene'])

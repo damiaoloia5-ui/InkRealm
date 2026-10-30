@@ -155,9 +155,10 @@ class ResearchCases:
             else:self.runtime._event(db,'research_case_withdrawn',key,payload)
         return {'id':key,'withdrawn':True}
 
-    def context(self,project,release_id,case_ids):
+    def context(self,project,release_id,case_ids,*,remote=False):
         value=self.read(project,release_id)
         if not value['active']:raise LibraryError(value['inactive_reason'])
+        if remote:self.intake.require_analysis(project,value['snapshot_id'],remote=True)
         if not isinstance(case_ids,list) or not 1<=len(case_ids)<=3 or len(case_ids)!=len(set(case_ids)):
             raise LibraryError('请选择一至三个不同案例。')
         selected={c['id']:c for c in value['cases']}

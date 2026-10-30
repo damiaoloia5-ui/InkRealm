@@ -21,9 +21,9 @@ class VoiceScope:
 
 
 class SceneVoice:
-    def __init__(self, library, registry):
+    def __init__(self, library, registry, runtime=None):
         self.library,self.registry=library,registry
-        self.scenes=SceneRunner(library,registry)
+        self.scenes=SceneRunner(library,registry,runtime)
 
     def prepare(self, base, *, model, budget):
         root=base.record

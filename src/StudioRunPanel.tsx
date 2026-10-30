@@ -3,6 +3,9 @@ import { api, stream, type Connection } from "./api";
 import type { PlanListing } from "./planning";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
 import StudioPreferenceComparison from "./StudioPreferenceComparison";
+import StudioResearchChoice, {
+  type ResearchChoice,
+} from "./StudioResearchChoice";
 import {
   command,
   defaultBudget,
@@ -63,6 +66,7 @@ export default function StudioRunPanel({
   const [viewpoint, setViewpoint] = useState("author_audit");
   const [character, setCharacter] = useState("");
   const [voice, setVoice] = useState("");
+  const [research, setResearch] = useState<ResearchChoice | null>(null);
   const [parent, setParent] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
   const [prepared, setPrepared] = useState<{
@@ -320,6 +324,16 @@ export default function StudioRunPanel({
               ? `${outline.title} · ${outline.narrative}`
               : "尚无对应章纲，请先在灵感与规划中保存并选用。"}
           </p>
+          {["draft", "voice"].includes(stage) && (
+            <StudioResearchChoice
+              base={base}
+              value={research}
+              onChange={(value) => {
+                setResearch(value);
+                setPrepared(undefined);
+              }}
+            />
+          )}
           {state.readiness.epoch > 0 && (
             <>
               <label>
@@ -446,7 +460,11 @@ export default function StudioRunPanel({
               !model ||
               !chapter ||
               (["draft", "voice"].includes(stage) &&
-                (!outline || !intent.trim())) ||
+                (!outline ||
+                  !intent.trim() ||
+                  (research !== null &&
+                    (!research.case_ids.length ||
+                      !research.selection_reason.trim())))) ||
               (["review", "revision"].includes(stage) && !parent)
             }
             onClick={() =>
@@ -459,6 +477,7 @@ export default function StudioRunPanel({
                         chapter_node_id: outline.id,
                         scene_intent: intent,
                         target_characters: target,
+                        research,
                         voice_call_id:
                           stage === "draft" && voice ? voice : null,
                         ...(state.readiness.epoch === 0

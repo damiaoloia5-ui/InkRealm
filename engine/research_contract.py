@@ -1,7 +1,7 @@
 """Bounded source observations, not source facts copied into an author's story."""
 from typing import Annotated, Literal
 from pydantic import Field, model_validator
-from engine.memory_contract import Contract, Text
+from engine.memory_contract import Contract, Id, Text
 from engine.skill_registry import digest
 
 Hash=Annotated[str,Field(pattern=r'^[a-f0-9]{64}$')]
@@ -52,6 +52,26 @@ class ResearchOutput(Contract):
     snapshot_id: Hash
     coverage: Literal['selected_excerpts_only']
     cases: Annotated[list[ResearchCase],Field(max_length=8)]
+
+
+class ResearchChoice(Contract):
+    release_id: Id
+    case_ids: Annotated[list[Key],Field(min_length=1,max_length=3)]
+    selection_reason: Text
+
+    @model_validator(mode='after')
+    def distinct(self):
+        if len(self.case_ids)!=len(set(self.case_ids)):raise ValueError('引用案例不能重复。')
+        return self
+
+
+class ResearchContext(Contract):
+    knowledge_release_id: Id
+    content_hash: Hash
+    source_snapshot_id: Hash
+    kind: Literal['external_observations_not_story_facts']
+    cases: Annotated[list[ResearchCase],Field(min_length=1,max_length=3)]
+    selection_reason: Text
 
 
 def validate_cases(value,basis):
