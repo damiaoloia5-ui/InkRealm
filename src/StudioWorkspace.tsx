@@ -29,6 +29,7 @@ import StudioPreferencePanel from "./StudioPreferencePanel";
 import StudioRefinementPanel from "./StudioRefinementPanel";
 import StudioDetectionPanel from "./StudioDetectionPanel";
 import StudioEvaluationPanel from "./StudioEvaluationPanel";
+import StudioLongformPanel from "./StudioLongformPanel";
 import "./studio.css";
 
 type Tab =
@@ -38,7 +39,8 @@ type Tab =
   | "preferences"
   | "refine"
   | "detection"
-  | "evaluation";
+  | "evaluation"
+  | "longform";
 export default function StudioWorkspace({
   onBack,
   reduced,
@@ -444,6 +446,7 @@ export default function StudioWorkspace({
                 ["refine", "文章精修"],
                 ["detection", "检测报告"],
                 ["evaluation", "对照评估"],
+                ["longform", "多章精修"],
               ] as [Tab, string][]
             ).map(([key, label]) => (
               <button
@@ -713,6 +716,14 @@ export default function StudioWorkspace({
                   key={project.id}
                   state={state}
                   onBusy={setChildBusy}
+                />
+              )}
+              {tab === "longform" && state && (
+                <StudioLongformPanel
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                  onRefresh={refresh}
                 />
               )}
               {tab === "evaluation" && state && (

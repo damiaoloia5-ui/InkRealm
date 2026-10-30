@@ -42,6 +42,7 @@ from engine.skill_publication import SkillPublication, PublicationDecision, With
 from engine.preference_comparison import (PreferenceComparison, PreferenceComparisonPlan, PreferenceComparisonBinding,
     PreferenceComparisonOutcome, PreferenceComparisonReview)
 from engine.evaluation_detection import EvaluationDetection, DetectionPair
+from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 
 
 class Command(Contract):
@@ -418,6 +419,46 @@ def studio_router(directory, library, policy):
     def evaluation_detection(project_id):
         project(project_id)
         return EvaluationDetection(library(), runtime())
+
+    @router.get('/longform-sources')
+    def longform_sources(project_id: str):
+        return LongformBatch(library()).source_options(project_id)
+
+    @router.get('/longform-batches')
+    def longform_list(project_id: str):
+        return LongformBatch(library()).list(project_id)
+
+    @router.post('/longform-batches')
+    def longform_create(project_id: str, payload: BatchPlan):
+        return LongformBatch(library()).create(project_id,payload.model_dump())
+
+    @router.get('/longform-batches/{batch_id}')
+    def longform_state(project_id: str, batch_id: str):
+        return LongformBatch(library()).get(project_id,batch_id)
+
+    @router.get('/longform-batches/{batch_id}/blocks/{block_id}')
+    def longform_block(project_id: str, batch_id: str, block_id: str):
+        return LongformBatch(library()).block(project_id,batch_id,block_id)
+
+    @router.post('/longform-batches/{batch_id}/edits')
+    def longform_edit(project_id: str, batch_id: str, payload: BatchEdit):
+        return LongformBatch(library()).edit(project_id,batch_id,payload.model_dump())
+
+    @router.post('/longform-batches/{batch_id}/reviews')
+    def longform_review(project_id: str, batch_id: str, payload: BatchReview):
+        return LongformBatch(library()).review(project_id,batch_id,payload.model_dump())
+
+    @router.post('/longform-batches/{batch_id}/moves')
+    def longform_move(project_id: str, batch_id: str, payload: BatchMove):
+        return LongformBatch(library()).move(project_id,batch_id,payload.model_dump())
+
+    @router.get('/longform-batches/{batch_id}/export')
+    def longform_export(project_id: str, batch_id: str):
+        return LongformBatch(library()).export(project_id,batch_id)
+
+    @router.post('/longform-batches/{batch_id}/accept')
+    def longform_accept(project_id: str, batch_id: str, payload: BatchAccept):
+        return LongformBatch(library()).accept(project_id,batch_id,payload.model_dump())
 
     @router.get('/evaluations/{study_id}/detection-pairs/options')
     def detection_pair_options(project_id: str, study_id: str):

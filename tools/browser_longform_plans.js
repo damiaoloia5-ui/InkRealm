@@ -55,4 +55,3 @@ async (page) => {
   }
   checks.push('wide and narrow editable layout');return {checks};
 }
-

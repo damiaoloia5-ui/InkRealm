@@ -21,6 +21,7 @@ from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
 from engine.refinement_schema import REFINEMENT_DDL
 from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
 from engine.detection_attempt_schema import ATTEMPT_DDL
+from engine.longform_schema import LONGFORM_DDL, LONGFORM_BLOB_QUERY
 
 
 FORMAT_VERSION = 1
@@ -42,7 +43,7 @@ def _schema(db):
 def _database_info(path):
     with closing(_readonly(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
             raise SchemaError('备份 schema 不受支持。')
         # Fail closed for added tables/config, including credential-bearing extensions.
         with closing(sqlite3.connect(':memory:')) as expected:
@@ -52,7 +53,8 @@ def _database_info(path):
                         + (READINESS_DDL if version >= 8 else []) + (REBUILD_REVIEW_DDL if version >= 9 else [])
                         + (RETIREMENT_DDL if version >= 10 else []) + (READY_RELEASE_DDL if version >= 11 else [])
                         + (SCENE_CANDIDATE_DDL if version >= 12 else []) + (REFINEMENT_DDL if version >= 13 else [])
-                        + (DETECTION_DDL if version >= 14 else []) + (ATTEMPT_DDL if version >= 15 else [])):
+                        + (DETECTION_DDL if version >= 14 else []) + (ATTEMPT_DDL if version >= 15 else [])
+                        + (LONGFORM_DDL if version >= 16 else [])):
                 expected.execute(sql)
             if _schema(db) != _schema(expected):
                 raise SchemaError('数据库结构与受支持版本不一致，拒绝打包或恢复。')
@@ -68,6 +70,8 @@ def _database_info(path):
             query += ' UNION SELECT project_id,content_hash FROM refinement_candidates'
         if version >= 14:
             query += ' UNION ' + DETECTION_BLOB_QUERY
+        if version >= 16:
+            query += ' UNION ' + LONGFORM_BLOB_QUERY
         for project, digest in db.execute(query):
             relative = f'blobs/{project}/{digest}'
             if not FILE_PATTERN.fullmatch(relative):
@@ -111,6 +115,10 @@ def _database_info(path):
             info.update(detection_groups=db.execute('SELECT count(*) FROM detection_groups').fetchone()[0],
                         detection_attempts=db.execute('SELECT count(*) FROM detection_attempts').fetchone()[0],
                         detection_outcomes=db.execute('SELECT count(*) FROM detection_outcomes').fetchone()[0])
+        if version >= 16:
+            info.update(longform_batches=db.execute('SELECT count(*) FROM longform_batches').fetchone()[0],
+                        longform_events=db.execute('SELECT count(*) FROM longform_events').fetchone()[0],
+                        longform_outputs=db.execute('SELECT count(*) FROM longform_outputs').fetchone()[0])
         return info, references
 
 

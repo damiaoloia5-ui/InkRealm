@@ -118,6 +118,10 @@ class DocumentStore:
             self.library.read_blob(project_id, imported['original_hash'])
             row = db.execute('SELECT * FROM document_versions WHERE project_id=? AND document_id=? AND id=?',
                              (project_id, document_id, version_id)).fetchone()
+            if row is None:
+                row=db.execute('SELECT o.* FROM longform_outputs o JOIN longform_acceptances a ON a.batch_id=o.batch_id '
+                    'WHERE o.project_id=? AND o.document_id=? AND o.id=? AND o.chapter_id IS NULL',
+                    (project_id,document_id,version_id)).fetchone()
             kind, chapter_id, revision = 'article', None, article['active_revision']
         else:
             chapter = db.execute('SELECT * FROM chapters WHERE project_id=? AND document_id=?',

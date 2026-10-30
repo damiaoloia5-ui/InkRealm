@@ -158,7 +158,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_v14_requires_backup_and_ddl_failure_rolls_back(self):
         with self.lib.connection() as db:
-            for table in ('detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups'):
+            for table in ('longform_acceptances','longform_outputs','longform_events','longform_sources','longform_batches','detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups'):
                 db.execute('DROP TABLE '+table)
             db.execute('PRAGMA user_version=14')
         with self.assertRaises(SchemaError): Library(self.lib.directory)

@@ -99,7 +99,7 @@ class SceneCandidateTests(unittest.TestCase):
 
     def test_v11_requires_explicit_upgrade_and_creates_backup(self):
         with self.lib.connection() as db:
-            for table in ('detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups'):
+            for table in ('longform_acceptances','longform_outputs','longform_events','longform_sources','longform_batches','detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups'):
                 db.execute('DROP TABLE ' + table)
             db.execute('DROP TABLE detection_reports')
             db.execute('DROP TABLE refinement_acceptances')

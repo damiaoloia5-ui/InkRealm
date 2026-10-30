@@ -119,7 +119,7 @@ class RefinementTests(unittest.TestCase):
 
     def test_schema12_requires_backup_and_explicit_upgrade(self):
         with self.lib.connection() as db:
-            for table in ('detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups','detection_reports', 'refinement_acceptances', 'refinement_candidates'):
+            for table in ('longform_acceptances','longform_outputs','longform_events','longform_sources','longform_batches','detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups','detection_reports', 'refinement_acceptances', 'refinement_candidates'):
                 db.execute('DROP TABLE ' + table)
             db.execute('PRAGMA user_version=12')
         with self.assertRaises(SchemaError): Library(self.lib.directory)

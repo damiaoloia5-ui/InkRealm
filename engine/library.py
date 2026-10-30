@@ -1,5 +1,5 @@
 """M1 immutable manuscript storage. No automatic acceptance or M0 migration."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -20,6 +20,7 @@ from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
 from engine.refinement_schema import REFINEMENT_DDL
 from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
 from engine.detection_attempt_schema import ATTEMPT_DDL
+from engine.longform_schema import LONGFORM_DDL, LONGFORM_BLOB_QUERY
 
 
 class LibraryError(Exception):
@@ -38,7 +39,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -131,7 +132,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -188,6 +189,9 @@ class Library:
                     db.execute(statement)
             if version < 15:
                 for statement in ATTEMPT_DDL:
+                    db.execute(statement)
+            if version < 16:
+                for statement in LONGFORM_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -405,8 +409,25 @@ class Library:
             current=row['parent_id']
         raise LibraryError('候选祖先链超过检查上限。')
 
+    def batch_ancestor(self, db, project_id, chapter_id, version_id):
+        seen=set()
+        while version_id is not None:
+            if version_id in seen or len(seen)>4096: raise IntegrityError('批次候选父链循环或过长。')
+            seen.add(version_id)
+            if db.execute("SELECT 1 FROM acceptance_events WHERE project_id=? AND chapter_id=? AND version_id=? AND operation='accept'",
+                    (project_id,chapter_id,version_id)).fetchone(): return None
+            bound=db.execute('SELECT * FROM longform_outputs WHERE project_id=? AND chapter_id=? AND chapter_version_id=?',
+                (project_id,chapter_id,version_id)).fetchone()
+            if bound: return dict(bound)
+            row=db.execute('SELECT parent_id FROM versions WHERE project_id=? AND chapter_id=? AND id=?',
+                (project_id,chapter_id,version_id)).fetchone()
+            if row is None: raise LibraryError('批次候选父链不属于本章节。')
+            version_id=row['parent_id']
+        return None
+
     def _change_head(self, project_id, chapter_id, operation, target, base_revision,
-                     expected, digest, review, request_id, author_confirmed, *, scene_guard=None, refinement_guard=None):
+                     expected, digest, review, request_id, author_confirmed, *, scene_guard=None, refinement_guard=None,
+                     batch_guard=None, _db=None):
         if author_confirmed is not True:
             raise LibraryError('未确认作者操作；候选不会自动接受。')
         if type(base_revision) is not int or base_revision < 0:
@@ -415,8 +436,8 @@ class Library:
         payload = json.dumps([chapter_id, operation, target, base_revision, expected, digest, review],
                              sort_keys=True, ensure_ascii=False, separators=(',', ':'))
         fingerprint = hashlib.sha256(payload.encode()).hexdigest()
-        with self.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
+        with (self.connection() if _db is None else nullcontext(_db)) as db:
+            if _db is None: db.execute('BEGIN IMMEDIATE')
             project = self.project(db, project_id)
             self.chapter(db, project_id, chapter_id)
             previous = db.execute('SELECT * FROM acceptance_events WHERE project_id=? AND request_id=?',
@@ -447,6 +468,10 @@ class Library:
                     raise RevisionConflict('候选 hash 与已审查内容不一致。')
                 self.read_blob(project_id, version['content_hash'])
                 if operation == 'accept':
+                    batched=self.batch_ancestor(db,project_id,chapter_id,new_version)
+                    if batched is not None:
+                        if batch_guard is None: raise LibraryError('多章精修候选须经过批次回读与接受入口。')
+                        batch_guard(db,batched)
                     refined = self.refinement_ancestor(db, project_id, chapter_id, new_version)
                     if refined is not None:
                         if refinement_guard is None: raise LibraryError('精修候选须经过来源绑定的精修接受入口。')
@@ -483,7 +508,8 @@ class Library:
         with self.connection() as db:
             rows = db.execute('SELECT project_id,content_hash FROM versions UNION '
                               'SELECT project_id,content_hash FROM draft_saves UNION ' + DOCUMENT_BLOB_QUERY +
-                              ' UNION SELECT project_id,content_hash FROM refinement_candidates UNION ' + DETECTION_BLOB_QUERY).fetchall()
+                              ' UNION SELECT project_id,content_hash FROM refinement_candidates UNION ' + DETECTION_BLOB_QUERY +
+                              ' UNION ' + LONGFORM_BLOB_QUERY).fetchall()
             database = [row[0] for row in db.execute('PRAGMA integrity_check')]
             foreign_keys = [tuple(row) for row in db.execute('PRAGMA foreign_key_check')]
         referenced, damaged = set(), []
