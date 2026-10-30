@@ -21,6 +21,12 @@ type Report = {
   note: string;
   known_cost_minor: number;
   unknown_cost_attempts: number;
+  configuration_usage: {
+    calls: number;
+    known_input_tokens: number;
+    unknown_input_calls: number;
+    scope: string;
+  };
   plan: { samples: Sample[]; attempts_per_sample: number };
   counts: Record<
     string,
@@ -438,8 +444,12 @@ export default function StudioEvaluationPanel({
               ))}
               <p>
                 已知费用 {report.known_cost_minor} 分；费用未知{" "}
-                {report.unknown_cost_attempts} 次。
+                {report.unknown_cost_attempts} 次。 实验配置共{" "}
+                {report.configuration_usage.calls} 次调用，已知输入用量{" "}
+                {report.configuration_usage.known_input_tokens}，用量未知{" "}
+                {report.configuration_usage.unknown_input_calls} 次。
               </p>
+              <p>{report.configuration_usage.scope}</p>
               <label>
                 记录哪个样本
                 <select

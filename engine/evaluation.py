@@ -78,10 +78,50 @@ class ReadingReview(Contract):
     confirmed: bool
 
 
+class EvaluationBinding(Contract):
+    study_id: Id
+    sample_id: Id
+    attempt: Annotated[int, Field(ge=0, le=2)]
+
+
 class EvaluationStore:
     def __init__(self, library, runtime):
         self.library, self.runtime = library, runtime
         self.sources = DetectionStore(library)
+
+    def bind_generation(self, project, binding, call_id, scope):
+        req=EvaluationBinding.model_validate(binding)
+        with self.runtime._transaction() as db:
+            study,events=self._study(db,project,req.study_id)
+            sample=next((s for s in study['request']['samples'] if s['id']==req.sample_id),None)
+            if not sample or req.attempt>=study['request']['attempts_per_sample']:
+                raise LibraryError('生成不属于固定评估样本或次数范围。')
+            basis=scope.get('basis',{})
+            if (scope.get('kind')!='refinement_run_v1' or scope.get('task_type')!=study['request']['task_type'] or
+                basis.get('project_id')!=project or basis.get('task',{}).get('document_id')!=sample['document_id'] or
+                basis.get('task',{}).get('source_version')!=sample['version_id'] or
+                basis.get('source',{}).get('source_hash')!=study['sources'][sample['id']]['source_hash']):
+                raise LibraryError('生成任务或原稿与固定评估不一致。')
+            wanted={**req.model_dump(),'call_id':call_id,'scope_hash':digest(canonical(scope))}
+            for event in events:
+                if event['kind']=='evaluation_bound' and event['detail']['sample_id']==req.sample_id and event['detail']['attempt']==req.attempt:
+                    if event['detail']!=wanted: raise RevisionConflict('这次评估尝试已绑定生成，不能重抽替换。')
+                    return wanted
+                if event['kind']=='evaluation_outcome' and event['detail']['request']['sample_id']==req.sample_id and event['detail']['request']['attempt']==req.attempt:
+                    raise RevisionConflict('已有结果的评估不能补登记生成。')
+            call=db.execute('SELECT * FROM skill_calls WHERE id=?',(call_id,)).fetchone()
+            if not call or call['state']!='reserved' or call['experiment_id']!=study['request']['experiment_id']:
+                raise LibraryError('必须在派发之前绑定同一实验配置的预留调用。')
+            admission=json.loads(call['admission'])
+            if (admission['project_id']!=project or admission['model']!=study['request']['model'] or
+                admission['task_type']!=study['request']['task_type'] or
+                admission['profile_revision']!=study['profile_revision'] or
+                admission['skill_epoch']!=study['configuration']['skill_epochs'].get(call['skill_key'])):
+                raise LibraryError('生成模型、技能或配置版本与固定评估不同。')
+            used=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='evaluation_bound' AND json_extract(detail,'$.call_id')=?",(call_id,)).fetchone()
+            if used: raise LibraryError('同一调用不能重复归入不同评估尝试。')
+            self.runtime._event(db,'evaluation_bound',req.study_id,wanted)
+            return wanted
 
     def _attribution(self, db, study, outcome):
         """Only server-owned provenance can associate a saved candidate with a model call."""
@@ -173,6 +213,17 @@ class EvaluationStore:
                 candidate=self.sources.source(project,sample['document_id'],req.candidate_version_id)
                 if req.candidate_version_id==sample['version_id']:
                     raise LibraryError('候选必须是独立保存的版本。')
+            bound=next((e['detail'] for e in events if e['kind']=='evaluation_bound' and e['detail']['sample_id']==req.sample_id and e['detail']['attempt']==req.attempt),None)
+            if bound:
+                call=db.execute('SELECT state FROM skill_calls WHERE id=?',(bound['call_id'],)).fetchone()
+                allowed={'completed':{'completed'},'failed':{'failed','incomplete'},'cancelled':{'cancelled_before_dispatch'},'unknown':{'outcome_unknown','unknown_acknowledged'}}
+                if not call or call['state'] not in allowed[req.status]:
+                    raise LibraryError('结果与已绑定生成的实际状态不一致。')
+                if candidate:
+                    with self.library.connection() as library_db:
+                        saved=library_db.execute('SELECT call_id FROM refinement_candidates WHERE project_id=? AND id=?',(project,req.candidate_version_id)).fetchone()
+                    if not saved or saved['call_id']!=bound['call_id']:
+                        raise LibraryError('候选不是本次预登记生成的结果。')
             # Random assignment is persisted before any reader request and never returned as a role label.
             result={'request':payload,'candidate':candidate,'candidate_side':secrets.choice(['A','B'])}
             self.runtime._event(db,'evaluation_outcome',study_id,result)
@@ -231,10 +282,24 @@ class EvaluationStore:
             if not hold['pending'] and hold['reviewed']==hold['completed'] and hold['reviewed']>=plan['minimum_holdout_reviews']:
                 verdict='passed' if hold['win_rate']>=plan['minimum_win_rate'] and hold['regressions']<=plan['maximum_regressions'] else 'failed'
             costs=[o['request']['actual_cost_minor'] for o in outcomes]
+            calls=[]
+            for row in db.execute('SELECT * FROM skill_calls WHERE experiment_id=? ORDER BY created,id',(plan['experiment_id'],)):
+                records=[(e['kind'],json.loads(e['detail'])) for e in db.execute('SELECT kind,detail FROM lifecycle_events WHERE entity=? ORDER BY sequence',(row['id'],))]
+                scopes=[detail for kind,detail in records if kind=='workflow_scope']
+                scope=scopes[0] if len(scopes)==1 else {}
+                calls.append({'id':row['id'],'state':row['state'],'skill_key':row['skill_key'],
+                    'parent_call_id':scope.get('parent_call_id'), 'task_type':json.loads(row['admission'])['task_type'],
+                    'estimated_input_tokens':row['estimated_input'],'actual_input_tokens':row['actual_input'],
+                    'model_call_ids':[detail['model_call_id'] for kind,detail in records if kind=='execution_link']})
             return {'id':study_id,'title':plan['title'],'counts':counts,'evaluation_status':verdict,
                 'known_cost_minor':sum(c for c in costs if c is not None),
                 'unknown_cost_attempts':sum(c is None for c in costs)+sum(c['pending'] for c in counts.values()),
                 'outcomes':[o['request'] for o in outcomes], 'plan':plan,
+                'generation_bindings':[e['detail'] for e in events if e['kind']=='evaluation_bound'],
+                'configuration_calls':calls,
+                'configuration_usage':{'calls':len(calls),'known_input_tokens':sum(c['actual_input_tokens'] or 0 for c in calls),
+                    'unknown_input_calls':sum(c['actual_input_tokens'] is None and c['state']!='cancelled_before_dispatch' for c in calls),
+                    'scope':'整个实验配置，包含辅助、失败及其他评估调用；不等于本评估独占费用。'},
                 'attribution':{o['request']['request_id']:self._attribution(db,study,o) for o in outcomes},
                 'default_release_allowed':False,
                 'note':'盲评统计不证明候选生成配置与真实服务归因；默认发布仍需运行来源与范围校验。'}

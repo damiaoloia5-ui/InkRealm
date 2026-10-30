@@ -147,3 +147,32 @@ class EvaluationTests(unittest.TestCase):
         for target in (study,wrong):store.record_outcome(fixture.project,target,payload)
         self.assertEqual(store.report(fixture.project,study)['attribution'][payload['request_id']]['status'],'matched_local_record')
         self.assertEqual(store.report(fixture.project,wrong)['attribution'][payload['request_id']]['status'],'unverified')
+
+    def test_binding_precedes_dispatch_and_cannot_reassign_or_forge_completion(self):
+        from tests.test_refinement_workflow import RefinementTests
+        from engine.model_adapter import SubscriptionTextAdapter
+        fixture=RefinementTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
+        other=fixture.docs.import_article(fixture.project,document_id=uid(),title='开发',data='另一个独立样本。'.encode(),filename='dev.txt')
+        samples=[{'id':uid(),'document_id':other['id'],'version_id':other['version_id'],'scene_key':'dev','split':'development'},
+            {'id':uid(),'document_id':fixture.article['id'],'version_id':fixture.article['version_id'],'scene_key':'hold','split':'holdout'}]
+        store=EvaluationStore(fixture.lib,fixture.runtime)
+        request={**self.request,'request_id':uid(),'experiment_id':fixture.profile,'task_type':'article_review','samples':samples}
+        study=store.create(fixture.project,request)['id']
+        scope=fixture.prepare()
+        execution=fixture.service.execution(scope,fixture.runtime,fixture.policy,SubscriptionTextAdapter(),profile_id=fixture.profile,request_key=uid())
+        binding={'study_id':study,'sample_id':samples[1]['id'],'attempt':0}
+        first=store.bind_generation(fixture.project,binding,execution.call['id'],scope.record)
+        self.assertEqual(first,store.bind_generation(fixture.project,binding,execution.call['id'],scope.record))
+        self.assertEqual(len(store.report(fixture.project,study)['generation_bindings']),1)
+        with self.assertRaises(RevisionConflict):store.bind_generation(fixture.project,binding,uid(),scope.record)
+        other_study=store.create(fixture.project,{**request,'request_id':uid()})['id']
+        with self.assertRaises(LibraryError):store.bind_generation(fixture.project,{**binding,'study_id':other_study},execution.call['id'],scope.record)
+        result={'request_id':uid(),'sample_id':samples[1]['id'],'attempt':0,'status':'failed','note':'合成失败','confirmed':True}
+        with self.assertRaises(LibraryError):store.record_outcome(fixture.project,study,result)
+        fixture.runtime.finish(execution.call['id'],'cancelled_before_dispatch')
+        store.record_outcome(fixture.project,study,{**result,'status':'cancelled'})
+        self.assertEqual(store.report(fixture.project,study)['counts']['holdout']['cancelled'],1)
+        usage=store.report(fixture.project,study)['configuration_usage']
+        self.assertEqual(usage['calls'],1)
+        self.assertEqual(usage['unknown_input_calls'],0)
+        self.assertEqual(usage['known_input_tokens'],0)

@@ -37,7 +37,7 @@ from engine.studio_auxiliary import StudioAuxiliary
 from engine.detection_store import DetectionStore, ReportImport, SaveReport
 from engine.detection_comparison import ComparisonRequest
 from engine.detection_attempts import DetectionAttempts, CreateGroup, StartAttempt, FinishAttempt
-from engine.evaluation import EvaluationStore, Study, Outcome, ReadingReview
+from engine.evaluation import EvaluationStore, Study, Outcome, ReadingReview, EvaluationBinding
 
 
 class Command(Contract):
@@ -96,6 +96,7 @@ class Execute(RunInput):
     request_key: Id
     scope_hash: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
     confirmed: bool = False
+    evaluation_binding: EvaluationBinding | None = None
 
 
 def invoke(method, *args, **kwargs):
@@ -489,11 +490,21 @@ def studio_router(directory, library, policy):
         if digest(scope.encoded) != payload.scope_hash: raise RevisionConflict('准备依据已变化，请重新准备。')
         rt = runtime(); adapter = SubscriptionTextAdapter()
         kwargs = {'profile_id': payload.profile_id, 'request_key': payload.request_key}
-        if payload.stage == 'draft':
-            execution = service.execution(scope, rt, policy, adapter, run_id='scene-' + payload.scope_hash, **kwargs)
-        elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory'):
-            execution = service.execution(scope, rt, policy, adapter, **kwargs)
-        else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
+        with runtime_lock:
+            with rt._transaction() as db:
+                existed=db.execute('SELECT 1 FROM skill_calls WHERE experiment_id=? AND request_key=?',(payload.profile_id,payload.request_key)).fetchone() is not None
+            if payload.stage == 'draft':
+                execution = service.execution(scope, rt, policy, adapter, run_id='scene-' + payload.scope_hash, **kwargs)
+            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory'):
+                execution = service.execution(scope, rt, policy, adapter, **kwargs)
+            else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
+            if payload.evaluation_binding:
+                try:
+                    evaluations(project_id).bind_generation(project_id,payload.evaluation_binding.model_dump(),execution.call['id'],scope.record)
+                except (LibraryError, SkillError, ValueError):
+                    if not existed and execution.call['state']=='reserved':
+                        rt.finish(execution.call['id'],'cancelled_before_dispatch')
+                    raise
         async def events():
             # Reusing a request never starts the paid request a second time.
             if execution.call['state'] != 'reserved':

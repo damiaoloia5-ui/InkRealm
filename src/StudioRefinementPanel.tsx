@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
+import StudioEvaluationBinding, {
+  type BoundEvaluation,
+} from "./StudioEvaluationBinding";
 import {
   command,
   defaultBudget,
@@ -93,6 +96,7 @@ export default function StudioRefinementPanel({
   const [model, setModel] = useState("");
   const [models, setModels] = useState<Connection["models"]>([]);
   const [profile, setProfile] = useState("");
+  const [evaluationBinding, setEvaluationBinding] = useState<BoundEvaluation>();
   const [stage, setStage] = useState("refinement_review");
   const [parent, setParent] = useState("");
   const [issues, setIssues] = useState<Issue[]>([]);
@@ -177,6 +181,7 @@ export default function StudioRefinementPanel({
   async function load(documentId: string) {
     const value = await api<Source>(`${base}/documents/${documentId}/source`);
     setSource(value);
+    setEvaluationBinding(undefined);
     setStart(0);
     setEnd(Array.from(value.text).length);
     setProtectStart(0);
@@ -202,6 +207,7 @@ export default function StudioRefinementPanel({
     setTextType(scope.basis.task.text_type);
     setParent(callId);
     setPrepared(undefined);
+    setEvaluationBinding(undefined);
     if (!result.workflow_current) {
       setNotice("原始结果已保留，当前来源或授权已变化，不能直接使用。");
       return;
@@ -303,7 +309,11 @@ export default function StudioRefinementPanel({
               <select
                 value={textType}
                 disabled={source.document_kind === "chapter"}
-                onChange={(e) => setTextType(e.target.value)}
+                onChange={(e) => {
+                  setTextType(e.target.value);
+                  setEvaluationBinding(undefined);
+                  setPrepared(undefined);
+                }}
               >
                 <option value="novel">小说</option>
                 <option value="essay">散文</option>
@@ -417,6 +427,7 @@ export default function StudioRefinementPanel({
                 });
                 setJob(jobId);
                 setStage("refinement_review");
+                setEvaluationBinding(undefined);
                 setParent("");
                 setPrepared(undefined);
                 setNotice("精修任务已固定。改范围时请重新建立任务。");
@@ -438,8 +449,12 @@ export default function StudioRefinementPanel({
               setPrepared(undefined);
               setProfile("");
             }}
+            disabled={!!evaluationBinding}
           >
             <option value="">先连接模型</option>
+            {model && !models.some((m) => m.id === model) && (
+              <option value={model}>{model}（固定配置，连接待核对）</option>
+            )}
             {models.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name || m.id}
@@ -456,7 +471,7 @@ export default function StudioRefinementPanel({
           允许本作品精修实验，最多 6 次调用、300,000 输入预算
         </label>
         <button
-          disabled={!consent || !model}
+          disabled={!consent || !model || !!evaluationBinding}
           onClick={() =>
             void act(async () => {
               const result = await api<{ profile_id: string }>(
@@ -484,6 +499,30 @@ export default function StudioRefinementPanel({
         </button>
         <p>{profile ? "本作品精修已授权" : "尚无本次授权"}</p>
       </fieldset>
+      {source && (
+        <StudioEvaluationBinding
+          key={source.version_id + stage + textType}
+          base={base}
+          source={source}
+          disabled={busy}
+          value={evaluationBinding}
+          task={
+            stage === "meaning_review"
+              ? "meaning_review"
+              : (textType === "novel" ? "" : "article_") +
+                (stage === "refinement_review" ? "review" : "local_revision")
+          }
+          onChange={(binding, fixedProfile, fixedModel) => {
+            setEvaluationBinding(binding);
+            setPrepared(undefined);
+            runKey.current = uid();
+            if (binding && fixedProfile && fixedModel) {
+              setProfile(fixedProfile);
+              setModel(fixedModel);
+            }
+          }}
+        />
+      )}
       {issues.map((issue) => (
         <label className="studio-issue" key={issue.code}>
           <input
@@ -649,6 +688,7 @@ export default function StudioRefinementPanel({
                     profile_id: profile,
                     request_key: runKey.current,
                     confirmed: true,
+                    evaluation_binding: evaluationBinding,
                   },
                 );
               } finally {
