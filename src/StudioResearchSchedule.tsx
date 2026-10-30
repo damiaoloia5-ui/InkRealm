@@ -114,7 +114,7 @@ export default function StudioResearchSchedule({
         默认关闭。启用后，本地引擎运行期间按上海时间检查指定书单；重启只补最近一次到期任务。关闭软件期间不会运行。
       </p>
       <p>
-        这里保存资料，不会启动模型分析或付费调用。预算、书单与范围随本次任务固定，修改计划用于以后到期的任务；关闭开关会阻止当前任务继续写入。
+        此处配置资料收集，模型分析须另行启用并确认预算。书单与范围随本次任务固定，修改计划用于以后到期的任务；关闭收集开关也会暂停后续自动分析。
       </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
@@ -311,7 +311,7 @@ export default function StudioResearchSchedule({
             </summary>
             <p>
               来源已读 {run.input_bytes} 字节，新增或改稿 {run.new_chapters}{" "}
-              章，书数预算外 {run.unselected_books} 本；模型分析未启动。
+              章，书数预算外 {run.unselected_books} 本；分析进度见下方“定期模型分析”。
             </p>
             {run.reason && <p>{run.reason}</p>}
             {run.items.map((item, i) => (

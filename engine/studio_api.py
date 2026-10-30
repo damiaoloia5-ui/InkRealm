@@ -1,5 +1,6 @@
 """Formal writing routes. All mutations reuse the versioned domain services."""
 from contextlib import aclosing
+import asyncio
 import base64
 import inspect
 import json
@@ -43,6 +44,7 @@ from engine.preference_comparison import (PreferenceComparison, PreferenceCompar
     PreferenceComparisonOutcome, PreferenceComparisonReview)
 from engine.evaluation_detection import EvaluationDetection, DetectionPair
 from engine.research_comparison import ResearchComparison, ResearchComparisonReview
+from engine.research_analysis import ResearchAnalysis, SaveAnalysisPlan
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
@@ -149,6 +151,32 @@ def studio_router(directory, library, policy, background_ticks=None):
 
     def collection():return ResearchSchedule(library(),runtime())
 
+    def analysis():return ResearchAnalysis(library(),runtime(),registry())
+
+    def analysis_tick(project_id):
+        marker='analysis:'+project_id
+        with runtime_lock:
+            if active_calls:return {'worked':False}
+            active_calls.add(marker)
+        try:return asyncio.run(analysis().tick(project_id,policy,SubscriptionTextAdapter()))
+        finally:
+            with runtime_lock:active_calls.discard(marker)
+
+    @router.get('/research-analysis')
+    def analysis_status(project_id: str):
+        project(project_id)
+        return analysis().status(project_id)
+
+    @router.put('/research-analysis')
+    def analysis_save(project_id: str, request: SaveAnalysisPlan):
+        project(project_id)
+        return analysis().save(project_id,request.model_dump())
+
+    @router.post('/research-analysis/check')
+    def analysis_check(project_id: str):
+        project(project_id)
+        return analysis_tick(project_id)
+
     def research_cases(project_id):
         project(project_id)
         return ResearchCases(library(),registry(),runtime())
@@ -196,6 +224,7 @@ def studio_router(directory, library, policy, background_ticks=None):
         if projects:
             project_id=projects[background_cursor%len(projects)];background_cursor+=1
             service.tick(project_id)
+            analysis_tick(project_id)
 
     if background_ticks is not None:background_ticks.append(collection_tick)
 

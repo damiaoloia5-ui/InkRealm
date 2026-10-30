@@ -3,6 +3,7 @@ import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import StudioResearchSchedule from "./StudioResearchSchedule";
 import StudioResearchCases from "./StudioResearchCases";
+import StudioResearchAnalysis from "./StudioResearchAnalysis";
 
 type Book = {
   id: string;
@@ -444,6 +445,14 @@ export default function StudioResearchPanel({
           )}
         </fieldset>
       )}
+      <StudioResearchAnalysis
+        base={studioBase(state.project)}
+        disabled={busy}
+        onBusy={(v) => {
+          setBusy(v);
+          onBusy(v);
+        }}
+      />
       <StudioResearchCases
         base={studioBase(state.project)}
         disabled={busy}

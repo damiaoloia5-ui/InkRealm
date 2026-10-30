@@ -95,8 +95,10 @@ class ResearchSchedule:
             config=self._config(db,project)
             rows=db.execute("SELECT entity FROM lifecycle_events WHERE kind='research_collection' AND json_extract(detail,'$.project_id')=? GROUP BY entity ORDER BY max(sequence) DESC LIMIT 20",(project,)).fetchall()
             runs=[self._last(db,'research_collection',r['entity']) for r in rows]
+            analysis=self._last(db,'research_analysis_config',project)
+            calls=db.execute("SELECT count(DISTINCT json_extract(detail,'$.call_id')) FROM lifecycle_events WHERE kind='research_analysis_job' AND json_extract(detail,'$.project')=?",(project,)).fetchone()[0]
         return {**config,'timezone':'Asia/Shanghai','latest_due':latest_due(config['plan'],self.clock()).isoformat(),
-            'runs':runs,'analysis_enabled':False,'model_calls':0}
+            'runs':runs,'analysis_enabled':bool(analysis and analysis['plan']['enabled']),'model_calls':calls}
 
     def projects(self):
         with self.runtime._transaction() as db:
