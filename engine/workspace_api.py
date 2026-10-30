@@ -37,7 +37,7 @@ class SelectPlan(Contract):
     author_confirmed: bool
 
 
-def workspace_router(directory: Path, policy=None):
+def workspace_router(directory: Path, policy=None, background_ticks=None):
     router=APIRouter(prefix='/workspace')
     root=directory/'formal-library'
     lock=RLock()
@@ -110,5 +110,5 @@ def workspace_router(directory: Path, policy=None):
 
     from engine.studio_api import studio_router
     # The studio shares the same explicit initialization and migration boundary.
-    router.include_router(studio_router(directory, library, policy))
+    router.include_router(studio_router(directory, library, policy, background_ticks))
     return router

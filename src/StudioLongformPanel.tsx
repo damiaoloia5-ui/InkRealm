@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import StudioLongformModel from "./StudioLongformModel";
+import StudioSourceProtection, {
+  type ProtectedSpan,
+} from "./StudioSourceProtection";
 
 type Source = {
   document_id: string;
@@ -72,6 +75,9 @@ export default function StudioLongformPanel({
   const [sources, setSources] = useState<Source[]>([]);
   const [batches, setBatches] = useState<{ id: string; title: string }[]>([]);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [protections, setProtections] = useState<
+    Record<string, ProtectedSpan[]>
+  >({});
   const [title, setTitle] = useState("顺序精修");
   const [type, setType] = useState("novel");
   const [mode, setMode] = useState("style_preserving");
@@ -133,7 +139,7 @@ export default function StudioLongformPanel({
         document_id: s.document_id,
         version_id: s.version_id,
         source_hash: s.source_hash,
-        protected: [],
+        protected: protections[s.version_id] ?? [],
       })),
     text_type: type,
     mode,
@@ -252,6 +258,17 @@ export default function StudioLongformPanel({
               ))}
             </select>
           </label>
+          <StudioSourceProtection
+            base={base}
+            sources={sources.filter((s) =>
+              selectedSources.includes(s.version_id),
+            )}
+            protections={protections}
+            onChange={(id, spans) =>
+              setProtections((old) => ({ ...old, [id]: spans }))
+            }
+            onBusy={setBusy}
+          />
           <label>
             批次体裁
             <select value={type} onChange={(e) => setType(e.target.value)}>

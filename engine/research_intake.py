@@ -81,6 +81,13 @@ class ResearchIntake:
                 remote_processing_allowed=req.remote_processing_allowed)
             snapshot=adapter.export_snapshot()
         except SourceError as exc:raise LibraryError(str(exc)) from exc
+        with self.runtime._transaction() as db:
+            return self._save_snapshot(db,project,payload,snapshot)
+
+    def _save_snapshot(self,db,project,payload,snapshot):
+        """Internal transaction hook: snapshot receipt and worker checkpoint commit together."""
+        old=self._receipt(db,project,payload)
+        if old:return old
         manifest,texts=restored(snapshot)
         key=digest(canonical({'project_id':project,'snapshot_id':manifest.snapshot_id}))
         meta={'id':key,'project_id':project,'title':manifest.title,'author':snapshot['raw']['book']['author'],
@@ -91,14 +98,11 @@ class ResearchIntake:
             'nonspace_characters':sum(sum(not c.isspace() for c in t.text) for t in texts.values()),
             'analysis_allowed':manifest.analysis_allowed,'remote_processing_allowed':manifest.remote_processing_allowed,
             'research_key':plan_import(manifest).research_key if manifest.analysis_allowed else None}
-        with self.runtime._transaction() as db:
-            old=self._receipt(db,project,payload)
-            if old:return old
-            exists=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='research_snapshot' AND entity=?",(key,)).fetchone()
-            if not exists:self.runtime._event(db,'research_snapshot',key,{'metadata':meta,'snapshot':snapshot,'payload_hash':digest(canonical(snapshot))})
-            receipt={'id':key,'reused':bool(exists)}
-            self.runtime._event(db,'research_capture',req.request_id,{'project_id':project,'request':payload,'receipt':receipt})
-            return receipt
+        exists=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='research_snapshot' AND entity=?",(key,)).fetchone()
+        if not exists:self.runtime._event(db,'research_snapshot',key,{'metadata':meta,'snapshot':snapshot,'payload_hash':digest(canonical(snapshot))})
+        receipt={'id':key,'reused':bool(exists)}
+        self.runtime._event(db,'research_capture',payload['request_id'],{'project_id':project,'request':payload,'receipt':receipt})
+        return receipt
 
     def _row(self,db,project,key):
         row=db.execute("SELECT detail FROM lifecycle_events WHERE kind='research_snapshot' AND entity=?",(key,)).fetchone()

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { studioBase, type StudioState } from "./studio";
+import StudioLongformPhases from "./StudioLongformPhases";
 
 type Plan = {
   request_id: string;
@@ -88,6 +89,7 @@ export default function StudioLongformEvaluation({
   const [preview, setPreview] = useState<Preview>();
   const [confirmed, setConfirmed] = useState(false);
   const [report, setReport] = useState<Report>();
+  const [reportVersion, setReportVersion] = useState(0);
   const [outcome, setOutcome] = useState<Record<string, unknown>>();
   const [outcomeConfirmed, setOutcomeConfirmed] = useState(false);
   const [queries, setQueries] = useState<{ id: string; question: string }[]>(
@@ -130,6 +132,7 @@ export default function StudioLongformEvaluation({
       request: { queries: { id: string; question: string }[] };
     }>(`${base}/${id}/labels`);
     setReport(value);
+    setReportVersion((v) => v + 1);
     setQueries(
       labels.request.queries.map((q) => ({ id: q.id, question: q.question })),
     );
@@ -281,7 +284,7 @@ export default function StudioLongformEvaluation({
             ))}
           </details>
           <p>
-            已登记调用 {report.costs.calls} 次，已知输入{" "}
+            查询已登记调用 {report.costs.calls} 次，已知输入{" "}
             {report.costs.known_input_tokens} tokens，输入用量未知{" "}
             {report.costs.unknown_input_attempts} 次；用时{" "}
             {report.costs.elapsed_seconds} 秒；费用未知{" "}
@@ -292,6 +295,14 @@ export default function StudioLongformEvaluation({
               已登记用量超过固定预算；这份记录不能作为预算验收通过。
             </p>
           )}
+          <StudioLongformPhases
+            key={`${report.id}:${reportVersion}`}
+            url={`${base}/${report.id}/phases`}
+            onBusy={(v) => {
+              setBusy(v);
+              onBusy(v);
+            }}
+          />
           <label>
             验收问题
             <select value={query} onChange={(e) => setQuery(e.target.value)}>

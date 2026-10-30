@@ -47,6 +47,8 @@ from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
+from engine.longform_trials import LongformTrials, PhaseOutcome
+from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
 
 
 class Command(Contract):
@@ -122,7 +124,7 @@ def invoke(method, *args, **kwargs):
     return method(*args, **kwargs)
 
 
-def studio_router(directory, library, policy):
+def studio_router(directory, library, policy, background_ticks=None):
     router = APIRouter(prefix='/studio/projects/{project_id}')
     runtime_lock = RLock()
     cached_runtime = None
@@ -140,6 +142,38 @@ def studio_router(directory, library, policy):
     def research(project_id):
         project(project_id)
         return ResearchIntake(library(),runtime())
+
+    def collection():return ResearchSchedule(library(),runtime())
+
+    @router.get('/research-schedule')
+    def collection_status(project_id: str):
+        project(project_id)
+        return collection().status(project_id)
+
+    @router.put('/research-schedule')
+    def collection_save(project_id: str, request: SaveCollectionPlan):
+        project(project_id)
+        return collection().save(project_id,request.model_dump())
+
+    @router.post('/research-schedule/check-due')
+    def collection_check(project_id: str):
+        project(project_id)
+        with runtime_lock:busy=bool(active_calls)
+        return collection().tick(project_id,foreground_busy=busy)
+
+    background_cursor=0
+    def collection_tick():
+        nonlocal background_cursor
+        # No implicit library/runtime creation or migration at application startup.
+        if not (directory/'formal-library'/'library.sqlite3').is_file() or not (directory/'formal-runtime'/'skill-runtime.sqlite3').is_file():return
+        with runtime_lock:
+            if active_calls:return
+        service=collection();projects=service.projects()
+        if projects:
+            project_id=projects[background_cursor%len(projects)];background_cursor+=1
+            service.tick(project_id)
+
+    if background_ticks is not None:background_ticks.append(collection_tick)
 
     def longform_evaluations(project_id):
         project(project_id)
@@ -164,6 +198,16 @@ def studio_router(directory, library, policy):
     @router.get('/longform-evaluations/{study_id}/labels')
     def longform_evaluation_labels(project_id: str, study_id: str):
         return longform_evaluations(project_id).labels(project_id,study_id)
+
+    @router.get('/longform-evaluations/{study_id}/phases')
+    def longform_phase_report(project_id: str, study_id: str):
+        project(project_id)
+        return LongformTrials(library(),runtime()).report(project_id,study_id)
+
+    @router.post('/longform-evaluations/{study_id}/phases')
+    def longform_phase_outcome(project_id: str, study_id: str, request: PhaseOutcome):
+        project(project_id)
+        return LongformTrials(library(),runtime()).record(project_id,study_id,request.model_dump())
 
     @router.get('/longform-evaluations/{study_id}/tasks/{query_id}')
     def longform_evaluation_task(project_id: str, study_id: str, query_id: str):
@@ -400,8 +444,10 @@ def studio_router(directory, library, policy):
         return DocumentStore(library()).create_job(project_id, payload.arguments)
 
     @router.get('/documents/{document_id}/source')
-    def document_source(project_id: str, document_id: str):
+    def document_source(project_id: str, document_id: str, version_id: str | None = None):
         lib = library(); store = DocumentStore(lib)
+        if version_id is not None:
+            return {**store.source(project_id,document_id,version_id),'document_id':document_id,'version_id':version_id}
         with lib.connection() as db:
             lib.project(db, project_id)
             chapter = db.execute('SELECT id FROM chapters WHERE project_id=? AND document_id=?', (project_id, document_id)).fetchone()

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
+import StudioResearchSchedule from "./StudioResearchSchedule";
 
 type Book = {
   id: string;
@@ -250,6 +251,25 @@ export default function StudioResearchPanel({
           </>
         )}
       </fieldset>
+      <StudioResearchSchedule
+        url={`${studioBase(state.project)}/research-schedule`}
+        selected={
+          book && sourcePath
+            ? {
+                database: sourcePath,
+                local_book_id: book,
+                analysis_allowed: analysis,
+                remote_processing_allowed: remote,
+              }
+            : null
+        }
+        disabled={busy}
+        onBusy={(v) => {
+          setBusy(v);
+          onBusy(v);
+        }}
+        onCollected={() => refresh()}
+      />
       <h3>已保存资料（{list.total}）</h3>
       <button
         disabled={busy}

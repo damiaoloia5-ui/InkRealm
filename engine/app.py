@@ -1,5 +1,7 @@
 import asyncio
+from contextlib import asynccontextmanager
 import json
+import logging
 import secrets
 import sqlite3
 import webbrowser
@@ -65,7 +67,27 @@ def event(payload):
 
 
 def create_app(directory: Path, token: str, port: int, *, connection_manager=None):
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    background_ticks=[]
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        stopped=asyncio.Event()
+        async def collect():
+            while not stopped.is_set():
+                for tick in background_ticks:
+                    if stopped.is_set():break
+                    try:await asyncio.to_thread(tick)
+                    except Exception:
+                        logging.getLogger(__name__).exception('Local research collection tick failed; persisted progress retained')
+                try:await asyncio.wait_for(stopped.wait(),timeout=30)
+                except TimeoutError:pass
+        worker=asyncio.create_task(collect())
+        try:yield
+        finally:
+            stopped.set()
+            await worker
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,lifespan=lifespan)
     store = Store(directory)
     connection_error = None
     try:
@@ -112,7 +134,7 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
 
     app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
                        allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Authorization', 'Content-Type'])
-    app.include_router(workspace_router(directory, usage_policy))
+    app.include_router(workspace_router(directory, usage_policy, background_ticks))
 
     @app.exception_handler(SkillError)
     async def skill_error(_request, exc):

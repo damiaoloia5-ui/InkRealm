@@ -13,6 +13,8 @@ from engine.skill_registry import canonical, digest
 Hash=Annotated[str,Field(pattern=r'^[0-9a-f]{64}$')]
 Category=Literal['explicit_fact','event_relation','story_time','character_knowledge','alias_identity','unknown_ambiguous']
 CATEGORIES=('explicit_fact','event_relation','story_time','character_knowledge','alias_identity','unknown_ambiguous')
+THRESHOLDS={'version':'lg-20261026-v1','evidence_recall':0.95,'answer_correct':0.95,'unknown_preserved':0.95,
+    'forbidden_leaks':0,'impact_recall':1.0,'impact_false_positive':0.05,'critical_generation_violations':0,'old_epoch_releases':0}
 
 
 class Anchor(Contract):
@@ -195,7 +197,7 @@ class LongformEvaluation:
             missing.append('每书改稿覆盖赠与、能力、身份、时间和关系')
         if len(req.generation_query_ids)<20:missing.append('至少20个固定生成/精修场景')
         if len(sequence)<10:missing.append('至少10章连续试写')
-        return req,{'sources':sources,'query_statistics':stats,'missing':missing,'data_requirements_met':not missing}
+        return req,{'sources':sources,'query_statistics':stats,'missing':missing,'data_requirements_met':not missing,'thresholds':dict(THRESHOLDS)}
 
     def freeze(self,project,request):
         req=FreezeStudy.model_validate(request);payload=req.model_dump()

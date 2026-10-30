@@ -60,7 +60,7 @@ class OpenNovelAdapter:
     The intake store must persist export_snapshot() for recovery across processes.
     Permissions are explicit caller declarations; OpenNovel does not certify them.
     """
-    def __init__(self,database,local_book_id,*,analysis_allowed=False,remote_processing_allowed=False):
+    def __init__(self,database,local_book_id,*,analysis_allowed=False,remote_processing_allowed=False,reserve_read=None):
         if type(analysis_allowed) is not bool or type(remote_processing_allowed) is not bool or remote_processing_allowed and not analysis_allowed:
             raise SourceError('invalid_payload','研究与远端处理范围须明确指定。')
         if not isinstance(local_book_id,str) or not 1<=len(local_book_id)<=256:raise SourceError('invalid_payload','作品标识无效。')
@@ -75,10 +75,13 @@ class OpenNovelAdapter:
             size=db.execute('SELECT COUNT(*),coalesce(SUM(length(CAST(paragraphs AS BLOB))),0) FROM chapters WHERE book_id=?',(local_book_id,)).fetchone()
             if not 0<size[0]<=MAX_CHAPTERS:raise SourceError('missing_content','尚无已保存正文，或章节数超过本次读取上限。')
             if size[0]>book['total'] or size[1]>MAX_BYTES:raise SourceError('limit_exceeded','来源数量不一致或正文超过 64 MiB，本次未读取。')
-            rows=db.execute('SELECT chapter_id,position,title,paragraphs FROM chapters WHERE book_id=? ORDER BY position',(local_book_id,)).fetchall()
             catalog_size=db.execute('SELECT length(CAST(catalog AS BLOB)) FROM source_catalogs WHERE book_id=?',(local_book_id,)).fetchone()
             if catalog_size and (type(catalog_size[0]) is not int or catalog_size[0]>MAX_BYTES):
                 raise SourceError('limit_exceeded','来源目录无效或超过大小限制。')
+            if reserve_read is not None:
+                labels=db.execute('SELECT coalesce(SUM(length(CAST(chapter_id AS BLOB))+length(CAST(title AS BLOB))),0) FROM chapters WHERE book_id=?',(local_book_id,)).fetchone()[0]
+                reserve_read(size[1]+(catalog_size[0] if catalog_size else 0)+labels+len(encoded(book).encode('utf-8')))
+            rows=db.execute('SELECT chapter_id,position,title,paragraphs FROM chapters WHERE book_id=? ORDER BY position',(local_book_id,)).fetchall()
             catalog=db.execute('SELECT catalog FROM source_catalogs WHERE book_id=?',(local_book_id,)).fetchone()
             raw_catalog=catalog['catalog'] if catalog else None
         chapters=[];previous=-1;ids=set();texts={}
