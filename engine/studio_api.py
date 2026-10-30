@@ -45,6 +45,7 @@ from engine.evaluation_detection import EvaluationDetection, DetectionPair
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
+from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource
 
 
 class Command(Contract):
@@ -134,6 +135,38 @@ def studio_router(directory, library, policy):
             return cached_runtime
 
     def registry(): return SkillRegistry(Path(__file__).resolve().parents[1])
+
+    def research(project_id):
+        project(project_id)
+        return ResearchIntake(library(),runtime())
+
+    @router.post('/research/opennovel/books')
+    def research_books(project_id: str, request: SourceLocation):
+        return research(project_id).books(project_id,request.database)
+
+    @router.post('/research/opennovel/capture')
+    def research_capture(project_id: str, request: CaptureSource):
+        return research(project_id).capture(project_id,request.model_dump())
+
+    @router.get('/research/snapshots')
+    def research_list(project_id: str, offset: int = 0, limit: int = 50):
+        return research(project_id).list(project_id,offset,limit)
+
+    @router.get('/research/snapshots/{snapshot_id}')
+    def research_read(project_id: str, snapshot_id: str):
+        return research(project_id).read(project_id,snapshot_id)
+
+    @router.get('/research/snapshots/{snapshot_id}/chapter')
+    def research_chapter(project_id: str, snapshot_id: str, chapter_id: str, start: int = 0, limit: int = 20000):
+        return research(project_id).chapter(project_id,snapshot_id,chapter_id,start,limit)
+
+    @router.get('/research/snapshots/{snapshot_id}/export')
+    def research_export(project_id: str, snapshot_id: str):
+        return research(project_id).export(project_id,snapshot_id)
+
+    @router.post('/research/snapshots/{snapshot_id}/withdraw')
+    def research_withdraw(project_id: str, snapshot_id: str, request: WithdrawSource):
+        return research(project_id).withdraw(project_id,snapshot_id,request.model_dump())
 
     def evaluations(project_id):
         project(project_id)
