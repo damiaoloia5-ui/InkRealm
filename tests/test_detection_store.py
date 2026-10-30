@@ -126,6 +126,8 @@ class DetectionStoreTests(unittest.TestCase):
 
     def test_explicit_v13_upgrade_backup_and_failed_ddl_rollback(self):
         with self.lib.connection() as db:
+            for table in ('detection_attempt_reports','detection_outcomes','detection_attempts','detection_groups'):
+                db.execute('DROP TABLE ' + table)
             db.execute('DROP TABLE detection_reports');db.execute('PRAGMA user_version=13')
         with self.assertRaises(SchemaError):Library(self.lib.directory)
         with patch('engine.library.DETECTION_DDL',['CREATE TABLE bad(x)','NOT SQL']):
@@ -140,6 +142,30 @@ class DetectionStoreTests(unittest.TestCase):
 
 
 class DetectionApiTests(WorkspaceTests):
+    def test_ledger_routes_export_and_local_auth(self):
+        _,p=self.initialize();base='/workspace/studio/projects/'+p['id']+'/detection'
+        lib=Library(self.root/'formal-library');doc,req,raw=fixture(lib,p['id']);m=req['mapping']
+        group={'request_id':uid(),'document_id':doc['id'],'version_id':doc['version_id'],
+            **{k:m[k] for k in ('provider','endpoint','provider_version','scope','spans')},
+            'goals':[{k:m[k] for k in ('metric','field_path','unit','goal')}],
+            'max_attempts':1,'author_confirmed':True}
+        made=self.client.post(base+'/groups',json=group);self.assertEqual(made.status_code,200,made.text)
+        path=base+'/groups/'+made.json()['id']
+        self.assertEqual(len(self.client.get(base+'/groups').json()),1)
+        started=self.client.post(path+'/attempts',json={'request_id':uid(),'author_confirmed':True})
+        self.assertEqual(started.status_code,200,started.text)
+        preview=self.client.post(base+'/preview',json=req).json()
+        saved=self.client.post(base+'/reports',json={'request_id':uid(),'preview_hash':preview['preview_hash'],'author_confirmed':True,'report':req}).json()
+        evidence=self.client.get(base+'/reports/'+saved['id']+'/evidence')
+        self.assertEqual(evidence.status_code,200,evidence.text)
+        self.assertEqual(base64.b64decode(evidence.json()['original']['base64']),raw)
+        finished=self.client.post(path+'/attempts/'+started.json()['id']+'/outcome',json={
+            'request_id':uid(),'status':'completed','report_ids':[saved['id']],
+            'actual_cost_minor':0,'note':'offline fixture','author_confirmed':True})
+        self.assertEqual(finished.status_code,200,finished.text)
+        self.assertEqual(self.client.get(path).json()['counts']['met'],1)
+        self.assertEqual(self.client.get(path,headers={'Authorization':''}).status_code,401)
+
     def test_preview_save_list_original_and_auth(self):
         _,p=self.initialize();base='/workspace/studio/projects/'+p['id']+'/detection'
         lib=Library(self.root/'formal-library');doc,req,raw=fixture(lib,p['id'])

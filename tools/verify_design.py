@@ -36,6 +36,7 @@ def main() -> None:
     documents = {
         "chapter-task": root / "examples" / "chapter-task.json",
         "detection-record": root / "examples" / "detection-record.json",
+        "detection-evidence-v02": root / "examples" / "detection-evidence-v02.json",
         "skill-catalog": root / "skills" / "catalog.json",
         "refinement-task": root / "examples" / "refinement-task.json",
     }

@@ -1,0 +1,730 @@
+{
+  "$defs": {
+    "Artifact": {
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "base64": {
+          "title": "Base64",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256",
+        "base64"
+      ],
+      "title": "Artifact",
+      "type": "object"
+    },
+    "EvidenceMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "official_download",
+            "api_response",
+            "page_capture",
+            "locally_rendered"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "derived_from_report_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derived From Report Id"
+        },
+        "adapter_version": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Adapter Version",
+          "type": "string"
+        },
+        "semantics_source": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Semantics Source",
+          "type": "string"
+        },
+        "capability_confirmed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capability Confirmed At"
+        },
+        "length_unit": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "unicode_characters",
+            "bytes",
+            "tokens"
+          ],
+          "title": "Length Unit",
+          "type": "string"
+        },
+        "length_limit": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Length Limit"
+        }
+      },
+      "title": "EvidenceMetadata",
+      "type": "object"
+    },
+    "ExportMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "enum": [
+            "ai",
+            "suspected",
+            "human",
+            "unknown"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "field_path": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Field Path",
+          "type": "array"
+        },
+        "raw_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Raw Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "interpretation": {
+          "enum": [
+            "unverified",
+            "author_confirmed"
+          ],
+          "title": "Interpretation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric",
+        "field_path",
+        "raw_value",
+        "unit",
+        "interpretation"
+      ],
+      "title": "ExportMetric",
+      "type": "object"
+    },
+    "ExportProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Endpoint"
+        },
+        "provider_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Version"
+        },
+        "metadata": {
+          "$ref": "#/$defs/EvidenceMetadata"
+        },
+        "service_verified": {
+          "const": false,
+          "default": false,
+          "title": "Service Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provider",
+        "endpoint",
+        "provider_version",
+        "metadata"
+      ],
+      "title": "ExportProfile",
+      "type": "object"
+    },
+    "ExportSubmission": {
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Document Id"
+        },
+        "document_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Document Version"
+        },
+        "source_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Hash"
+        },
+        "submission_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Hash"
+        },
+        "scope": {
+          "enum": [
+            "full_document",
+            "segments",
+            "unknown"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "spans": {
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "preprocessing": {
+          "enum": [
+            "none",
+            "unknown"
+          ],
+          "title": "Preprocessing",
+          "type": "string"
+        },
+        "truncated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Truncated"
+        }
+      },
+      "required": [
+        "document_id",
+        "document_version",
+        "source_hash",
+        "submission_hash",
+        "scope",
+        "spans",
+        "preprocessing",
+        "truncated"
+      ],
+      "title": "ExportSubmission",
+      "type": "object"
+    },
+    "LegacyRaw": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "provider_version": {
+          "minLength": 1,
+          "title": "Provider Version",
+          "type": "string"
+        },
+        "adapter_version": {
+          "minLength": 1,
+          "title": "Adapter Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "provider_version",
+        "adapter_version"
+      ],
+      "title": "LegacyRaw",
+      "type": "object"
+    },
+    "LegacyRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "not_run",
+            "queued",
+            "running",
+            "completed",
+            "failed",
+            "unsupported",
+            "stale"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "document_version": {
+          "minLength": 1,
+          "title": "Document Version",
+          "type": "string"
+        },
+        "source_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Hash"
+        },
+        "submission_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Submission Hash"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "scope": {
+          "enum": [
+            "full_document",
+            "segments"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "coverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Coverage",
+          "type": "number"
+        },
+        "goal": {
+          "enum": [
+            "exact_numeric_zero",
+            "reported_zero"
+          ],
+          "title": "Goal",
+          "type": "string"
+        },
+        "goal_result": {
+          "enum": [
+            "not_evaluated",
+            "met",
+            "not_met",
+            "indeterminate"
+          ],
+          "title": "Goal Result",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LegacyResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "raw_report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LegacyRaw"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completed At"
+        },
+        "note": {
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "status",
+        "document_version",
+        "source_hash",
+        "submission_hash",
+        "provider",
+        "scope",
+        "coverage",
+        "goal",
+        "goal_result",
+        "result",
+        "raw_report",
+        "completed_at",
+        "note"
+      ],
+      "title": "LegacyRecord",
+      "type": "object"
+    },
+    "LegacyResult": {
+      "additionalProperties": false,
+      "properties": {
+        "numeric_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Numeric Score"
+        },
+        "score_unit": {
+          "anyOf": [
+            {
+              "enum": [
+                "percent",
+                "probability",
+                "provider_native"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score Unit"
+        },
+        "displayed_score": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Displayed Score"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "interpretation_verified": {
+          "title": "Interpretation Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "numeric_score",
+        "score_unit",
+        "displayed_score",
+        "label",
+        "interpretation_verified"
+      ],
+      "title": "LegacyResult",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "exclusiveMinimum": 0,
+          "title": "End",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "Span",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "record_kind": {
+      "enum": [
+        "report",
+        "legacy_record"
+      ],
+      "title": "Record Kind",
+      "type": "string"
+    },
+    "record_id": {
+      "title": "Record Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "provider_profile": {
+      "$ref": "#/$defs/ExportProfile"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/ExportMetric"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "submission": {
+      "$ref": "#/$defs/ExportSubmission"
+    },
+    "goal_definition": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Goal Definition"
+    },
+    "saved_assessment": {
+      "additionalProperties": true,
+      "title": "Saved Assessment",
+      "type": "object"
+    },
+    "current_assessment": {
+      "additionalProperties": true,
+      "title": "Current Assessment",
+      "type": "object"
+    },
+    "original": {
+      "$ref": "#/$defs/Artifact"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Artifact"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "submitted": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Artifact"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "transcription": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Artifact"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "legacy_claims": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LegacyRecord"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "note": {
+      "title": "Note",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "record_kind",
+    "record_id",
+    "project_id",
+    "created_at",
+    "provider_profile",
+    "metrics",
+    "submission",
+    "goal_definition",
+    "saved_assessment",
+    "current_assessment",
+    "original",
+    "source",
+    "submitted",
+    "transcription",
+    "legacy_claims",
+    "note"
+  ],
+  "title": "EvidenceExport",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:inkrealm:detection-evidence:0.2.0"
+}

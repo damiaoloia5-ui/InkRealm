@@ -36,6 +36,7 @@ from engine.refinement_workflow import RefinementWorkflow
 from engine.studio_auxiliary import StudioAuxiliary
 from engine.detection_store import DetectionStore, ReportImport, SaveReport
 from engine.detection_comparison import ComparisonRequest
+from engine.detection_attempts import DetectionAttempts, CreateGroup, StartAttempt, FinishAttempt
 
 
 class Command(Contract):
@@ -136,6 +137,26 @@ def studio_router(directory, library, policy):
     def detection_sources(project_id: str):
         return DetectionStore(library()).sources(project_id)
 
+    @router.get('/detection/groups')
+    def detection_groups(project_id: str):
+        return DetectionAttempts(library()).list(project_id)
+
+    @router.post('/detection/groups')
+    def detection_group_create(project_id: str, payload: CreateGroup):
+        return DetectionAttempts(library()).create(project_id, payload.model_dump())
+
+    @router.get('/detection/groups/{group_id}')
+    def detection_group_get(project_id: str, group_id: str):
+        return DetectionAttempts(library()).get(project_id, group_id)
+
+    @router.post('/detection/groups/{group_id}/attempts')
+    def detection_attempt_start(project_id: str, group_id: str, payload: StartAttempt):
+        return DetectionAttempts(library()).start(project_id, group_id, payload.model_dump())
+
+    @router.post('/detection/groups/{group_id}/attempts/{attempt_id}/outcome')
+    def detection_attempt_finish(project_id: str, group_id: str, attempt_id: str, payload: FinishAttempt):
+        return DetectionAttempts(library()).finish(project_id, group_id, attempt_id, payload.model_dump())
+
     @router.post('/detection/comparison')
     def detection_comparison(project_id: str, payload: ComparisonRequest):
         return DetectionStore(library()).compare(project_id, payload.model_dump())
@@ -165,6 +186,10 @@ def studio_router(directory, library, policy):
         lib = library(); record = DetectionStore(lib).get(project_id, report_id)
         return {'base64': base64.b64encode(lib.read_blob(project_id, record['report_hash'])).decode('ascii'),
                 'format': record['payload']['format'], 'sha256': record['report_hash']}
+
+    @router.get('/detection/reports/{report_id}/evidence')
+    def detection_export(project_id: str, report_id: str):
+        return DetectionStore(library()).export(project_id, report_id)
 
     @router.get('/state')
     def state(project_id: str):

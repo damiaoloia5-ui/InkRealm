@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { hash, studioBase, uid, type StudioState } from "./studio";
+import DetectionLedger, { type DetectionPlan } from "./DetectionLedger";
 import DetectionComparisonView, {
   type Comparison,
 } from "./DetectionComparisonView";
@@ -95,6 +96,15 @@ export default function StudioDetectionPanel({
   const [transcriptionReviewed, setTranscriptionReviewed] = useState(false);
   const [reviewer, setReviewer] = useState("");
   const [note, setNote] = useState("");
+  const [legacy, setLegacy] = useState(false);
+  const [origin, setOrigin] = useState("unknown");
+  const [derivedFrom, setDerivedFrom] = useState("");
+  const [adapterVersion, setAdapterVersion] = useState("unknown");
+  const [semanticsSource, setSemanticsSource] = useState("");
+  const [capabilityTime, setCapabilityTime] = useState("");
+  const [lengthUnit, setLengthUnit] = useState("unknown");
+  const [lengthLimit, setLengthLimit] = useState("");
+  const [ledgerBusy, setLedgerBusy] = useState(false);
   const [preview, setPreview] = useState<Preview>();
   const [packet, setPacket] = useState<{
     request_id: string;
@@ -114,8 +124,8 @@ export default function StudioDetectionPanel({
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    onBusy(busy || dirty);
-  }, [busy, dirty, onBusy]);
+    onBusy(busy || dirty || ledgerBusy);
+  }, [busy, dirty, ledgerBusy, onBusy]);
   useEffect(() => () => onBusy(false), [onBusy]);
   useEffect(() => {
     let cancelled = false;
@@ -192,13 +202,32 @@ export default function StudioDetectionPanel({
       filename: file.name,
       format: file.format,
       report_base64: file.data,
-      submission_text: submission,
-      transcription,
-      transcription_reviewed: transcriptionReviewed,
+      submission_text: legacy ? "" : submission,
+      transcription: legacy ? "" : transcription,
+      transcription_reviewed: legacy ? false : transcriptionReviewed,
       reviewer,
       note,
+      legacy_v01: legacy,
+      evidence:
+        origin !== "unknown" ||
+        derivedFrom ||
+        adapterVersion !== "unknown" ||
+        semanticsSource ||
+        capabilityTime ||
+        lengthUnit !== "unknown" ||
+        lengthLimit
+          ? {
+              origin,
+              derived_from_report_id: derivedFrom || null,
+              adapter_version: adapterVersion,
+              semantics_source: semanticsSource,
+              capability_confirmed_at: capabilityTime || null,
+              length_unit: lengthUnit,
+              length_limit: lengthLimit === "" ? null : Number(lengthLimit),
+            }
+          : null,
       mapping:
-        mapping && choice && source
+        !legacy && mapping && choice && source
           ? {
               schema_version: "0.2.0",
               document_version: choice.version_id,
@@ -242,6 +271,19 @@ export default function StudioDetectionPanel({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
+  async function exportEvidence(item: Record) {
+    const value = await api<unknown>(
+      base + "/reports/" + item.id + "/evidence",
+    );
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `evidence-${item.id}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
   function result(value: Result) {
     return (
       <div className="studio-review">
@@ -277,6 +319,25 @@ export default function StudioDetectionPanel({
     );
   }
 
+  const selectedSource = sources.find((s) => s.version_id === selected);
+  const ledgerPlan: DetectionPlan | null =
+    !legacy &&
+    mapping &&
+    source &&
+    selectedSource &&
+    ["ai", "suspected"].includes(metric)
+      ? {
+          document_id: selectedSource.document_id,
+          version_id: selectedSource.version_id,
+          provider,
+          endpoint,
+          provider_version: providerVersion,
+          scope,
+          spans: [{ start, end }],
+          goals: [{ metric, goal, field_path: field.split("/"), unit }],
+        }
+      : null;
+
   return (
     <section className="studio-panel" aria-label="检测报告管理">
       <h2>检测报告</h2>
@@ -285,7 +346,7 @@ export default function StudioDetectionPanel({
       </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <fieldset disabled={busy} onChange={changed}>
+      <fieldset disabled={busy || ledgerBusy} onChange={changed}>
         <legend>导入资料</legend>
         <label>
           报告原件
@@ -299,6 +360,84 @@ export default function StudioDetectionPanel({
           />
         </label>
         {file && <p>已读取：{file.name}</p>}
+        <label>
+          <input
+            type="checkbox"
+            checked={legacy}
+            onChange={(e) => setLegacy(e.target.checked)}
+          />
+          这是旧版 v0.1 记录（保留旧声明，不继承达标结论）
+        </label>
+        <details>
+          <summary>报告来源与口径信息（可选）</summary>
+          <label>
+            原件取得方式
+            <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
+              <option value="unknown">未确认</option>
+              <option value="official_download">服务下载</option>
+              <option value="api_response">接口响应</option>
+              <option value="page_capture">网页截图</option>
+              <option value="locally_rendered">本地生成的派生件</option>
+            </select>
+          </label>
+          <label>
+            派生自哪份已保存原件
+            <select
+              value={derivedFrom}
+              onChange={(e) => setDerivedFrom(e.target.value)}
+            >
+              <option value="">无或未知</option>
+              {items.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.payload.filename} · {r.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            适配工具版本
+            <input
+              value={adapterVersion}
+              onChange={(e) => setAdapterVersion(e.target.value)}
+            />
+          </label>
+          <label>
+            指标含义的来源说明
+            <textarea
+              value={semanticsSource}
+              onChange={(e) => setSemanticsSource(e.target.value)}
+            />
+          </label>
+          <label>
+            能力确认时间（含时区，可留空）
+            <input
+              value={capabilityTime}
+              placeholder="2026-10-29T10:00:00+08:00"
+              onChange={(e) => setCapabilityTime(e.target.value)}
+            />
+          </label>
+          <label>
+            长度限制单位
+            <select
+              value={lengthUnit}
+              onChange={(e) => setLengthUnit(e.target.value)}
+            >
+              <option value="unknown">未知</option>
+              <option value="unicode_characters">Unicode 字符</option>
+              <option value="bytes">字节</option>
+              <option value="tokens">Token</option>
+            </select>
+          </label>
+          <label>
+            服务长度上限（未知留空）
+            <input
+              type="number"
+              min={1}
+              value={lengthLimit}
+              onChange={(e) => setLengthLimit(e.target.value)}
+            />
+          </label>
+        </details>
         <label>
           绑定稿件版本
           <select
@@ -345,11 +484,12 @@ export default function StudioDetectionPanel({
           <input
             type="checkbox"
             checked={mapping}
+            disabled={legacy}
             onChange={(e) => setMapping(e.target.checked)}
           />
           核对指标与文本绑定（关闭时仅归档）
         </label>
-        {mapping && (
+        {mapping && !legacy && (
           <>
             <label>
               实际提交的文本
@@ -497,14 +637,14 @@ export default function StudioDetectionPanel({
           <label>
             <input
               type="checkbox"
-              disabled={busy}
+              disabled={busy || ledgerBusy}
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             我已核对预览，保存为证据记录
           </label>
           <button
-            disabled={busy || !confirmed || !packet}
+            disabled={busy || ledgerBusy || !confirmed || !packet}
             onClick={() =>
               void action(async () => {
                 await api(base + "/reports", "POST", {
@@ -523,7 +663,7 @@ export default function StudioDetectionPanel({
         </>
       )}
       <button
-        disabled={busy}
+        disabled={busy || ledgerBusy}
         onClick={() => {
           setDirty(false);
           setPreview(undefined);
@@ -535,11 +675,14 @@ export default function StudioDetectionPanel({
         结束本次导入
       </button>
       <h3>已保存的报告</h3>
-      <button disabled={busy} onClick={() => void action(() => reports())}>
+      <button
+        disabled={busy || ledgerBusy}
+        onClick={() => void action(() => reports())}
+      >
         刷新报告状态
       </button>
       {!!items.length && (
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || ledgerBusy}>
           <legend>比较已保存报告</legend>
           <p>先在下方勾选报告。只比较所选记录，不代表全部检测尝试的成功率。</p>
           <label>
@@ -601,7 +744,7 @@ export default function StudioDetectionPanel({
           <label>
             <input
               type="checkbox"
-              disabled={busy}
+              disabled={busy || ledgerBusy}
               checked={selectedReports.includes(item.id)}
               onChange={(e) => {
                 setSelectedReports((old) =>
@@ -642,21 +785,34 @@ export default function StudioDetectionPanel({
             {result(item.payload.preview)}
           </details>
           <button
-            disabled={busy}
+            disabled={busy || ledgerBusy}
             onClick={() => void action(() => original(item))}
           >
             导出报告原件
+          </button>
+          <button
+            disabled={busy || ledgerBusy}
+            onClick={() => void action(() => exportEvidence(item))}
+          >
+            导出完整证据
           </button>
         </article>
       ))}
       {next !== null && (
         <button
-          disabled={busy}
+          disabled={busy || ledgerBusy}
           onClick={() => void action(() => reports(next))}
         >
           更多报告
         </button>
       )}
+      <DetectionLedger
+        base={base}
+        plan={ledgerPlan}
+        reports={items}
+        disabled={busy}
+        onBusy={setLedgerBusy}
+      />
     </section>
   );
 }

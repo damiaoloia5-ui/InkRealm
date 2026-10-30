@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 
 from engine.detection_evidence import Contract, ImportRequest, digest, preview
 from engine.detection_comparison import ComparisonRequest, compare_records
+from engine.detection_contract import EvidenceMetadata, export_record, read_legacy
 from engine.documents import DocumentStore
 from engine.library import LibraryError, RevisionConflict
 from engine.memory_contract import Id
@@ -28,6 +29,8 @@ class ReportImport(Contract):
     transcription_reviewed: bool = False
     reviewer: Annotated[str, Field(max_length=200)] = ''
     note: Annotated[str, Field(max_length=4000)] = ''
+    evidence: EvidenceMetadata | None = None
+    legacy_v01: bool = False
 
     @model_validator(mode='after')
     def pair(self):
@@ -35,7 +38,16 @@ class ReportImport(Contract):
             raise ValueError('文档和版本必须同时指定或同时留空。')
         if self.transcription_reviewed and (not self.transcription or not self.reviewer.strip()):
             raise ValueError('转录复核必须有内容和复核人。')
+        if self.legacy_v01 and (self.format != 'json' or self.mapping or self.submission_text or self.transcription):
+            raise ValueError('旧格式记录仅迁移原有声明，不能同时加入新字段映射或提交文本。')
         return self
+
+    def stable_dump(self, **kwargs):
+        # Preserve fingerprints and preview receipts produced before metadata existed.
+        exclude = set(kwargs.pop('exclude', set()))
+        if self.evidence is None: exclude.add('evidence')
+        if not self.legacy_v01: exclude.add('legacy_v01')
+        return self.model_dump(exclude=exclude, **kwargs)
 
 
 class SaveReport(Contract):
@@ -136,7 +148,17 @@ class DetectionStore:
                 output.update(status='stale', goal_result='not_evaluated', reason='所选版本不是当前正式版本，保留为历史或候选证据。')
         if req.mapping and not source:
             raise LibraryError('字段映射必须指定所属文档及版本。')
-        record = req.model_dump(exclude={'report_base64', 'submission_text'})
+        legacy = None
+        if req.legacy_v01:
+            try: legacy = read_legacy(raw)
+            except (ValueError, RecursionError) as exc: raise LibraryError('旧格式记录无效：' + str(exc)) from exc
+            output['reason'] = '旧记录声明已保留；原端点、字段含义及实际报告未重新核验，不继承旧达标结论。'
+        if req.evidence and req.evidence.derived_from_report_id:
+            parent = db.execute('SELECT id FROM detection_reports WHERE project_id=? AND id=?',
+                (project_id,req.evidence.derived_from_report_id)).fetchone()
+            if not parent: raise LibraryError('派生报告的原件记录不属于当前作品。')
+        record = req.stable_dump(exclude={'report_base64', 'submission_text'})
+        if legacy is not None: record['legacy_claims'] = legacy
         record.update(report_hash=digest(raw), source_hash=source['source_hash'] if source else None,
                       submission_hash=digest(req.submission_text.encode()) if req.submission_text else None,
                       current_version_id=source['current_version_id'] if source else None, preview=output)
@@ -153,7 +175,7 @@ class DetectionStore:
         command = SaveReport.model_validate(request)
         if not command.author_confirmed:
             raise LibraryError('保存报告需要作者确认预览。')
-        fingerprint = digest(canonical(command.report.model_dump()).encode())
+        fingerprint = digest(canonical(command.report.stable_dump()).encode())
         with self.library.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             self.library.project(db, project_id)
@@ -213,3 +235,9 @@ class DetectionStore:
             self.library.project(db, project_id)
             records = [self._record(db, project_id, report_id) for report_id in request.report_ids]
             return compare_records(records, request.goals)
+
+    def export(self, project_id, report_id):
+        with self.library.connection() as db:
+            db.execute('BEGIN')
+            record = self._record(db, project_id, report_id)
+            return export_record(record, lambda sha: self.library.read_blob(project_id, sha))

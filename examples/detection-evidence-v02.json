@@ -1,0 +1,117 @@
+{
+  "schema_version": "0.2.0",
+  "record_kind": "report",
+  "record_id": "d4b7efd280ef4ef9a603f05282ec2655",
+  "project_id": "79b864c4cba246de9c374e60a875dcb5",
+  "created_at": "2026-10-29T05:19:39.269494+00:00",
+  "provider_profile": {
+    "provider": "合成报告",
+    "endpoint": "fixture://offline",
+    "provider_version": "unknown",
+    "metadata": {
+      "origin": "unknown",
+      "derived_from_report_id": null,
+      "adapter_version": "unknown",
+      "semantics_source": "",
+      "capability_confirmed_at": null,
+      "length_unit": "unknown",
+      "length_limit": null
+    },
+    "service_verified": false
+  },
+  "metrics": [
+    {
+      "metric": "ai",
+      "field_path": [
+        "ai"
+      ],
+      "raw_value": 0,
+      "unit": "percent",
+      "interpretation": "author_confirmed"
+    }
+  ],
+  "submission": {
+    "document_id": "1c1d7f491c7849559d9c52d1ce620cc2",
+    "document_version": "74279ce956c546b0b9dac2a8abbccd61",
+    "source_hash": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2",
+    "submission_hash": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2",
+    "scope": "full_document",
+    "spans": [
+      {
+        "start": 0,
+        "end": 12
+      }
+    ],
+    "preprocessing": "none",
+    "truncated": false
+  },
+  "goal_definition": {
+    "metric": "ai",
+    "field_path": [
+      "ai"
+    ],
+    "unit": "percent",
+    "goal": "exact_numeric_zero"
+  },
+  "saved_assessment": {
+    "coverage": 1,
+    "covered_characters": 12,
+    "document_version": "74279ce956c546b0b9dac2a8abbccd61",
+    "endpoint": "fixture://offline",
+    "field_value": 0,
+    "goal": "exact_numeric_zero",
+    "goal_result": "met",
+    "mapping_basis": "author_confirmed",
+    "metric": "ai",
+    "persisted": false,
+    "provider": "合成报告",
+    "provider_version": "unknown",
+    "raw_report_hash": "f4ff0c3c4ef7244423aacdb8f75869f162fc3eb0cdd4f3baefd9e5f14b75f56b",
+    "reason": "仅按作者确认的字段映射判定该版本目标，不代表文学质量或服务真实性。",
+    "schema_version": "0.2.0",
+    "scope": "full_document",
+    "service_verified": false,
+    "source_characters": 12,
+    "source_hash": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2",
+    "status": "linked_preview",
+    "submission_hash": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2"
+  },
+  "current_assessment": {
+    "coverage": 1,
+    "covered_characters": 12,
+    "document_version": "74279ce956c546b0b9dac2a8abbccd61",
+    "endpoint": "fixture://offline",
+    "field_value": 0,
+    "goal": "exact_numeric_zero",
+    "goal_result": "met",
+    "mapping_basis": "author_confirmed",
+    "metric": "ai",
+    "persisted": true,
+    "provider": "合成报告",
+    "provider_version": "unknown",
+    "raw_report_hash": "f4ff0c3c4ef7244423aacdb8f75869f162fc3eb0cdd4f3baefd9e5f14b75f56b",
+    "reason": "仅按作者确认的字段映射判定该版本目标，不代表文学质量或服务真实性。",
+    "schema_version": "0.2.0",
+    "scope": "full_document",
+    "service_verified": false,
+    "source_characters": 12,
+    "source_hash": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2",
+    "status": "linked_preview",
+    "submission_hash": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2"
+  },
+  "original": {
+    "sha256": "f4ff0c3c4ef7244423aacdb8f75869f162fc3eb0cdd4f3baefd9e5f14b75f56b",
+    "base64": "eyJhaSI6MCwic3VzcGVjdGVkIjoxNX0="
+  },
+  "source": {
+    "sha256": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2",
+    "base64": "5YaF5a658J+YgOOAggrljp/nqL/kv53mjIHlrozmlbTjgII="
+  },
+  "submitted": {
+    "sha256": "354ac7ff0b9df3820b72ddfce6e8b2f08798d5f2593b09be5641eda9e61e57b2",
+    "base64": "5YaF5a658J+YgOOAggrljp/nqL/kv53mjIHlrozmlbTjgII="
+  },
+  "transcription": null,
+  "legacy_claims": null,
+  "note": "合成交换示例，不是真实检测报告。"
+}

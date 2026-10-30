@@ -19,6 +19,7 @@ from engine.ready_release_schema import READY_RELEASE_DDL
 from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
 from engine.refinement_schema import REFINEMENT_DDL
 from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
+from engine.detection_attempt_schema import ATTEMPT_DDL
 
 
 class LibraryError(Exception):
@@ -37,7 +38,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -130,7 +131,7 @@ class Library:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -184,6 +185,9 @@ class Library:
                     db.execute(statement)
             if version < 14:
                 for statement in DETECTION_DDL:
+                    db.execute(statement)
+            if version < 15:
+                for statement in ATTEMPT_DDL:
                     db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')

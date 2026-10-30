@@ -20,6 +20,7 @@ from engine.ready_release_schema import READY_RELEASE_DDL
 from engine.scene_candidate_schema import SCENE_CANDIDATE_DDL
 from engine.refinement_schema import REFINEMENT_DDL
 from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
+from engine.detection_attempt_schema import ATTEMPT_DDL
 
 
 FORMAT_VERSION = 1
@@ -41,7 +42,7 @@ def _schema(db):
 def _database_info(path):
     with closing(_readonly(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14):
+        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
             raise SchemaError('备份 schema 不受支持。')
         # Fail closed for added tables/config, including credential-bearing extensions.
         with closing(sqlite3.connect(':memory:')) as expected:
@@ -51,7 +52,7 @@ def _database_info(path):
                         + (READINESS_DDL if version >= 8 else []) + (REBUILD_REVIEW_DDL if version >= 9 else [])
                         + (RETIREMENT_DDL if version >= 10 else []) + (READY_RELEASE_DDL if version >= 11 else [])
                         + (SCENE_CANDIDATE_DDL if version >= 12 else []) + (REFINEMENT_DDL if version >= 13 else [])
-                        + (DETECTION_DDL if version >= 14 else [])):
+                        + (DETECTION_DDL if version >= 14 else []) + (ATTEMPT_DDL if version >= 15 else [])):
                 expected.execute(sql)
             if _schema(db) != _schema(expected):
                 raise SchemaError('数据库结构与受支持版本不一致，拒绝打包或恢复。')
@@ -106,6 +107,10 @@ def _database_info(path):
             info.update(refinement_candidates=db.execute('SELECT count(*) FROM refinement_candidates').fetchone()[0])
         if version >= 14:
             info.update(detection_reports=db.execute('SELECT count(*) FROM detection_reports').fetchone()[0])
+        if version >= 15:
+            info.update(detection_groups=db.execute('SELECT count(*) FROM detection_groups').fetchone()[0],
+                        detection_attempts=db.execute('SELECT count(*) FROM detection_attempts').fetchone()[0],
+                        detection_outcomes=db.execute('SELECT count(*) FROM detection_outcomes').fetchone()[0])
         return info, references
 
 
