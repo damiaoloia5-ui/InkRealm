@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
+import StudioMemoryImpact from "./StudioMemoryImpact";
 import {
   command,
   studioBase,
@@ -45,7 +46,11 @@ export default function StudioMemoryPanel({
   const base = studioBase(state.project);
   const [busy, setBusy] = useState(false);
   const [auxiliaryBusy, setAuxiliaryBusy] = useState(false);
-  useEffect(() => onBusy(busy || auxiliaryBusy), [busy, auxiliaryBusy, onBusy]);
+  const [impactBusy, setImpactBusy] = useState(false);
+  useEffect(
+    () => onBusy(busy || auxiliaryBusy || impactBusy),
+    [busy, auxiliaryBusy, impactBusy, onBusy],
+  );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [start, setStart] = useState(0);
@@ -82,6 +87,7 @@ export default function StudioMemoryPanel({
   return (
     <div className="studio-panel">
       <h2>故事仍记得什么</h2>
+      <StudioMemoryImpact state={state} onBusy={setImpactBusy} />
       <StudioAuxiliaryPanel
         kind="memory"
         state={state}

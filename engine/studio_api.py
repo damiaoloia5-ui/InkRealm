@@ -44,6 +44,7 @@ from engine.preference_comparison import (PreferenceComparison, PreferenceCompar
 from engine.evaluation_detection import EvaluationDetection, DetectionPair
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
+from engine.memory_impact import MemoryImpact, ImpactRequest
 
 
 class Command(Contract):
@@ -423,6 +424,14 @@ def studio_router(directory, library, policy):
     def evaluation_detection(project_id):
         project(project_id)
         return EvaluationDetection(library(), runtime())
+
+    @router.get('/memory-impact-options')
+    def memory_impact_options(project_id: str, offset: int=0, query: str=''):
+        return MemoryImpact(library()).options(project_id,project(project_id)['branch_id'],offset=offset,query=query)
+
+    @router.post('/memory-impact')
+    def memory_impact(project_id: str, payload: ImpactRequest):
+        return MemoryImpact(library()).preview(project_id,project(project_id)['branch_id'],payload.model_dump())
 
     @router.get('/longform-sources')
     def longform_sources(project_id: str):
