@@ -1,5 +1,4 @@
 """Author-confirmed dependent withdrawals without overwriting prose or memory history."""
-from collections import defaultdict, deque
 from datetime import datetime, timezone
 import json
 from typing import Annotated
@@ -8,7 +7,8 @@ from pydantic import Field
 from engine.library import LibraryError, RevisionConflict
 from engine.memory_contract import Contract, Id, Text, Tick
 from engine.memory_readiness import MemoryReadiness
-from engine.story_memory import MemoryStore, _validate
+from engine.story_memory import _validate
+from engine.memory_impact import dependency_closure
 from engine.readiness_schema import invalidate
 from engine.retirement_schema import retired_ids
 from engine.skill_registry import canonical, digest
@@ -41,17 +41,8 @@ class MemoryRetirement:
         if len(rows)>50000: raise LibraryError('记忆影响超过首版审查上限，未截断依赖。')
         records={r['id']:json.loads(r['payload']) for r in rows if r['id'] not in retired}
         if not set(roots).issubset(records): raise LibraryError('起点不存在、已撤回或不属于当前作品分支。')
-        reverse=defaultdict(list)
-        for record in records.values():
-            for relation,target,_ in MemoryStore._references(record):
-                if target: reverse[target].append((record['id'],relation))
-        affected={key:None for key in roots}; queue=deque(sorted(roots))
-        while queue:
-            key=queue.popleft()
-            for dependent,relation in sorted(reverse[key]):
-                if dependent not in affected:
-                    affected[dependent]={'record_id':key,'relation':relation}; queue.append(dependent)
-                    if len(affected)>4096: raise LibraryError('撤回影响超过 4096 项；需分层审查，未部分撤回。')
+        affected=dependency_closure(records,roots)
+        if len(affected)>4096: raise LibraryError('撤回影响超过 4096 项；需分层审查，未部分撤回。')
         body={'snapshot':state,'roots':sorted(roots),'affected':[
             {'record_id':key,'kind':records[key]['kind'],'via':affected[key],'evidence':records[key].get('evidence')}
             for key in sorted(affected)],'prose_changed':False}

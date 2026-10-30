@@ -80,6 +80,25 @@ class RetirementTests(unittest.TestCase):
         self.assertEqual(MemoryReadiness(self.lib).state(self.p,self.b),state)
         with self.assertRaises(RevisionConflict): self.withdraw({**request,'reason':'更换理由'})
 
+    def test_event_withdrawal_includes_produced_facts_and_their_dependents(self):
+        produced={**self.fact,'id':uid(),'value':'新铜符'}
+        producer={**self.event,'id':uid(),'preconditions':[],'additions':[produced['id']]}
+        knowledge={**self.knowledge,'id':uid(),'assertion_id':produced['id']}
+        self.apply([produced,producer,knowledge])
+        preview=self.service.preview(self.p,self.b,[producer['id']])
+        affected={r['record_id'] for r in preview['affected']}
+        self.assertEqual(affected,{producer['id'],produced['id'],knowledge['id']})
+        self.withdraw(self.request([producer['id']]))
+        self.assertNotIn(produced['id'],{f['id'] for f in self.query(3)['facts']})
+        self.assertIsNone(self.memory.record(self.p,self.b,self.fact['id'])['withdrawal'])
+
+    def test_closed_state_is_included_in_author_review_when_closing_event_is_withdrawn(self):
+        closing={**self.event,'id':uid(),'preconditions':[],'closures':[self.fact['id']]}
+        self.apply([closing])
+        preview=self.service.preview(self.p,self.b,[closing['id']])
+        self.assertIn(self.fact['id'],{r['record_id'] for r in preview['affected']})
+        self.assertIsNone(self.memory.record(self.p,self.b,self.fact['id'])['withdrawal'])
+
     def test_new_dependent_requires_preview_again(self):
         request=self.request()
         another={**self.event,'id':uid()}; self.apply([another])
