@@ -41,6 +41,7 @@ from engine.evaluation import EvaluationStore, Study, Outcome, ReadingReview, Ev
 from engine.skill_publication import SkillPublication, PublicationDecision, WithdrawPublication
 from engine.preference_comparison import (PreferenceComparison, PreferenceComparisonPlan, PreferenceComparisonBinding,
     PreferenceComparisonOutcome, PreferenceComparisonReview)
+from engine.evaluation_detection import EvaluationDetection, DetectionPair
 
 
 class Command(Contract):
@@ -413,6 +414,22 @@ def studio_router(directory, library, policy):
     def preference_comparisons(project_id):
         project(project_id)
         return PreferenceComparison(library(), runtime(), registry())
+
+    def evaluation_detection(project_id):
+        project(project_id)
+        return EvaluationDetection(library(), runtime())
+
+    @router.get('/evaluations/{study_id}/detection-pairs/options')
+    def detection_pair_options(project_id: str, study_id: str):
+        return evaluation_detection(project_id).options(project_id, study_id)
+
+    @router.get('/evaluations/{study_id}/detection-pairs')
+    def detection_pair_report(project_id: str, study_id: str):
+        return evaluation_detection(project_id).report(project_id, study_id)
+
+    @router.post('/evaluations/{study_id}/detection-pairs')
+    def bind_detection_pair(project_id: str, study_id: str, payload: DetectionPair):
+        return evaluation_detection(project_id).bind(project_id, study_id, payload.model_dump())
 
     @router.get('/preference-comparisons')
     def comparison_list(project_id: str):

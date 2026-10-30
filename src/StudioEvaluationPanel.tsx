@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import StudioPublicationPanel from "./StudioPublicationPanel";
+import StudioEvaluationDetection from "./StudioEvaluationDetection";
 
 type Source = { document_id: string; version_id: string; title: string };
 type Profile = {
@@ -45,6 +46,7 @@ type Report = {
     sample_id: string;
     attempt: number;
     status: string;
+    candidate_version_id?: string | null;
   }[];
   attribution: Record<string, { status: string; reason: string }>;
 };
@@ -455,6 +457,14 @@ export default function StudioEvaluationPanel({
                 key={JSON.stringify([study, report.counts])}
                 base={base}
                 study={study}
+                onBusy={setBusy}
+              />
+              <StudioEvaluationDetection
+                key={JSON.stringify([study, report.outcomes])}
+                base={base}
+                study={study}
+                samples={report.plan.samples}
+                outcomes={report.outcomes}
                 onBusy={setBusy}
               />
               <label>
