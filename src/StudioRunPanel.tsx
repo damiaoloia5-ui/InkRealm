@@ -83,6 +83,7 @@ export default function StudioRunPanel({
   const [auxiliaryBusy, setAuxiliaryBusy] = useState(false);
   const [comparisonBusy, setComparisonBusy] = useState(false);
   const [comparisonReading, setComparisonReading] = useState(false);
+  const [comparisonKind, setComparisonKind] = useState("preferences");
   useEffect(
     () => onBusy(busy || auxiliaryBusy || comparisonBusy),
     [busy, auxiliaryBusy, comparisonBusy, onBusy],
@@ -689,7 +690,22 @@ export default function StudioRunPanel({
           </div>
         ))}
       </div>
+      {!comparisonReading && (
+        <label>
+          对照内容
+          <select
+            disabled={busy || comparisonBusy}
+            value={comparisonKind}
+            onChange={(e) => setComparisonKind(e.target.value)}
+          >
+            <option value="preferences">作者偏好有无对照</option>
+            <option value="research">研究案例有无对照</option>
+          </select>
+        </label>
+      )}
       <StudioPreferenceComparison
+        key={comparisonKind}
+        research={comparisonKind === "research"}
         base={base}
         chapterId={chapter?.id}
         preparedBody={preparedBody && prepared ? preparedBody : undefined}

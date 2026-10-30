@@ -42,6 +42,7 @@ from engine.skill_publication import SkillPublication, PublicationDecision, With
 from engine.preference_comparison import (PreferenceComparison, PreferenceComparisonPlan, PreferenceComparisonBinding,
     PreferenceComparisonOutcome, PreferenceComparisonReview)
 from engine.evaluation_detection import EvaluationDetection, DetectionPair
+from engine.research_comparison import ResearchComparison, ResearchComparisonReview
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
@@ -115,6 +116,7 @@ class Execute(RunInput):
     confirmed: bool = False
     evaluation_binding: EvaluationBinding | None = None
     preference_binding: PreferenceComparisonBinding | None = None
+    research_binding: PreferenceComparisonBinding | None = None
 
 
 def invoke(method, *args, **kwargs):
@@ -555,6 +557,10 @@ def studio_router(directory, library, policy, background_ticks=None):
         project(project_id)
         return PreferenceComparison(library(), runtime(), registry())
 
+    def research_comparisons(project_id):
+        project(project_id)
+        return ResearchComparison(library(), runtime(), registry())
+
     def evaluation_detection(project_id):
         project(project_id)
         return EvaluationDetection(library(), runtime())
@@ -654,6 +660,30 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.post('/preference-comparisons/{comparison_id}/review')
     def comparison_review(project_id: str, comparison_id: str, payload: PreferenceComparisonReview):
         return preference_comparisons(project_id).review(project_id, comparison_id, payload.model_dump())
+
+    @router.get('/research-comparisons')
+    def research_comparison_list(project_id: str):
+        return research_comparisons(project_id).list(project_id)
+
+    @router.post('/research-comparisons')
+    def research_comparison_create(project_id: str, payload: PreferenceComparisonPlan):
+        return research_comparisons(project_id).create(project_id,payload.model_dump())
+
+    @router.get('/research-comparisons/{comparison_id}')
+    def research_comparison_report(project_id: str, comparison_id: str):
+        return research_comparisons(project_id).report(project_id,comparison_id)
+
+    @router.get('/research-comparisons/{comparison_id}/pair')
+    def research_comparison_pair(project_id: str, comparison_id: str):
+        return research_comparisons(project_id).pair(project_id,comparison_id)
+
+    @router.post('/research-comparisons/{comparison_id}/outcomes')
+    def research_comparison_outcome(project_id: str, comparison_id: str, payload: PreferenceComparisonOutcome):
+        return research_comparisons(project_id).outcome(project_id,comparison_id,payload.model_dump())
+
+    @router.post('/research-comparisons/{comparison_id}/review')
+    def research_comparison_review(project_id: str, comparison_id: str, payload: ResearchComparisonReview):
+        return research_comparisons(project_id).review(project_id,comparison_id,payload.model_dump())
 
     @router.get('/evaluations/{study_id}/publication')
     def publication_status(project_id: str, study_id: str):
@@ -776,7 +806,8 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.post('/runs/execute')
     def execute_run(project_id: str, payload: Execute):
         if not payload.confirmed: raise LibraryError('调用会使用连接账户的额度，请明确开始。')
-        if payload.evaluation_binding and payload.preference_binding: raise LibraryError('同一次调用不能重复归入两种评估。')
+        if sum(v is not None for v in (payload.evaluation_binding,payload.preference_binding,payload.research_binding))>1:
+            raise LibraryError('同一次调用不能重复归入多种评估。')
         if policy is None: raise LibraryError('账户凭据存储不可用；请先检查连接。')
         service, scope = prepare(project_id, payload)
         if digest(scope.encoded) != payload.scope_hash: raise RevisionConflict('准备依据已变化，请重新准备。')
@@ -790,10 +821,12 @@ def studio_router(directory, library, policy, background_ticks=None):
             elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research'):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
-            if payload.evaluation_binding or payload.preference_binding:
+            if payload.evaluation_binding or payload.preference_binding or payload.research_binding:
                 try:
                     if payload.evaluation_binding:
                         evaluations(project_id).bind_generation(project_id,payload.evaluation_binding.model_dump(),execution.call['id'],scope.record)
+                    elif payload.research_binding:
+                        research_comparisons(project_id).bind(project_id,payload.research_binding.model_dump(),execution.call['id'],scope.record)
                     else:
                         preference_comparisons(project_id).bind(project_id,payload.preference_binding.model_dump(),execution.call['id'],scope.record)
                 except (LibraryError, SkillError, ValueError):

@@ -9,11 +9,13 @@ type Result = {
   chapter_id: string;
   profile_id: string;
   model: string;
-  preference_revision: number;
+  preference_revision?: number;
+  research?: { release_id: string };
   conclusion: string;
   review: {
     reason: string;
-    preference_misapplied: boolean;
+    preference_misapplied?: boolean;
+    research_misapplied?: boolean;
     factual_regression: boolean;
     author_edit_seconds: { A: number; B: number };
   } | null;
@@ -31,7 +33,6 @@ type Result = {
   >;
 };
 type Pair = { texts: { A: string; B: string }; pair_hash: string };
-const armNames = { enabled: "启用作者偏好", disabled: "不加入作者偏好" };
 const stateNames: Record<string, string> = {
   completed: "已完成",
   failed: "失败",
@@ -41,6 +42,7 @@ const stateNames: Record<string, string> = {
 
 export default function StudioPreferenceComparison({
   base,
+  research = false,
   chapterId,
   preparedBody,
   profile,
@@ -49,6 +51,7 @@ export default function StudioPreferenceComparison({
   onChanged,
 }: {
   base: string;
+  research?: boolean;
   chapterId?: string;
   preparedBody?: Record<string, unknown>;
   profile: string;
@@ -56,10 +59,13 @@ export default function StudioPreferenceComparison({
   onReading: (v: boolean) => void;
   onChanged: () => Promise<void>;
 }) {
+  const label = research ? "案例" : "偏好";
+  const owner = research ? "研究案例" : "作者偏好";
+  const armNames = { enabled: `启用${owner}`, disabled: `不加入${owner}` };
   const [items, setItems] = useState<{ id: string; title: string }[]>([]);
   const [selected, setSelected] = useState("");
   const [report, setReport] = useState<Result>();
-  const [title, setTitle] = useState("同场景作者偏好对照");
+  const [title, setTitle] = useState(`同场景${owner}对照`);
   const [confirmedPlan, setConfirmedPlan] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,7 +80,8 @@ export default function StudioPreferenceComparison({
   const [confirmed, setConfirmed] = useState(false);
   const ids = useRef(new Map<string, string>());
   const abort = useRef<AbortController | null>(null);
-  const url = base + "/preference-comparisons";
+  const url =
+    base + (research ? "/research-comparisons" : "/preference-comparisons");
   const planKey = JSON.stringify([chapterId, preparedBody, profile, title]);
   function id(key: string) {
     if (!ids.current.has(key)) ids.current.set(key, uid());
@@ -163,8 +170,8 @@ export default function StudioPreferenceComparison({
     await onChanged();
   }
   return (
-    <section className="studio-review" aria-label="作者偏好对照">
-      <h3>{pair ? "匿名阅读偏好对照" : "同场景作者偏好对照"}</h3>
+    <section className="studio-review" aria-label={`${owner}对照`}>
+      <h3>{pair ? `匿名阅读${label}对照` : `同场景${owner}对照`}</h3>
       {error && <p role="alert">{error}</p>}
       {notice && !pair && <p role="status">{notice}</p>}
       {pair ? (
@@ -176,7 +183,7 @@ export default function StudioPreferenceComparison({
             </div>
           ))}
           <label>
-            偏好对照阅读选择
+            {label}对照阅读选择
             <select value={choice} onChange={(e) => setChoice(e.target.value)}>
               <option value="A">A 更好</option>
               <option value="B">B 更好</option>
@@ -185,7 +192,7 @@ export default function StudioPreferenceComparison({
             </select>
           </label>
           <label>
-            偏好对照评审人
+            {label}对照评审人
             <input
               value={reviewer}
               onChange={(e) => setReviewer(e.target.value)}
@@ -193,7 +200,7 @@ export default function StudioPreferenceComparison({
             />
           </label>
           <label>
-            偏好对照具体理由
+            {label}对照具体理由
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -206,7 +213,7 @@ export default function StudioPreferenceComparison({
               checked={misapplied}
               onChange={(e) => setMisapplied(e.target.checked)}
             />
-            发现偏好误用
+            发现{label}误用
           </label>
           <label>
             <input
@@ -250,7 +257,8 @@ export default function StudioPreferenceComparison({
                   choice,
                   reviewer,
                   reason,
-                  preference_misapplied: misapplied,
+                  [research ? "research_misapplied" : "preference_misapplied"]:
+                    misapplied,
                   factual_regression: regression,
                   author_edit_seconds: seconds,
                   confirmed: true,
@@ -265,22 +273,25 @@ export default function StudioPreferenceComparison({
               })
             }
           >
-            保存偏好对照评价
+            保存{label}对照评价
           </button>
           <button onClick={() => setPair(undefined)}>退出本次阅读</button>
         </fieldset>
       ) : (
         <fieldset disabled={busy}>
           <p>
-            固定同一个场景、模型与技能，启用和不加入偏好各一次；失败与未知均保留。比较结果不会自动修改作者偏好。
+            固定同一个场景、模型与技能，启用和不加入{label}
+            各一次；失败与未知均保留。比较结果不会自动修改{owner}。
           </p>
           <details>
-            <summary>固定新的偏好对照</summary>
+            <summary>固定新的{label}对照</summary>
             <p>
-              先在上方准备“初稿”并选择实验授权；场景中须存在匹配的已确认偏好。
+              {research
+                ? "先在上方选择案例、填写理由并准备初稿，再选择实验授权。"
+                : "先在上方准备“初稿”并选择实验授权；场景中须存在匹配的已确认偏好。"}
             </p>
             <label>
-              偏好对照名称
+              {label}对照名称
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -323,11 +334,11 @@ export default function StudioPreferenceComparison({
                 })
               }
             >
-              固定偏好对照计划
+              固定{label}对照计划
             </button>
           </details>
           <label>
-            查看偏好对照
+            查看{label}对照
             <select
               value={selected}
               onChange={(e) => {
@@ -349,8 +360,11 @@ export default function StudioPreferenceComparison({
           {report && (
             <>
               <p>
-                固定模型：{report.model} · 偏好版本：
-                {report.preference_revision} · 计划共 2 次
+                固定模型：{report.model} · {label}版本：
+                {research
+                  ? report.research?.release_id.slice(0, 8)
+                  : report.preference_revision}{" "}
+                · 计划共 2 次
               </p>
               {(["enabled", "disabled"] as const).map((arm) => {
                 const entry = report.arms[arm];
@@ -389,7 +403,9 @@ export default function StudioPreferenceComparison({
                                     scope_hash: entry.scope_hash,
                                     request_key: id("run:" + selected + arm),
                                     confirmed: true,
-                                    preference_binding: {
+                                    [research
+                                      ? "research_binding"
+                                      : "preference_binding"]: {
                                       comparison_id: selected,
                                       arm,
                                     },
@@ -447,8 +463,8 @@ export default function StudioPreferenceComparison({
                   (
                     {
                       not_reviewed: "尚未评价",
-                      enabled_preferred: "本次更喜欢启用偏好的文本",
-                      disabled_preferred: "本次更喜欢不加入偏好的文本",
+                      enabled_preferred: `本次更喜欢启用${label}的文本`,
+                      disabled_preferred: `本次更喜欢不加入${label}的文本`,
                       tie: "无明显差别",
                       neither: "两者都不好",
                     } as Record<string, string>
@@ -458,10 +474,17 @@ export default function StudioPreferenceComparison({
               </p>
               {report.review && (
                 <p>
-                  评审说明：{report.review.reason} · 偏好误用：
-                  {report.review.preference_misapplied ? "有" : "未记录"} ·
-                  事实退化：{report.review.factual_regression ? "有" : "未记录"}{" "}
-                  · 作者修改用时：A {report.review.author_edit_seconds.A} 秒，B{" "}
+                  评审说明：{report.review.reason} · {label}误用：
+                  {(
+                    research
+                      ? report.review.research_misapplied
+                      : report.review.preference_misapplied
+                  )
+                    ? "有"
+                    : "未记录"}{" "}
+                  · 事实退化：
+                  {report.review.factual_regression ? "有" : "未记录"} ·
+                  作者修改用时：A {report.review.author_edit_seconds.A} 秒，B{" "}
                   {report.review.author_edit_seconds.B} 秒。
                 </p>
               )}
@@ -478,13 +501,13 @@ export default function StudioPreferenceComparison({
                       })
                     }
                   >
-                    匿名阅读两种偏好条件
+                    匿名阅读两种{label}条件
                   </button>
                 )}
               <button
                 onClick={() => void act(() => refresh().then(() => undefined))}
               >
-                刷新偏好对照
+                刷新{label}对照
               </button>
             </>
           )}
