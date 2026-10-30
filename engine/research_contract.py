@@ -1,0 +1,78 @@
+"""Bounded source observations, not source facts copied into an author's story."""
+from typing import Annotated, Literal
+from pydantic import Field, model_validator
+from engine.memory_contract import Contract, Text
+from engine.skill_registry import digest
+
+Hash=Annotated[str,Field(pattern=r'^[a-f0-9]{64}$')]
+Key=Annotated[str,Field(pattern=r'^[a-z][a-z0-9_-]{0,63}$')]
+
+
+class ResearchExcerpt(Contract):
+    chapter_id: Text
+    chapter_hash: Hash
+    start: Annotated[int,Field(ge=0)]
+    text: Annotated[str,Field(min_length=1,max_length=20000)]
+
+
+class ResearchInput(Contract):
+    snapshot_id: Hash
+    question: Text
+    excerpts: Annotated[list[ResearchExcerpt],Field(min_length=1,max_length=8)]
+    coverage: Literal['selected_excerpts_only'] = 'selected_excerpts_only'
+
+    @model_validator(mode='after')
+    def bounded(self):
+        if sum(len(e.text) for e in self.excerpts)>40000:raise ValueError('一次案例分析最多四万字符。')
+        if len({e.chapter_id for e in self.excerpts})!=len(self.excerpts):raise ValueError('一次分析每章仅选一个范围。')
+        return self
+
+
+class ResearchEvidence(Contract):
+    chapter_id: Text
+    chapter_hash: Hash
+    start: Annotated[int,Field(ge=0)]
+    end: Annotated[int,Field(ge=1)]
+    exact_quote: Annotated[str,Field(min_length=1,max_length=240)]
+
+
+class ResearchCase(Contract):
+    id: Key
+    observation: Text
+    interpretation: Text
+    mechanism: Text
+    applicable_context: Annotated[list[Text],Field(min_length=1,max_length=8)]
+    genre_scope: Annotated[list[Text],Field(min_length=1,max_length=8)]
+    counterexample: Text
+    unknowns: Annotated[list[Text],Field(max_length=12)]
+    evidence: Annotated[list[ResearchEvidence],Field(min_length=1,max_length=8)]
+
+
+class ResearchOutput(Contract):
+    snapshot_id: Hash
+    coverage: Literal['selected_excerpts_only']
+    cases: Annotated[list[ResearchCase],Field(max_length=8)]
+
+
+def validate_cases(value,basis):
+    basis=ResearchInput.model_validate(basis)
+    if value.snapshot_id!=basis.snapshot_id:raise ValueError('研究结果来自其他快照。')
+    if len({c.id for c in value.cases})!=len(value.cases):raise ValueError('案例标识重复。')
+    excerpts={e.chapter_id:e for e in basis.excerpts}
+    for case in value.cases:
+        seen=set()
+        for evidence in case.evidence:
+            source=excerpts.get(evidence.chapter_id)
+            key=(evidence.chapter_id,evidence.start,evidence.end)
+            if key in seen:raise ValueError('重复证据。')
+            seen.add(key)
+            if (source is None or source.chapter_hash!=evidence.chapter_hash or evidence.start<source.start or
+                evidence.end<=evidence.start or evidence.end>source.start+len(source.text) or
+                source.text[evidence.start-source.start:evidence.end-source.start]!=evidence.exact_quote):
+                raise ValueError('案例引文越出所选范围或与原文不一致。')
+
+
+def engineering_input():
+    return {'snapshot_id':'1'*64,'question':'观察场景中的选择与后果',
+        'excerpts':[{'chapter_id':'chapter','chapter_hash':digest('他把信收回口袋。'),'start':0,'text':'他把信收回口袋。'}],
+        'coverage':'selected_excerpts_only','author_constraints':[]}

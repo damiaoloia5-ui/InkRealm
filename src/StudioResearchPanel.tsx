@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import StudioResearchSchedule from "./StudioResearchSchedule";
+import StudioResearchCases from "./StudioResearchCases";
 
 type Book = {
   id: string;
@@ -34,6 +35,7 @@ type Detail = Snapshot & {
 };
 type Listing = { total: number; offset: number; items: Snapshot[] };
 type Page = {
+  chapter_id: string;
   text: string;
   start: number;
   end: number;
@@ -442,6 +444,24 @@ export default function StudioResearchPanel({
           )}
         </fieldset>
       )}
+      <StudioResearchCases
+        base={studioBase(state.project)}
+        disabled={busy}
+        selection={
+          selected && page
+            ? {
+                snapshot_id: selected.id,
+                chapter_id: page.chapter_id,
+                start: page.start,
+                end: page.end,
+              }
+            : null
+        }
+        onBusy={(v) => {
+          setBusy(v);
+          onBusy(v);
+        }}
+      />
     </section>
   );
 }

@@ -151,26 +151,31 @@ class ResearchIntake:
         restored(snapshot)
         return snapshot
 
+    def _reserved(self,db,kind,identity,hashes):
+        if db.execute("SELECT 1 FROM lifecycle_events WHERE kind=? AND entity=?",(kind,identity)).fetchone():return True
+        for start in range(0,len(hashes),500):
+            values=hashes[start:start+500]
+            if db.execute("SELECT 1 FROM lifecycle_events e,json_each(e.detail,'$.chapter_hashes') h WHERE e.kind=? AND h.value IN ("+
+                ','.join('?' for _ in values)+') LIMIT 1',[kind,*values]).fetchone():return True
+        return False
+
     def require_analysis(self,project,key,*,remote=False,purpose='research'):
-        if purpose not in ('research','longform_evaluation'):raise LibraryError('未知的资料处理用途。')
         self._project(project)
-        with self.runtime._transaction() as db:
-            row=self._row(db,project,key)
-            if self._withdrawn(db,key):raise LibraryError('这份研究快照已撤回，不能用于新分析。')
-            manifest,texts=restored(row['snapshot'])
-            if not manifest.analysis_allowed or remote and not manifest.remote_processing_allowed:
-                raise LibraryError('这份快照未允许所需的研究处理范围。')
-            if purpose=='research':
-                identity=digest(canonical([manifest.source_id,manifest.platform_id,manifest.book_id]))
-                reserved=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='longform_source_reserved' AND entity=?",(identity,)).fetchone()
-                hashes=[c.text_sha256 for c in manifest.chapters]
-                for start in range(0,len(hashes),500):
-                    if reserved:break
-                    values=hashes[start:start+500]
-                    reserved=db.execute("SELECT 1 FROM lifecycle_events e,json_each(e.detail,'$.chapter_hashes') h "
-                        "WHERE e.kind='longform_source_reserved' AND h.value IN ("+','.join('?' for _ in values)+') LIMIT 1',values).fetchone()
-                if reserved:raise LibraryError('该作品或相同章节已固定用于长稿验收，不能用于日常研究或调参。')
-            return manifest,texts
+        with self.runtime._transaction() as db:return self._require_analysis(db,project,key,remote=remote,purpose=purpose)
+
+    def _require_analysis(self,db,project,key,*,remote=False,purpose='research'):
+        if purpose not in ('research','longform_evaluation'):raise LibraryError('未知的资料处理用途。')
+        row=self._row(db,project,key)
+        if self._withdrawn(db,key):raise LibraryError('这份研究快照已撤回，不能用于新分析。')
+        manifest,texts=restored(row['snapshot'])
+        if not manifest.analysis_allowed or remote and not manifest.remote_processing_allowed:
+            raise LibraryError('这份快照未允许所需的研究处理范围。')
+        identity=digest(canonical([manifest.source_id,manifest.platform_id,manifest.book_id]))
+        hashes=[c.text_sha256 for c in manifest.chapters]
+        kind='longform_source_reserved' if purpose=='research' else 'research_source_reserved'
+        if self._reserved(db,kind,identity,hashes):
+            raise LibraryError('该作品或相同章节已保留用于另一处理用途，不能混入研究或独立长稿验收。')
+        return manifest,texts
 
     def withdraw(self,project,key,request):
         req=WithdrawSource.model_validate(request);payload=req.model_dump();self._project(project)

@@ -49,6 +49,7 @@ from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 from engine.longform_trials import LongformTrials, PhaseOutcome
 from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
+from engine.research_cases import ResearchCases, CaseTask, AcceptCases, WithdrawCases
 
 
 class Command(Contract):
@@ -86,7 +87,8 @@ class Authorize(Contract):
 
 
 class RunInput(Contract):
-    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review']
+    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review', 'research']
+    research_task: CaseTask | None = None
     model: Annotated[str, Field(min_length=1, max_length=128)]
     scene: SceneRunRequest | None = None
     parent_call_id: Id | None = None
@@ -144,6 +146,26 @@ def studio_router(directory, library, policy, background_ticks=None):
         return ResearchIntake(library(),runtime())
 
     def collection():return ResearchSchedule(library(),runtime())
+
+    def research_cases(project_id):
+        project(project_id)
+        return ResearchCases(library(),registry(),runtime())
+
+    @router.get('/research-cases')
+    def case_list(project_id: str, offset: int = 0):
+        return research_cases(project_id).list(project_id,offset)
+
+    @router.post('/research-cases')
+    def case_accept(project_id: str, request: AcceptCases):
+        return research_cases(project_id).accept(project_id,request.model_dump())
+
+    @router.get('/research-cases/{release_id}')
+    def case_read(project_id: str, release_id: str):
+        return research_cases(project_id).read(project_id,release_id)
+
+    @router.post('/research-cases/{release_id}/withdraw')
+    def case_withdraw(project_id: str, release_id: str, request: WithdrawCases):
+        return research_cases(project_id).withdraw(project_id,release_id,request.model_dump())
 
     @router.get('/research-schedule')
     def collection_status(project_id: str):
@@ -680,6 +702,13 @@ def studio_router(directory, library, policy, background_ticks=None):
             try: StudioAuxiliary(library(), registry(), runtime()).result(project_id, call_id); current = True
             except (LibraryError, SkillError): pass
             return {**receipt, 'workflow_current': current, 'proposal': checked[0] if len(checked) == 1 else None}
+        if kind == 'corpus_research_v1':
+            checked=[e['detail'] for e in receipt['events'] if e['kind']=='output_checked']
+            current=False
+            try:research_cases(project_id).result(project_id,call_id);current=True
+            except (LibraryError,SkillError):pass
+            return {**receipt,'workflow_current':current,'proposal':checked[0] if len(checked)==1 else None,
+                'research_source':scopes[0]['options']['task']}
         return receipt
 
     @router.post('/runs/{call_id}/plan-candidate')
@@ -701,6 +730,10 @@ def studio_router(directory, library, policy, background_ticks=None):
 
     def prepare(project_id, payload):
         book = project(project_id); reg = registry(); rt = runtime()
+        if payload.stage=='research':
+            if payload.research_task is None:raise LibraryError('请选择固定资料和研究范围。')
+            service=ResearchCases(library(),reg,rt)
+            return service,service.prepare(project_id,task=payload.research_task.model_dump(),model=payload.model,budget=payload.budget.model_dump())
         if payload.stage in ('batch_review','batch_revision','batch_meaning_review'):
             if not payload.batch_id or not payload.block_id: raise LibraryError('请选择固定工作分支与当前块。')
             if payload.parent_call_id: owned_call(project_id,payload.parent_call_id)
@@ -754,7 +787,7 @@ def studio_router(directory, library, policy, background_ticks=None):
                 existed=db.execute('SELECT 1 FROM skill_calls WHERE experiment_id=? AND request_key=?',(payload.profile_id,payload.request_key)).fetchone() is not None
             if payload.stage == 'draft':
                 execution = service.execution(scope, rt, policy, adapter, run_id='scene-' + payload.scope_hash, **kwargs)
-            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review'):
+            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research'):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
             if payload.evaluation_binding or payload.preference_binding:

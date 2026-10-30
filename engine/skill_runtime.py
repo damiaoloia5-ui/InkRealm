@@ -98,6 +98,9 @@ class SkillRuntime:
             if spec['id']=='scene-draft':
                 from engine.scene_draft import engineering_input
                 inputs=engineering_input()
+            if spec['id']=='corpus-research':
+                from engine.research_contract import engineering_input
+                inputs=engineering_input()
             context = fresh.prepare(spec['compatible_task_types'][0], inputs)
             build_skill_request(fresh, context, 'engineering-check')
             contract_hash = digest(canonical(OUTPUT_CONTRACTS[spec['id']].model_json_schema()))

@@ -14,6 +14,8 @@ def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_iss
                       protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
                       voice_owners=None):
     inputs = context.record['inputs']
+    if context.record['skills'][0]['id']=='corpus-research':
+        return canonical({'research_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id']=='scene-draft':
         return canonical({'drafting_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id']=='story-planning':
@@ -79,6 +81,8 @@ class SkillExecution:
 
     def _check(self, raw):
         scope = json.loads(self.scope)
+        if 'research_input' in scope:
+            return validate_output('corpus-research',raw,research_input=scope['research_input'])
         if 'drafting_input' in scope:
             return validate_output('scene-draft',raw,drafting_input=scope['drafting_input'])
         if 'planning_input' in scope:

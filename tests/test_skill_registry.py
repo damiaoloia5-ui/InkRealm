@@ -31,7 +31,8 @@ class SkillRegistryTests(unittest.TestCase):
 
     def test_actual_ten_skills_and_task_routing(self):
         registry = SkillRegistry(self.root)
-        self.assertEqual(len(registry.skills), 10)
+        self.assertEqual(len(registry.skills), 11)
+        self.assertEqual([s.spec['id'] for s in registry.select('corpus_research')],['corpus-research'])
         for task, expected in (('prose_draft','character-voice'), ('scene_design','character-voice'),
                                ('review','narrative-review'), ('local_revision','local-revision'),
                                ('evidence_review','detection-evidence-review')):

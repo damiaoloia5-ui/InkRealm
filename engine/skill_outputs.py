@@ -11,6 +11,7 @@ from engine.refinement_router import meaning_signals
 from engine.memory_extraction import MemoryOutput
 from engine.plan_contract import PlanOutput, PlanningInput
 from engine.scene_draft import DraftOutput, SceneDraftInput
+from engine.research_contract import ResearchOutput, validate_cases
 
 
 class OutputError(SkillError):
@@ -141,7 +142,7 @@ OUTPUT_CONTRACTS = {'character-voice':VoiceOutput, 'narrative-review':ReviewOutp
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
                     'article-review':ReviewOutput,'article-local-revision':RevisionOutput,
                     'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput,'story-planning':PlanOutput,
-                    'scene-draft':DraftOutput}
+                    'scene-draft':DraftOutput,'corpus-research':ResearchOutput}
 
 
 @dataclass(frozen=True)
@@ -200,7 +201,7 @@ def check_issue(issue, source, sources):
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
                     protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
-                    planning_input=None, drafting_input=None, voice_owners=None):
+                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -309,6 +310,9 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                     old=next(item for item in basis.current_plan.directions if item.id==chosen)
                     new=next(item for item in candidate.directions if item.id==chosen)
                     if old!=new: raise OutputError('规划不能静默改写作者选定的故事承诺。')
+        elif isinstance(value,ResearchOutput):
+            if research_input is None:raise OutputError('研究案例需要固定来源选段。')
+            validate_cases(value,research_input)
         else:
             review = value.evidence_review
             if review.linked_document_version is not None and (source is None or review.linked_document_version != source.version_id):

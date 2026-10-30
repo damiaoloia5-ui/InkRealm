@@ -220,7 +220,7 @@ class LongformEvaluation:
                 if old['project_id']!=project or old['request']!=payload:raise RevisionConflict('冻结标识已用于其他验收数据。')
                 return {'id':req.request_id,'plan_hash':old['plan_hash']}
             for key,source in checked['sources'].items():
-                if self.intake._withdrawn(db,key):raise LibraryError('来源已撤回，不能冻结新验收。')
+                self.intake._require_analysis(db,project,key,purpose='longform_evaluation')
                 self.runtime._event(db,'longform_source_reserved',source['identity_key'],{'project_id':project,'study_id':req.request_id,
                     'snapshot_id':key,'chapter_hashes':source['chapter_hashes']})
             self.runtime._event(db,'longform_study',req.request_id,{'project_id':project,'request':payload,'plan_hash':plan_hash,**checked})
