@@ -28,9 +28,17 @@ import StudioMemoryPanel from "./StudioMemoryPanel";
 import StudioPreferencePanel from "./StudioPreferencePanel";
 import StudioRefinementPanel from "./StudioRefinementPanel";
 import StudioDetectionPanel from "./StudioDetectionPanel";
+import StudioEvaluationPanel from "./StudioEvaluationPanel";
 import "./studio.css";
 
-type Tab = "write" | "run" | "memory" | "preferences" | "refine" | "detection";
+type Tab =
+  | "write"
+  | "run"
+  | "memory"
+  | "preferences"
+  | "refine"
+  | "detection"
+  | "evaluation";
 export default function StudioWorkspace({
   onBack,
   reduced,
@@ -435,6 +443,7 @@ export default function StudioWorkspace({
                 ["preferences", "写作偏好"],
                 ["refine", "文章精修"],
                 ["detection", "检测报告"],
+                ["evaluation", "对照评估"],
               ] as [Tab, string][]
             ).map(([key, label]) => (
               <button
@@ -701,6 +710,13 @@ export default function StudioWorkspace({
               )}
               {tab === "detection" && state && (
                 <StudioDetectionPanel
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                />
+              )}
+              {tab === "evaluation" && state && (
+                <StudioEvaluationPanel
                   key={project.id}
                   state={state}
                   onBusy={setChildBusy}

@@ -37,6 +37,7 @@ from engine.studio_auxiliary import StudioAuxiliary
 from engine.detection_store import DetectionStore, ReportImport, SaveReport
 from engine.detection_comparison import ComparisonRequest
 from engine.detection_attempts import DetectionAttempts, CreateGroup, StartAttempt, FinishAttempt
+from engine.evaluation import EvaluationStore, Study, Outcome, ReadingReview
 
 
 class Command(Contract):
@@ -120,6 +121,34 @@ def studio_router(directory, library, policy):
             return cached_runtime
 
     def registry(): return SkillRegistry(Path(__file__).resolve().parents[1])
+
+    def evaluations(project_id):
+        project(project_id)
+        return EvaluationStore(library(),runtime())
+
+    @router.get('/evaluations')
+    def evaluation_list(project_id: str):
+        return evaluations(project_id).list(project_id)
+
+    @router.post('/evaluations')
+    def evaluation_create(project_id: str, request: Study):
+        return evaluations(project_id).create(project_id,request.model_dump())
+
+    @router.get('/evaluations/{study_id}')
+    def evaluation_report(project_id: str, study_id: str):
+        return evaluations(project_id).report(project_id,study_id)
+
+    @router.post('/evaluations/{study_id}/outcomes')
+    def evaluation_outcome(project_id: str, study_id: str, request: Outcome):
+        return evaluations(project_id).record_outcome(project_id,study_id,request.model_dump())
+
+    @router.get('/evaluations/{study_id}/pairs/{outcome_id}')
+    def evaluation_pair(project_id: str, study_id: str, outcome_id: str):
+        return evaluations(project_id).pair(project_id,study_id,outcome_id)
+
+    @router.post('/evaluations/{study_id}/reviews')
+    def evaluation_review(project_id: str, study_id: str, request: ReadingReview):
+        return evaluations(project_id).review(project_id,study_id,request.model_dump())
 
     def project(project_id):
         with library().connection() as db:
