@@ -13,6 +13,7 @@ import {
   Save,
 } from "lucide-react";
 import { api } from "./api";
+import PlanningLongform, { PlanningImpact } from "./PlanningLongform";
 import {
   emptyDirection,
   emptyPlan,
@@ -43,6 +44,8 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<"structure" | "read">("structure");
   const [newTitle, setNewTitle] = useState("");
+  const [chapterFilter, setChapterFilter] = useState("");
+  const [chapterPage, setChapterPage] = useState(0);
   const pendingProject = useRef<
     { title: string; request_id: string } | undefined
   >(undefined);
@@ -147,6 +150,8 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
       setVersion(result.state.selected ?? undefined);
       setContent(result.state.selected?.content ?? emptyPlan(book.title));
       setDirty(false);
+      setChapterFilter("");
+      setChapterPage(0);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -277,6 +282,8 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
       const result = await api<PlanVersion>(`${base}/plans/${versionId}`);
       setVersion(result);
       setContent(result.content);
+      setChapterFilter("");
+      setChapterPage(0);
       setNotice("正在查看已保存版本；修改会另存新候选。");
     } catch (e) {
       setError(String(e));
@@ -631,6 +638,11 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                             locked ||
                             content.chapters.some(
                               (chapter) => chapter.arc_id === arc.id,
+                            ) ||
+                            Boolean(
+                              content.longform?.volumes.some((v) =>
+                                v.arc_ids.includes(arc.id),
+                              ),
                             )
                           }
                           onClick={() =>
@@ -648,7 +660,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                       disabled={
                         locked ||
                         !content.chosen_direction_id ||
-                        content.arcs.length >= 32
+                        content.arcs.length >= 256
                       }
                       onClick={() =>
                         edit((p) => {
@@ -665,92 +677,223 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                       添加事件弧
                     </button>
                   </section>
-                  {content.chapters.map((chapter, index) => (
-                    <section
-                      className="planning-sheet chapter-sheet"
-                      key={chapter.id}
-                    >
-                      <div className="sheet-number">
-                        第 {chapter.position} 章 / 近期章纲
-                        {index === content.chapters.length - 1 && (
-                          <button
-                            className="quiet"
-                            disabled={locked}
-                            onClick={() =>
+                  <PlanningLongform
+                    content={content}
+                    locked={locked}
+                    edit={edit}
+                  />
+                  <PlanningImpact
+                    base={base}
+                    version={version?.id}
+                    baseline={listing?.state.version_id}
+                    disabled={dirty || locked}
+                  />
+                  <section className="planning-sheet" aria-label="章纲导航">
+                    <h2>章纲导航</h2>
+                    <label>
+                      按卷或事件弧筛选
+                      <select
+                        value={chapterFilter}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setChapterFilter(e.target.value);
+                          setChapterPage(0);
+                        }}
+                      >
+                        <option value="">全部章纲</option>
+                        {content.longform?.volumes.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            卷 · {v.title || "未命名"}
+                          </option>
+                        ))}
+                        {content.arcs.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            事件弧 · {a.title || "未命名"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      章纲页码（每页二十章）
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={chapterPage + 1}
+                        disabled={busy}
+                        onChange={(e) =>
+                          setChapterPage(
+                            Math.max(
+                              0,
+                              Math.min(99, Number(e.target.value) - 1),
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                    <p>
+                      当前规划共 {content.chapters.length}{" "}
+                      章。空白页可返回第一页或切换筛选。
+                    </p>
+                  </section>
+                  {content.chapters
+                    .map((chapter, index) => ({ chapter, index }))
+                    .filter(
+                      ({ chapter }) =>
+                        !chapterFilter ||
+                        chapter.arc_id === chapterFilter ||
+                        Boolean(
+                          content.longform?.volumes.some(
+                            (v) =>
+                              v.id === chapterFilter &&
+                              v.arc_ids.includes(chapter.arc_id),
+                          ),
+                        ),
+                    )
+                    .slice(chapterPage * 20, chapterPage * 20 + 20)
+                    .map(({ chapter, index }) => (
+                      <section
+                        className="planning-sheet chapter-sheet"
+                        key={chapter.id}
+                      >
+                        <div className="sheet-number">
+                          第 {chapter.position} 章 / 章纲
+                          {index === content.chapters.length - 1 && (
+                            <button
+                              className="quiet"
+                              disabled={
+                                locked ||
+                                Boolean(
+                                  content.longform?.subplots.some((s) =>
+                                    s.triggers.some(
+                                      (t) =>
+                                        t.chapter_id === chapter.id ||
+                                        t.setup_chapter_ids.includes(
+                                          chapter.id,
+                                        ),
+                                    ),
+                                  ),
+                                )
+                              }
+                              onClick={() =>
+                                edit((p) => {
+                                  p.chapters.pop();
+                                })
+                              }
+                            >
+                              移除末章规划
+                            </button>
+                          )}
+                        </div>
+                        <label>
+                          章位
+                          <input
+                            type="number"
+                            min={1}
+                            max={100000}
+                            value={chapter.position}
+                            disabled={busy}
+                            onChange={(e) =>
                               edit((p) => {
-                                p.chapters.pop();
+                                p.chapters[index].position = Number(
+                                  e.target.value,
+                                );
+                                p.chapters.sort(
+                                  (a, b) => a.position - b.position,
+                                );
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          依赖章纲（可多选）
+                          <select
+                            multiple
+                            value={chapter.depends_on}
+                            disabled={busy}
+                            onChange={(e) =>
+                              edit((p) => {
+                                p.chapters[index].depends_on = Array.from(
+                                  e.target.selectedOptions,
+                                  (o) => o.value,
+                                );
                               })
                             }
                           >
-                            移除末章规划
-                          </button>
-                        )}
-                      </div>
-                      <label>
-                        章节标题
-                        <input
-                          value={chapter.title}
-                          disabled={busy}
-                          onChange={(e) =>
-                            edit((p) => {
-                              p.chapters[index].title = e.target.value;
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        所属事件弧
-                        <select
-                          value={chapter.arc_id}
-                          disabled={busy}
-                          onChange={(e) =>
-                            edit((p) => {
-                              p.chapters[index].arc_id = e.target.value;
-                            })
-                          }
-                        >
-                          {content.arcs.map((arc) => (
-                            <option key={arc.id} value={arc.id}>
-                              {arc.title || "未命名事件弧"}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        这一章发生的变化
-                        <textarea
-                          rows={3}
-                          value={chapter.narrative}
-                          disabled={busy}
-                          onChange={(e) =>
-                            edit((p) => {
-                              p.chapters[index].narrative = e.target.value;
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        动作、对话意图与心理转折（一行一个）
-                        <textarea
-                          rows={4}
-                          value={chapter.scene_beats.join("\n")}
-                          disabled={busy}
-                          onChange={(e) =>
-                            edit((p) => {
-                              p.chapters[index].scene_beats =
-                                e.target.value.split("\n");
-                            })
-                          }
-                        />
-                      </label>
-                    </section>
-                  ))}
+                            {content.chapters
+                              .filter((c) => c.position < chapter.position)
+                              .map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  第 {c.position} 章 · {c.title}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label>
+                          章节标题
+                          <input
+                            value={chapter.title}
+                            disabled={busy}
+                            onChange={(e) =>
+                              edit((p) => {
+                                p.chapters[index].title = e.target.value;
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          所属事件弧
+                          <select
+                            value={chapter.arc_id}
+                            disabled={busy}
+                            onChange={(e) =>
+                              edit((p) => {
+                                p.chapters[index].arc_id = e.target.value;
+                              })
+                            }
+                          >
+                            {content.arcs.map((arc) => (
+                              <option key={arc.id} value={arc.id}>
+                                {arc.title || "未命名事件弧"}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          这一章发生的变化
+                          <textarea
+                            rows={3}
+                            value={chapter.narrative}
+                            disabled={busy}
+                            onChange={(e) =>
+                              edit((p) => {
+                                p.chapters[index].narrative = e.target.value;
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          动作、对话意图与心理转折（一行一个）
+                          <textarea
+                            rows={4}
+                            value={chapter.scene_beats.join("\n")}
+                            disabled={busy}
+                            onChange={(e) =>
+                              edit((p) => {
+                                p.chapters[index].scene_beats =
+                                  e.target.value.split("\n");
+                              })
+                            }
+                          />
+                        </label>
+                      </section>
+                    ))}
                   <button
                     className="planning-add"
                     disabled={
                       locked ||
                       !content.arcs.length ||
-                      content.chapters.length >= 100
+                      content.chapters.length >= 2000
                     }
                     onClick={() =>
                       edit((p) => {
@@ -845,7 +988,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
               <p>每次保存都会留下一份候选，旧版本始终保留。</p>
             )}
             <p className="planning-side-note">
-              当前可手动整理和编辑规划。模型自动规划尚未开放。
+              可在创作室准备并运行模型规划，再回到这里审阅、编辑与选用；远期规划不等于正文事实。
             </p>
           </aside>
         </div>

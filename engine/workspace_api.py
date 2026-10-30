@@ -100,6 +100,10 @@ def workspace_router(directory: Path, policy=None):
     def save(project_id: str, branch_id: str, payload: SavePlan):
         return PlanStore(library()).save(project_id,branch_id,**payload.model_dump(),created_by='author')
 
+    @router.get('/projects/{project_id}/branches/{branch_id}/plans/{version_id}/impact')
+    def plan_impact(project_id: str, branch_id: str, version_id: str, baseline_id: str):
+        return PlanStore(library()).impact(project_id,branch_id,version_id,baseline_id)
+
     @router.post('/projects/{project_id}/branches/{branch_id}/plan-selection')
     def select(project_id: str, branch_id: str, payload: SelectPlan):
         return PlanStore(library()).select(project_id,branch_id,**payload.model_dump())

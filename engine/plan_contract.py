@@ -1,6 +1,6 @@
 """Proposed future narrative, never assertions about the accepted manuscript."""
 from typing import Annotated
-from pydantic import Field, model_validator
+from pydantic import Field, model_validator, model_serializer
 from engine.memory_contract import Contract, Text
 
 NodeId=Annotated[str,Field(pattern=r'^[a-z][a-z0-9_-]{0,63}$')]
@@ -33,15 +33,51 @@ class ChapterOutline(Contract):
     depends_on: Annotated[list[NodeId],Field(max_length=32)]
 
 
+class VolumeOutline(Contract):
+    id: NodeId
+    title: Title
+    narrative: Text
+    first_position: Annotated[int,Field(ge=1,le=100000)]
+    last_position: Annotated[int,Field(ge=1,le=100000)]
+    arc_ids: Annotated[list[NodeId],Field(max_length=256)]
+
+
+class SubplotTrigger(Contract):
+    chapter_id: NodeId
+    condition: Text
+    consequence: Text
+    setup_chapter_ids: Annotated[list[NodeId],Field(max_length=32)]
+
+
+class SubplotOutline(Contract):
+    id: NodeId
+    title: Title
+    throughline: Text
+    triggers: Annotated[list[SubplotTrigger],Field(min_length=1,max_length=256)]
+
+
+class LongformOutline(Contract):
+    volumes: Annotated[list[VolumeOutline],Field(max_length=64)]
+    subplots: Annotated[list[SubplotOutline],Field(max_length=128)]
+
+
 class PlanContent(Contract):
     title: Title
     audience: Text
     directions: Annotated[list[Direction],Field(min_length=1,max_length=5)]
     chosen_direction_id: NodeId | None
-    arcs: Annotated[list[StoryArc],Field(max_length=32)]
-    chapters: Annotated[list[ChapterOutline],Field(max_length=100)]
+    arcs: Annotated[list[StoryArc],Field(max_length=256)]
+    chapters: Annotated[list[ChapterOutline],Field(max_length=2000)]
     protected_constraints: Annotated[list[Text],Field(max_length=64)]
     unresolved: Annotated[list[Text],Field(max_length=64)]
+    longform: LongformOutline | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible_payload(self, handler):
+        result=handler(self)
+        # Existing immutable versions and frozen workflow hashes must retain their bytes.
+        if self.longform is None: result.pop('longform',None)
+        return result
 
     @model_validator(mode='after')
     def references(self):
@@ -62,6 +98,34 @@ class PlanContent(Contract):
             for reference in chapter.depends_on:
                 if reference not in chapters or chapters[reference].position>=chapter.position:
                     raise ValueError('章纲依赖必须指向本规划中更早的章纲节点。')
+        if self.longform:
+            extra=[v.id for v in self.longform.volumes]+[s.id for s in self.longform.subplots]
+            if len(set(extra))!=len(extra) or set(extra)&(directions|arcs|set(chapters)):
+                raise ValueError('卷与支线 ID 必须与全部规划节点唯一。')
+            previous_end=0;assigned=set()
+            for volume in self.longform.volumes:
+                if volume.first_position<=previous_end or volume.last_position<volume.first_position:
+                    raise ValueError('卷范围须按不重叠的位置排序，可以保留尚未细化的章位。')
+                previous_end=volume.last_position
+                if (len(set(volume.arc_ids))!=len(volume.arc_ids) or set(volume.arc_ids)-arcs or assigned&set(volume.arc_ids)):
+                    raise ValueError('卷引用的事件弧须存在且不能重复归卷。')
+                assigned.update(volume.arc_ids)
+                for chapter in self.chapters:
+                    inside=volume.first_position<=chapter.position<=volume.last_position
+                    if inside!=(chapter.arc_id in volume.arc_ids):
+                        raise ValueError('卷内章纲的事件弧归属与章位范围不一致。')
+            for subplot in self.longform.subplots:
+                targets=set()
+                for trigger in subplot.triggers:
+                    target=chapters.get(trigger.chapter_id)
+                    if target is None or trigger.chapter_id in targets:
+                        raise ValueError('同一支线的触发章纲须存在且不重复。')
+                    targets.add(trigger.chapter_id)
+                    if len(set(trigger.setup_chapter_ids))!=len(trigger.setup_chapter_ids):
+                        raise ValueError('支线前置章纲不得重复。')
+                    for source in trigger.setup_chapter_ids:
+                        if source not in chapters or chapters[source].position>=target.position:
+                            raise ValueError('支线触发只能依赖本规划更早的章纲。')
         return self
 
 
@@ -88,6 +152,14 @@ def narrative_view(content):
         for chapter in data.chapters:
             if chapter.arc_id==arc.id:
                 blocks.append(f'第 {chapter.position} 章 {chapter.title}\n{chapter.narrative}\n'+'\n'.join(chapter.scene_beats))
+    if data.longform:
+        for volume in data.longform.volumes:
+            blocks.append(f'卷：{volume.title}（第 {volume.first_position}–{volume.last_position} 章，规划）\n{volume.narrative}')
+        for subplot in data.longform.subplots:
+            blocks.append('支线：'+subplot.title+'\n'+subplot.throughline)
+            for trigger in subplot.triggers:
+                target=next(c for c in data.chapters if c.id==trigger.chapter_id)
+                blocks.append(f'拟在第 {target.position} 章触发：{trigger.condition}\n预期后果：{trigger.consequence}')
     if data.protected_constraints: blocks.append('锁定约束\n'+'\n'.join(data.protected_constraints))
     if data.unresolved: blocks.append('待决定\n'+'\n'.join(data.unresolved))
     return '\n\n'.join(blocks)

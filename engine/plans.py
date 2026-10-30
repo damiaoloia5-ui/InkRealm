@@ -69,7 +69,7 @@ class PlanStore:
             encoded=canonical(PlanContent.model_validate(content).model_dump())
         except ValidationError as exc:
             raise LibraryError('规划内容字段、顺序或依赖无效。') from exc
-        if len(encoded.encode('utf-8'))>512000: raise LibraryError('基础规划最多 512 KB，请缩小近期范围。')
+        if len(encoded.encode('utf-8'))>1800000: raise LibraryError('规划最多 1.8 MB，请缩小单份规划范围。')
         fingerprint=digest(canonical({'content':encoded,'parent_id':parent_id,'created_by':created_by,
             'source_run_id':source_run_id,'expected_plan_revision':expected_plan_revision,
             'expected_manuscript_revision':expected_manuscript_revision}))
@@ -132,7 +132,7 @@ class PlanStore:
             path=change['path']
             if (not isinstance(path,list) or not 1<=len(path)<=6 or
                     any(type(key) not in (str,int) for key in path) or
-                    any(key in ('id','arc_id','chosen_direction_id','depends_on') for key in path) or
+                    any(key in ('id','arc_id','chosen_direction_id','depends_on','arc_ids','chapter_id','setup_chapter_ids') for key in path) or
                     tuple(path) in seen or not isinstance(change['old'],str) or not isinstance(change['text'],str)):
                 raise LibraryError('局部修改路径无效；结构调整须另存完整规划版本。')
             seen.add(tuple(path))
@@ -162,12 +162,32 @@ class PlanStore:
             raise LibraryError('方向尚未确定或仍有待决定事项，不能作为章纲引用。')
         chapter=next((item for item in content['chapters'] if item['id']==chapter_node_id),None)
         if chapter is None: raise LibraryError('章纲节点不属于所选规划。')
-        return {'project_id':project_id,'branch_id':branch_id,'plan_revision':state['revision'],'version_id':version_id,
+        reference={'project_id':project_id,'branch_id':branch_id,'plan_revision':state['revision'],'version_id':version_id,
             'content_hash':state['selected']['content_hash'],'manuscript_revision':state['manuscript_revision'],
             'direction':next(item for item in content['directions'] if item['id']==content['chosen_direction_id']),
             'arc':next(item for item in content['arcs'] if item['id']==chapter['arc_id']),'chapter':chapter,
             'protected_constraints':content['protected_constraints'],'is_canon':False,'status':'planned_not_occurred',
             'generation_authorized':False}
+        if content.get('longform'):
+            extension=content['longform']
+            # Only this chapter's triggers enter its context; future reveals remain in the plan.
+            reference['longform']={'volume':next(({'id':v['id'],'title':v['title']} for v in extension['volumes']
+                if v['first_position']<=chapter['position']<=v['last_position']),None),
+                'triggers':[{'subplot_id':s['id'],'subplot_title':s['title'],**trigger}
+                    for s in extension['subplots'] for trigger in s['triggers'] if trigger['chapter_id']==chapter_node_id]}
+        return reference
+
+    def impact(self, project_id, branch_id, version_id, baseline_id):
+        from engine.plan_impact import compare_plans
+        with self.library.connection() as db:
+            db.execute('BEGIN')
+            self.memory._branch(db,project_id,branch_id)
+            before=self._read(db,project_id,branch_id,baseline_id)
+            after=self._read(db,project_id,branch_id,version_id)
+            return {'baseline_id':baseline_id,'version_id':version_id,
+                'baseline_hash':before['content_hash'],'version_hash':after['content_hash'],
+                **compare_plans(before['content'],after['content']), 'is_canon':False,
+                'note':'仅按已登记规划依赖追踪；未登记的语义关联需作者回读。正文记忆的失效门禁不因此放宽。'}
 
     def recheck_reference(self, reference):
         current=self.generation_reference(reference['project_id'],reference['branch_id'],version_id=reference['version_id'],

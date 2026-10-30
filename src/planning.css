@@ -200,6 +200,30 @@
 .planning-sheet textarea {
   min-height: 45px;
 }
+.planning-sheet fieldset {
+  min-width: 0;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  padding: 12px;
+}
+.planning-sheet details {
+  margin: 12px 0;
+}
+.planning-sheet summary {
+  cursor: pointer;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.planning-sheet select[multiple] {
+  min-height: 80px;
+}
+.planning-sheet select[multiple] option {
+  color: var(--paper);
+}
+.planning-sheet select[multiple] option:checked {
+  background: #395949;
+  color: #ffffff;
+}
 .sheet-number {
   display: flex;
   justify-content: space-between;

@@ -27,6 +27,27 @@ export type ChapterOutline = {
   scene_beats: string[];
   depends_on: string[];
 };
+export type LongformOutline = {
+  volumes: {
+    id: string;
+    title: string;
+    narrative: string;
+    first_position: number;
+    last_position: number;
+    arc_ids: string[];
+  }[];
+  subplots: {
+    id: string;
+    title: string;
+    throughline: string;
+    triggers: {
+      chapter_id: string;
+      condition: string;
+      consequence: string;
+      setup_chapter_ids: string[];
+    }[];
+  }[];
+};
 export type PlanContent = {
   title: string;
   audience: string;
@@ -36,6 +57,7 @@ export type PlanContent = {
   chapters: ChapterOutline[];
   protected_constraints: string[];
   unresolved: string[];
+  longform?: LongformOutline | null;
 };
 export type PlanVersion = {
   id: string;
@@ -122,6 +144,18 @@ export function planProblem(plan: PlanContent): string | undefined {
   [...plan.protected_constraints, ...plan.unresolved].forEach((text) =>
     fields.push(["约定或待决定事项", text, 4000]),
   );
+  plan.longform?.volumes.forEach((v) =>
+    fields.push(["卷名", v.title, 200], ["卷总纲", v.narrative, 4000]),
+  );
+  plan.longform?.subplots.forEach((s) => {
+    fields.push(["支线名称", s.title, 200], ["支线走向", s.throughline, 4000]);
+    s.triggers.forEach((t) =>
+      fields.push(
+        ["触发条件", t.condition, 4000],
+        ["触发后果", t.consequence, 4000],
+      ),
+    );
+  });
   const invalid = fields.find(
     ([, text, limit]) => !text.trim() || text.length > limit,
   );
@@ -146,6 +180,19 @@ export function readablePlan(plan: PlanContent) {
           `第 ${c.position} 章 ${c.title}\n${c.narrative}\n${c.scene_beats.join("\n")}`,
         ),
       );
+  });
+  plan.longform?.volumes.forEach((v) =>
+    blocks.push(
+      `卷：${v.title}（第 ${v.first_position}–${v.last_position} 章，规划）\n${v.narrative}`,
+    ),
+  );
+  plan.longform?.subplots.forEach((s) => {
+    blocks.push(`支线：${s.title}\n${s.throughline}`);
+    s.triggers.forEach((t) =>
+      blocks.push(
+        `拟在第 ${plan.chapters.find((c) => c.id === t.chapter_id)?.position ?? "?"} 章触发：${t.condition}\n预期后果：${t.consequence}`,
+      ),
+    );
   });
   if (plan.protected_constraints.length)
     blocks.push(`锁定约束\n${plan.protected_constraints.join("\n")}`);
