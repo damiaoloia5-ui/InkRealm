@@ -3,6 +3,7 @@ import { api, exportText, stream, type Connection } from "./api";
 import StudioEvaluationBinding, {
   type BoundEvaluation,
 } from "./StudioEvaluationBinding";
+import { DefaultReleaseSelector } from "./StudioPublicationPanel";
 import {
   command,
   defaultBudget,
@@ -499,6 +500,39 @@ export default function StudioRefinementPanel({
         </button>
         <p>{profile ? "本作品精修已授权" : "尚无本次授权"}</p>
       </fieldset>
+      {source && (
+        <DefaultReleaseSelector
+          base={base}
+          textType={textType}
+          disabled={busy || !!evaluationBinding}
+          task={
+            stage === "meaning_review"
+              ? "meaning_review"
+              : (textType === "novel" ? "" : "article_") +
+                (stage === "refinement_review" ? "review" : "local_revision")
+          }
+          onSelect={async (release) =>
+            act(async () => {
+              const result = await api<{ profile_id: string }>(
+                `${base}/experiments`,
+                "POST",
+                {
+                  model: release.scope.model,
+                  task_types: [release.scope.task_type],
+                  release_id: release.id,
+                  max_calls: 6,
+                  max_input_tokens: 300000,
+                  confirmed: true,
+                },
+              );
+              setProfile(result.profile_id);
+              setModel(release.scope.model);
+              setPrepared(undefined);
+              setNotice("已授权限定范围的默认配置，尚未派发。");
+            })
+          }
+        />
+      )}
       {source && (
         <StudioEvaluationBinding
           key={source.version_id + stage + textType}

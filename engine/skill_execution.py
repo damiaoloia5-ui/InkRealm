@@ -74,6 +74,7 @@ class SkillExecution:
         self.call = runtime.reserve(registry,context,profile_id=profile_id,project_id=project_id,model=model,
             run_id=run_id,request_key=request_key,estimated_input=estimated_input)
         self.estimated_input = estimated_input
+        self.experimental = not json.loads(self.call['admission']).get('release_id')
         self.started = False
 
     def _check(self, raw):
@@ -117,7 +118,7 @@ class SkillExecution:
                     if item['type']=='delta':
                         raw_parts.append(item['text'])
                         self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_chunk',payload={'text':item['text']})
-                        yield {**item,'skill_call_id':self.call['id'],'experimental':True}
+                        yield {**item,'skill_call_id':self.call['id'],'experimental':self.experimental}
                         continue
                     proposal, state = None, item['outcome']
                     if state=='completed':
@@ -145,9 +146,9 @@ class SkillExecution:
                                 self.runtime.checkpoint(self.call['id'],owner=owner,kind='workflow_stale',
                                     payload={'reason':'source_snapshot_changed','raw_preserved':True})
                     yield {**item, 'type':'completed' if proposal and eligible else 'incomplete' if state in ('completed','incomplete','outcome_unknown') else 'failed',
-                        'outcome':state,'skill_call_id':self.call['id'],'experimental':True,'proposal':proposal.record if proposal else None,
+                        'outcome':state,'skill_call_id':self.call['id'],'experimental':self.experimental,'proposal':proposal.record if proposal else None,
                         'experiment_eligible':eligible,'acceptance_allowed':False,
-                        'message':'实验结果已保留，仍需后续审查。' if proposal and eligible else '结果未通过当前完整性或授权检查；保留原始输出。'}
+                        'message':('实验结果已保留，仍需后续审查。' if self.experimental else '限定默认配置的结果已保留，仍需作者审查。') if proposal and eligible else '结果未通过当前完整性或授权检查；保留原始输出。'}
                     return
         finally:
             if not settled:

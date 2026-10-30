@@ -1,6 +1,7 @@
 """Frozen paired reading studies; evidence is separate from default activation."""
 import json
 import secrets
+from contextlib import nullcontext
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -257,8 +258,8 @@ class EvaluationStore:
             self.runtime._event(db,'evaluation_review',study_id,{'request':payload})
             return {'id':req.request_id}
 
-    def report(self, project, study_id):
-        with self.runtime._transaction() as db:
+    def report(self, project, study_id, *, _db=None):
+        with (nullcontext(_db) if _db is not None else self.runtime._transaction()) as db:
             study,events=self._study(db,project,study_id)
             outcomes=[e['detail'] for e in events if e['kind']=='evaluation_outcome']
             reviews={e['detail']['request']['outcome_id']:e['detail']['request'] for e in events if e['kind']=='evaluation_review'}

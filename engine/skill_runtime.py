@@ -117,7 +117,7 @@ class SkillRuntime:
         with self._transaction() as db:
             return [dict(row) for row in db.execute('SELECT key,skill_id,version,bundle_hash,contract_hash,activation,engineering,evaluation,epoch FROM skill_versions ORDER BY skill_id,key')]
 
-    def authorize(self, registry, *, project_id, task_types, models, skill_keys, max_calls, max_input_tokens, confirmed=False):
+    def authorize(self, registry, *, project_id, task_types, models, skill_keys, max_calls, max_input_tokens, confirmed=False, release_id=None):
         if confirmed is not True:
             raise SkillError('实验配置需要作者明确选择一次。')
         identifier(project_id)
@@ -141,6 +141,12 @@ class SkillRuntime:
             if not {skill.spec['id'] for skill in fresh.select(task)}.issubset(selected_ids):
                 raise SkillError('实验任务未覆盖全部所需 Skill。')
         with self._transaction() as db:
+            release = self._release(db, release_id) if release_id else None
+            if release:
+                scope = release['scope']
+                if (scope['project_id'] != project_id or task_types != [scope['task_type']] or models != [scope['model']] or
+                    skill_keys != [scope['skill_key']] or scope['catalog_hash'] != fresh.catalog_hash or scope['sources_hash'] != fresh.sources_hash):
+                    raise SkillError('默认授权不能超出已发布的作品、技能、任务和模型范围。')
             epochs = {}
             for key in skill_keys:
                 row = db.execute('SELECT * FROM skill_versions WHERE key=?', (key,)).fetchone()
@@ -154,6 +160,7 @@ class SkillRuntime:
             configuration = {'task_types':task_types,'models':models,'skill_keys':skill_keys,'skill_epochs':epochs,
                 'max_calls':max_calls,'max_input_tokens':max_input_tokens,'allowed_tools':[],
                 'catalog_hash':fresh.catalog_hash,'sources_hash':fresh.sources_hash}
+            if release_id: configuration['release_id'] = release_id
             db.execute('INSERT INTO experiments VALUES (?,?,?,?,?,?)', (profile_id,project_id,canonical(configuration),1,0,time.time()))
             self._event(db, 'experiment_authorized', profile_id, {'project_id':project_id,'configuration':configuration})
         return profile_id
@@ -195,10 +202,31 @@ class SkillRuntime:
             raise SkillError('实验授权不存在、已停用或作品不匹配。')
         config = json.loads(profile['configuration'])
         if (key not in config['skill_keys'] or task_type not in config['task_types'] or model not in config['models'] or
-                skill['activation'] != 'experimental' or skill['engineering'] != 'passed_static_checks' or
+                skill['activation'] not in ('experimental','default') or skill['engineering'] != 'passed_static_checks' or
                 config['skill_epochs'][key] != skill['epoch']):
             raise SkillError('Skill 状态、版本或任务/模型超出实验授权。')
+        if config.get('release_id'):
+            scope = self._release(db, config['release_id'])['scope']
+            if (scope['project_id'],scope['skill_key'],scope['task_type'],scope['model']) != (project_id,key,task_type,model):
+                raise SkillError('任务超出默认发布范围。')
         return profile, skill, config
+
+    def _release(self, db, release_id, *, required=True):
+        row = db.execute("SELECT detail FROM lifecycle_events WHERE entity=? AND kind='skill_default_published'",(release_id,)).fetchone()
+        if row and not db.execute("SELECT 1 FROM lifecycle_events WHERE entity=? AND kind='skill_default_withdrawn'",(release_id,)).fetchone():
+            release = json.loads(row['detail']); scope = release['scope']
+            version = db.execute('SELECT activation,epoch,engineering FROM skill_versions WHERE key=?',(scope['skill_key'],)).fetchone()
+            if version and version['activation']=='default' and version['epoch']==scope['skill_epoch'] and version['engineering']=='passed_static_checks':
+                return release
+        if required: raise SkillError('默认发布不存在、已撤回或技能版本已失效。')
+        return None
+
+    def _release_context(self, db, config, context):
+        if config.get('release_id'):
+            scope = self._release(db, config['release_id'])['scope']
+            if (context.record['inputs'].get('text_type') not in scope['text_types'] or
+                context.record['catalog_hash'] != scope['catalog_hash'] or context.record['sources_hash'] != scope['sources_hash']):
+                raise SkillError('体裁或技能资产不在这份默认发布证据范围内。')
 
     def reserve(self, registry, context, *, profile_id, project_id, model, run_id, request_key, estimated_input):
         registry.verify_current(context)
@@ -214,6 +242,7 @@ class SkillRuntime:
         binding = digest(canonical([context.sha256,request.fingerprint,project_id,model,run_id,estimated_input]))
         with self._transaction() as db:
             profile, skill, config = self._admission(db,profile_id,key,project_id,record['task_type'],model)
+            self._release_context(db,config,context)
             if config['catalog_hash'] != record['catalog_hash'] or config['sources_hash'] != record['sources_hash']:
                 raise SkillError('注册表或来源变化，实验授权需重新建立。')
             old = db.execute('SELECT * FROM skill_calls WHERE experiment_id=? AND request_key=?',(profile_id,request_key)).fetchone()
@@ -234,6 +263,7 @@ class SkillRuntime:
             admission = {'project_id':project_id,'task_type':record['task_type'],'model':model,
                          'profile_revision':profile['revision'],'skill_epoch':skill['epoch'],
                          'context_hash':context.sha256, 'request_hash':request.fingerprint}
+            if config.get('release_id'): admission['release_id'] = config['release_id']
             call_id = uuid.uuid4().hex
             db.execute('INSERT INTO skill_calls VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                 (call_id,profile_id,request_key,run_id,key,binding,'reserved',estimated_input,None,canonical(admission),time.time()))
@@ -264,8 +294,9 @@ class SkillRuntime:
             admission = json.loads(call['admission'])
             if call['state']=='preparing' and admission.get('execution_owner') != owner:
                 raise SkillError('调用预留属于另一个执行器。')
-            profile, skill, _ = self._admission(db,call['experiment_id'],call['skill_key'],
+            profile, skill, config = self._admission(db,call['experiment_id'],call['skill_key'],
                 admission['project_id'],admission['task_type'],admission['model'])
+            self._release_context(db,config,context)
             if (context.sha256 != admission['context_hash'] or profile['revision'] != admission['profile_revision'] or
                     skill['epoch'] != admission['skill_epoch']):
                 raise SkillError('预留之后上下文或授权已变化。')
@@ -313,7 +344,7 @@ class SkillRuntime:
                     skill['epoch'] == admission['skill_epoch'])
 
     def publish_default(self, *args, **kwargs):
-        raise SkillError('默认发布需要 M5a 的适用评价证据与发布校验器；实验完成或模型自评不能替代。')
+        raise SkillError('默认发布必须使用 SkillPublication 的完整证据事务；直接声明评价通过或模型自评不能替代。')
 
     def checkpoint(self, call_id, *, owner, kind, payload):
         if kind not in ('output_chunk','output_checked','output_rejected','execution_link','workflow_scope','workflow_stale'):

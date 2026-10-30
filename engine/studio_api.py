@@ -38,6 +38,7 @@ from engine.detection_store import DetectionStore, ReportImport, SaveReport
 from engine.detection_comparison import ComparisonRequest
 from engine.detection_attempts import DetectionAttempts, CreateGroup, StartAttempt, FinishAttempt
 from engine.evaluation import EvaluationStore, Study, Outcome, ReadingReview, EvaluationBinding
+from engine.skill_publication import SkillPublication, PublicationDecision, WithdrawPublication
 
 
 class Command(Contract):
@@ -71,6 +72,7 @@ class Authorize(Contract):
     max_calls: Annotated[int, Field(ge=1, le=100)]
     max_input_tokens: Annotated[int, Field(ge=1, le=10000000)]
     confirmed: bool = False
+    release_id: Id | None = None
 
 
 class RunInput(Contract):
@@ -398,7 +400,28 @@ def studio_router(directory, library, policy):
         current = {skill.bundle_hash for skill in reg.skills}
         keys = [row['key'] for row in versions if row['skill_id'] in ids and row['bundle_hash'] in current]
         return {'profile_id': rt.authorize(reg, project_id=project_id, task_types=payload.task_types, models=[payload.model],
-            skill_keys=keys, max_calls=payload.max_calls, max_input_tokens=payload.max_input_tokens, confirmed=payload.confirmed)}
+            skill_keys=keys, max_calls=payload.max_calls, max_input_tokens=payload.max_input_tokens, confirmed=payload.confirmed,
+            release_id=payload.release_id)}
+
+    def publications(project_id):
+        project(project_id)
+        return SkillPublication(library(), runtime(), registry())
+
+    @router.get('/evaluations/{study_id}/publication')
+    def publication_status(project_id: str, study_id: str):
+        return publications(project_id).status(project_id, study_id)
+
+    @router.post('/evaluations/{study_id}/publication')
+    def publication_decision(project_id: str, study_id: str, payload: PublicationDecision):
+        return publications(project_id).decide(project_id, study_id, payload.model_dump())
+
+    @router.get('/default-releases')
+    def default_releases(project_id: str):
+        return publications(project_id).list(project_id)
+
+    @router.post('/default-releases/{release_id}/withdraw')
+    def withdraw_release(project_id: str, release_id: str, payload: WithdrawPublication):
+        return publications(project_id).withdraw(project_id, release_id, payload.model_dump())
 
     @router.post('/experiments/{profile_id}/stop')
     def stop_experiment(project_id: str, profile_id: str):

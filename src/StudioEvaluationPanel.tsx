@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
+import StudioPublicationPanel from "./StudioPublicationPanel";
 
 type Source = { document_id: string; version_id: string; title: string };
 type Profile = {
@@ -450,6 +451,12 @@ export default function StudioEvaluationPanel({
                 {report.configuration_usage.unknown_input_calls} 次。
               </p>
               <p>{report.configuration_usage.scope}</p>
+              <StudioPublicationPanel
+                key={JSON.stringify([study, report.counts])}
+                base={base}
+                study={study}
+                onBusy={setBusy}
+              />
               <label>
                 记录哪个样本
                 <select
