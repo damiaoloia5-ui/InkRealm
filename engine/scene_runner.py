@@ -28,6 +28,7 @@ class SceneRunRequest(Contract):
     bootstrap_budget: ContextBudget | None = None
     preference_genres: Annotated[list[Text],Field(max_length=64)] = Field(default_factory=list)
     voice_call_id: Id | None = None
+    preferences_enabled: bool = True
 
     @model_validator(mode='after')
     def mode(self):
@@ -66,7 +67,7 @@ class SceneRunner:
             estimate=len(outgoing.encoded.encode('utf-8'))
             if estimate>record['budget']['input_tokens']:
                 raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':record['budget']['input_tokens']})
-            record.update(request=request.model_dump(),skill_context=context.record,request_hash=outgoing.fingerprint,
+            record.update(request=request.model_dump(exclude={'preferences_enabled'} if request.preferences_enabled else set()),skill_context=context.record,request_hash=outgoing.fingerprint,
                           voice_scope_hash=voice_hash)
             record['budget']['estimated_input_tokens']=estimate
             encoded=canonical(record)
@@ -98,8 +99,9 @@ class SceneRunner:
         preferences=PreferenceStore(self.library).recall(project_id,{
             'entities':material['scene']['entity_ids'],'scenes':[reference['chapter']['id']],
             'genres':request.preference_genres})
-        preference_rules=(["以下写作偏好不能覆盖已确认事实和人物认知。"] if preferences['included'] else [])
-        preference_rules += [item['payload']['rule_text'] for item in preferences['included']]
+        applied_preferences = preferences['included'] if request.preferences_enabled else []
+        preference_rules=(["以下写作偏好不能覆盖已确认事实和人物认知。"] if applied_preferences else [])
+        preference_rules += [item['payload']['rule_text'] for item in applied_preferences]
         constraints = list(dict.fromkeys([*reference['protected_constraints'],*material['author_constraints'],*preference_rules]))
         inputs = SceneDraftInput.model_validate({'plan_version_id':reference['version_id'],
             'chapter':reference['chapter'],'direction':reference['direction'],'context_hash':digest(canonical(material)),
@@ -117,7 +119,7 @@ class SceneRunner:
         if PreferenceStore(self.library).recall(project_id,preferences['context'])!=preferences:
             raise RevisionConflict('准备期间作者偏好已变化，请重新准备。')
         record = {'kind':'scene_draft_run_v1','project_id':project_id,'branch_id':branch_id,
-            'request':request.model_dump(),'model':model,'mode':mode,'plan_reference':reference,
+            'request':request.model_dump(exclude={'preferences_enabled'} if request.preferences_enabled else set()),'model':model,'mode':mode,'plan_reference':reference,
             'readiness_snapshot':readiness,'context_pack':context.record if context else None,
             'preference_snapshot':preferences,
             'skill_context':skill_context.record,'request_hash':outgoing.fingerprint,

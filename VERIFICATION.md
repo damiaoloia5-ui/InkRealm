@@ -1,5 +1,13 @@
 # 设计包交付检查
 
+## M5a 作者偏好对照验证（2026-10-30）
+
+- 接续 776b7e9；固定同场景有/无偏好各一次、派发前绑定、不可交换的完整候选、失败与取消保留、匿名阅读和误用/修改用时记录。无库迁移或依赖新增。
+- 22 项场景/声音/偏好相关测试通过（52.034 秒）；最终偏好专项 7 项通过（17.457 秒）；最终完整回归 549 项通过（281.720 秒），日志 `.cache/m5-preference-focused.log`、`.cache/m5-preference-final-focused.log`、`.cache/m5-preference-full.log`。全量亦覆盖上一阶段新增混合体裁发布限制。
+- lint/typecheck/build 通过；创作室 JS 106.51 kB / gzip 29.22 kB。设计检查 73 份 Markdown、342 个本地链接、5 份契约、10 份 Skill、22 项拒绝用例通过；git diff --check 通过。
+- `tools/browser_preference_comparison.js` 三组流程通过：两种未生成条件取消且保留；匿名阅读隐藏管理、误用/用时、确认失效和丢失回执重试；刷新及 1440/720 布局。日志 `.cache/m5-preference-check.log`，已查看窄窗口截图。
+- 仅使用 `.cache/m5-preference-browser` 合成库；两条件的生成由离线模型夹具验证，浏览器验证保存结果后的阅读及取消。没有调用真实模型或得出真实偏好效果。功能边界见 [偏好对照](docs/55-m5-preference-comparison.md)。
+
 ## M5a 局部修订默认发布验证（2026-10-30）
 
 - 接续 d8956f7，新增限定作品/技能/模型/任务/体裁的发布、撤回及默认预算授权。无库迁移或新增依赖，原 V2 资料保持未跟踪。
