@@ -4,6 +4,7 @@ import { studioBase, type StudioState } from "./studio";
 import StudioLongformPhases from "./StudioLongformPhases";
 import LongformQueryExecution from "./LongformQueryExecution";
 import LongformWorkspaces from "./LongformWorkspaces";
+import LongformPhaseExecutions from "./LongformPhaseExecutions";
 
 type Plan = {
   request_id: string;
@@ -160,7 +161,7 @@ export default function StudioLongformEvaluation({
       {notice && <p role="status">{notice}</p>}
       {report && (
         <LongformWorkspaces
-          key={report.id}
+          key={`workspaces:${report.id}`}
           url={`${studioBase(state.project)}/longform-execution/${report.id}/workspaces`}
           onBusy={(value) => {
             setBusy(value);
@@ -177,6 +178,14 @@ export default function StudioLongformEvaluation({
           onBusy(value);
         }}
       />
+      {report && (
+        <LongformPhaseExecutions
+          key={`phase-executions:${report.id}`}
+          base={studioBase(state.project)}
+          study={report.id}
+          disabled={busy}
+        />
+      )}
       <fieldset disabled={busy}>
         <legend>固定验收计划</legend>
         <label>

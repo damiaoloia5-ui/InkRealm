@@ -56,6 +56,13 @@ from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
 from engine.research_cases import ResearchCases, CaseTask, AcceptCases, WithdrawCases
 
 
+from engine.longform_phase_calls import LongformPhaseCalls, PhaseBinding
+
+
+class PhaseConfirmation(Contract):
+    confirmed: bool
+
+
 class Command(Contract):
     arguments: dict
 
@@ -120,6 +127,7 @@ class Execute(RunInput):
     evaluation_binding: EvaluationBinding | None = None
     preference_binding: PreferenceComparisonBinding | None = None
     research_binding: PreferenceComparisonBinding | None = None
+    longform_binding: PhaseBinding | None = None
 
 
 def invoke(method, *args, **kwargs):
@@ -145,6 +153,21 @@ def studio_router(directory, library, policy, background_ticks=None):
             return cached_runtime
 
     def registry(): return SkillRegistry(Path(__file__).resolve().parents[1])
+
+    def phase_calls():return LongformPhaseCalls(library(),runtime(),registry(),policy)
+
+    @router.get('/longform-phase-options')
+    def phase_options(project_id:str,stage:str):
+        project(project_id)
+        return phase_calls().options(project_id,stage)
+
+    @router.post('/longform-evaluations/{study_id}/execution-configuration')
+    def freeze_phase_configuration(project_id:str,study_id:str,payload:PhaseConfirmation):
+        if policy is None:raise LibraryError('请先检查账户连接。')
+        return phase_calls().freeze(project_id,study_id,payload.confirmed)
+
+    @router.get('/longform-evaluations/{study_id}/executions')
+    def phase_executions(project_id:str,study_id:str):return phase_calls().report(project_id,study_id)
 
     from engine.zhuque_api import zhuque_router
     router.include_router(zhuque_router(directory,library,runtime))
@@ -862,7 +885,7 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.post('/runs/execute')
     def execute_run(project_id: str, payload: Execute):
         if not payload.confirmed: raise LibraryError('调用会使用连接账户的额度，请明确开始。')
-        if sum(v is not None for v in (payload.evaluation_binding,payload.preference_binding,payload.research_binding))>1:
+        if sum(v is not None for v in (payload.evaluation_binding,payload.preference_binding,payload.research_binding,payload.longform_binding))>1:
             raise LibraryError('同一次调用不能重复归入多种评估。')
         if policy is None: raise LibraryError('账户凭据存储不可用；请先检查连接。')
         service, scope = prepare(project_id, payload)
@@ -877,9 +900,16 @@ def studio_router(directory, library, policy, background_ticks=None):
             elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research'):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
-            if payload.evaluation_binding or payload.preference_binding or payload.research_binding:
+            with rt._transaction() as db:
+                already_bound=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='longform_phase_bound' AND json_extract(detail,'$.call_id')=?",(execution.call['id'],)).fetchone()
+            if already_bound and payload.longform_binding is None:
+                raise LibraryError('此调用已归入长稿阶段，重试不能移除其预算和执行约束。')
+            phase_bound = None
+            if payload.evaluation_binding or payload.preference_binding or payload.research_binding or payload.longform_binding:
                 try:
-                    if payload.evaluation_binding:
+                    if payload.longform_binding:
+                        phase_bound=phase_calls().bind(payload.longform_binding.model_dump(),execution,scope.record)
+                    elif payload.evaluation_binding:
                         evaluations(project_id).bind_generation(project_id,payload.evaluation_binding.model_dump(),execution.call['id'],scope.record)
                     elif payload.research_binding:
                         research_comparisons(project_id).bind(project_id,payload.research_binding.model_dump(),execution.call['id'],scope.record)
@@ -900,8 +930,11 @@ def studio_router(directory, library, policy, background_ticks=None):
                 active_calls.add(execution.call['id'])
             try:
                 yield canonical({'type': 'started', 'skill_call_id': execution.call['id']}) + '\n'
-                async with aclosing(execution.stream()) as stream:
+                source=phase_calls().stream(phase_bound,execution,scope.record) if phase_bound else execution.stream()
+                async with aclosing(source) as stream:
                     async for item in stream: yield canonical(item) + '\n'
+            except TimeoutError:
+                yield canonical({'type':'incomplete','skill_call_id':execution.call['id'],'message':'已达长稿阶段时间上限；保留当前结果和未知用量，不重发。'})+'\n'
             except (LibraryError, SkillError, AuthFailure) as exc:
                 yield canonical({'type': 'failed', 'skill_call_id': execution.call['id'], 'message': str(exc)}) + '\n'
             finally:

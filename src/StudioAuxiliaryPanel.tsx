@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
+import LongformPhaseBinding, {
+  type PhaseBinding,
+} from "./LongformPhaseBinding";
 import {
   command,
   defaultBudget,
@@ -46,6 +49,8 @@ export default function StudioAuxiliaryPanel({
   const [seed, setSeed] = useState("");
   const [audience, setAudience] = useState("");
   const [profile, setProfile] = useState("");
+  const [longformBinding, setLongformBinding] = useState<PhaseBinding>();
+  useEffect(() => setLongformBinding(undefined), [base, kind]);
   const [consent, setConsent] = useState(false);
   const [start, setStart] = useState(0);
   const [end, setEnd] = useState(1000);
@@ -272,6 +277,18 @@ export default function StudioAuxiliaryPanel({
           准备输入
         </button>
       </fieldset>
+      {kind === "memory" && (
+        <LongformPhaseBinding
+          key={`${base}:${kind}`}
+          base={base}
+          stage={kind}
+          disabled={busy}
+          onChange={(value) => {
+            setLongformBinding(value);
+            runKey.current = uid();
+          }}
+        />
+      )}
       <button
         disabled={busy || !prepared || !profile}
         onClick={() =>
@@ -293,6 +310,9 @@ export default function StudioAuxiliaryPanel({
                   scope_hash: prepared.scope_hash,
                   request_key: runKey.current,
                   confirmed: true,
+                  ...(kind === "memory" && longformBinding
+                    ? { longform_binding: longformBinding }
+                    : {}),
                 },
               );
             } finally {

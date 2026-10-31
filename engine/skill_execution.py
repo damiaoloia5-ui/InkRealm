@@ -78,6 +78,8 @@ class SkillExecution:
         self.estimated_input = estimated_input
         self.experimental = not json.loads(self.call['admission']).get('release_id')
         self.started = False
+        self.local_output_bytes = None
+        self.expected_connection = None
 
     def _output_limit(self):
         scope=json.loads(self.workflow_scope) if self.workflow_scope else {}
@@ -115,13 +117,14 @@ class SkillExecution:
         model_call = None
         dispatched = settled = model_started = False
         raw_parts = []
+        received_bytes = 0
         try:
             if self.scope_check:
                 self.scope_check()
                 self.runtime.checkpoint(self.call['id'],owner=owner,kind='workflow_scope',
                                         payload=json.loads(self.workflow_scope))
             model_call = ModelCall(self.policy,self.adapter,self.request,estimated_input_tokens=self.estimated_input,
-                                   request_key='skill-'+self.call['id'],output_limit=self._output_limit())
+                                   request_key='skill-'+self.call['id'],output_limit=self._output_limit(),expected_connection=self.expected_connection)
             self.runtime.checkpoint(self.call['id'],owner=owner,kind='execution_link',
                                     payload={'model_call_id':model_call.reservation['id'],
                                         'adapter_profile':model_call.adapter_profile,'wire_request_hash':model_call.request.fingerprint})
@@ -132,9 +135,13 @@ class SkillExecution:
                 model_started = True
                 async for item in events:
                     if item['type']=='delta':
-                        raw_parts.append(item['text'])
-                        self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_chunk',payload={'text':item['text']})
-                        yield {**item,'skill_call_id':self.call['id'],'experimental':self.experimental}
+                        text=item['text'];piece=text.encode('utf-8')
+                        exceeded=self.local_output_bytes is not None and received_bytes+len(piece)>self.local_output_bytes
+                        if exceeded:text=piece[:max(0,self.local_output_bytes-received_bytes)].decode('utf-8',errors='ignore')
+                        received_bytes+=len(text.encode('utf-8'));raw_parts.append(text)
+                        self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_chunk',payload={'text':text})
+                        yield {**item,'text':text,'skill_call_id':self.call['id'],'experimental':self.experimental}
+                        if exceeded:raise LibraryError('阶段输出达到本地上限，保留部分输出及未知用量，不重发。')
                         continue
                     proposal, state = None, item['outcome']
                     if state=='completed':

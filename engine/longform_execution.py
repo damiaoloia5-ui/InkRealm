@@ -124,16 +124,20 @@ class LongformExecution:
 
     def _usage(self, db, project, study):
         runs = self._latest(db, project, study)
+        from engine.longform_phase_calls import phase_usage
+        phases = phase_usage(db, study)
         # Imported results for executed queries are checked against these records, never counted twice.
         declarations = [json.loads(r['detail']) for r in db.execute(
             "SELECT detail FROM lifecycle_events WHERE kind='longform_query_outcome' AND entity=?", (study,))]
         declarations = [v for v in declarations if v['query_id'] not in runs]
         declarations += [json.loads(r['detail'])['request'] for r in db.execute(
-            "SELECT detail FROM lifecycle_events WHERE kind='longform_phase_outcome' AND entity=?", (study,))]
-        return runs, {'calls': sum(v['calls'] for v in declarations) + len(runs),
+            "SELECT detail FROM lifecycle_events WHERE kind='longform_phase_outcome' AND entity=?", (study,))
+            if json.loads(r['detail'])['slot'] not in phases['slots']]
+        return runs, {'calls': sum(v['calls'] for v in declarations) + len(runs) + phases['calls'],
             'input_reserved': sum(v['input_tokens'] or 0 for v in declarations) +
-                sum(max(v['estimated_input'], v.get('input_tokens') or 0) for v in runs.values()),
-            'seconds': sum(v['elapsed_seconds'] for v in declarations) + sum(v.get('elapsed_seconds', 0) for v in runs.values()),
+                sum(max(v['estimated_input'], v.get('input_tokens') or 0) for v in runs.values()) + phases['input_reserved'],
+            'seconds': sum(v['elapsed_seconds'] for v in declarations) + sum(v.get('elapsed_seconds', 0) for v in runs.values()) + phases['seconds'],
+            'phase_pending': phases['pending'],
             'unknown_declared_input': any(v['input_tokens'] is None and v['calls'] for v in declarations)}
 
     async def execute(self, project, study, raw):
@@ -154,7 +158,7 @@ class LongformExecution:
                 return runs[req.query_id]
             if db.execute("SELECT 1 FROM lifecycle_events WHERE kind='longform_query_outcome' AND entity=? AND json_extract(detail,'$.query_id')=?",
                           (study, req.query_id)).fetchone(): raise LibraryError('已有人工结果的查询不能补做一次较好的结果。')
-            if any(v['state'] in ('running', 'unknown') for v in runs.values()): raise LibraryError('本计划有运行中或未知查询，请先处理。')
+            if used['phase_pending'] or any(v['state'] in ('running', 'unknown') for v in runs.values()): raise LibraryError('本计划有运行中或未知调用，请先处理。')
             if (used['unknown_declared_input'] or used['calls'] >= config['max_calls'] or
                     used['input_reserved'] + scope['estimated_input'] > config['max_input_tokens'] or used['seconds'] >= config['max_seconds']):
                 raise LibraryError('长稿计划的共享预算不足或已有用量未知，尚未发送。')

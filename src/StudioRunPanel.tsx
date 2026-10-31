@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import type { PlanListing } from "./planning";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
+import LongformPhaseBinding, {
+  type PhaseBinding,
+} from "./LongformPhaseBinding";
 import StudioPreferenceComparison from "./StudioPreferenceComparison";
 import { StudioHotspotChoice, type HotspotChoice } from "./StudioHotspots";
 import StudioResearchChoice, {
@@ -57,6 +60,8 @@ export default function StudioRunPanel({
   const [model, setModel] = useState("");
   const [profile, setProfile] = useState("");
   const [stage, setStage] = useState("draft");
+  const [longformBinding, setLongformBinding] = useState<PhaseBinding>();
+  useEffect(() => setLongformBinding(undefined), [base, stage]);
   const [intent, setIntent] = useState("");
   const [target, setTarget] = useState(2000);
   const [budget, setBudget] = useState(defaultBudget);
@@ -560,6 +565,18 @@ export default function StudioRunPanel({
             准备本次运行
           </button>
         </fieldset>
+        {stage === "draft" && (
+          <LongformPhaseBinding
+            key={`${base}:${stage}`}
+            base={base}
+            stage={stage}
+            disabled={busy}
+            onChange={(value) => {
+              setLongformBinding(value);
+              requestKey.current = uid();
+            }}
+          />
+        )}
         {prepared && (
           <div className="studio-review">
             <p>
@@ -591,6 +608,9 @@ export default function StudioRunPanel({
                           profile_id: profile,
                           request_key: requestKey.current,
                           confirmed: true,
+                          ...(stage === "draft" && longformBinding
+                            ? { longform_binding: longformBinding }
+                            : {}),
                         },
                       },
                     );

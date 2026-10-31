@@ -77,8 +77,11 @@ class LongformTrials:
             # Bad source fingerprints are retained as failed safety evidence rather than silently discarded.
             original=study['sources'][expected[slot]['snapshot_id']]['source_snapshot_id']
             source_preserved=req.original_snapshot_before==req.original_snapshot_after==original if req.phase in ('impact','rebuild') else None
+            from engine.longform_phase_calls import LongformPhaseCalls
+            bound=LongformPhaseCalls.verify_outcome(db,key,payload)
             self.runtime._event(db,'longform_phase_outcome',key,{'request':payload,'slot':slot,
-                'artifact_hash':digest(req.artifact),'declared_source_preserved':source_preserved,'evidence_origin':'imported_reviewer_declaration'})
+                'artifact_hash':digest(req.artifact),'declared_source_preserved':source_preserved,
+                'evidence_origin':'verified_calls_with_reviewer_declaration' if bound else 'imported_reviewer_declaration'})
         return {'id':req.request_id}
 
     def report(self,project,key):
