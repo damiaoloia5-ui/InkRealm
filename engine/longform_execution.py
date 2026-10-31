@@ -44,6 +44,7 @@ class LongformExecution:
         connection = self.policy.connections.status()
         body = {'runner': PROFILE, 'prompt_hash': digest(PROMPT), 'context': 'formal-context-v1',
                 'model': model, 'output_tokens': min(output_tokens, 8192),
+                'local_output_bound': 'utf8_bytes',
                 'adapter_profile': connection.get('adapter_profile', 'chatgpt-subscription-text-v1')}
         return {**body, 'model_configuration_hash': digest(canonical(body))}
 
@@ -182,8 +183,11 @@ class LongformExecution:
             async with asyncio.timeout(remaining), aclosing(call.stream()) as events:
                 async for item in events:
                     if item['type'] == 'delta':
-                        value['output'] += item['text']
+                        remaining_bytes=scope['configuration']['output_tokens']-len(value['output'].encode('utf-8'))
+                        piece=item['text'].encode('utf-8')
+                        value['output'] += piece[:remaining_bytes].decode('utf-8',errors='ignore')
                         self._save(study, value)
+                        if len(piece)>remaining_bytes:raise LibraryError('本地输出已达预留上限，保留部分回答；结果与远端用量未知，不重发。')
                     else:
                         value['state'] = {'completed': 'completed', 'cancelled_before_dispatch': 'cancelled',
                             'outcome_unknown': 'unknown'}.get(item['outcome'], 'failed')

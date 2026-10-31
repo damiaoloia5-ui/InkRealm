@@ -4,6 +4,7 @@ from typing import Annotated
 from engine.memory_contract import Contract, Id, Text
 from engine.longform_execution import LongformExecution, QueryRun, ExecuteQuery
 from engine.longform_workspaces import LongformWorkspaces, CreateWorkspace, CopyWorkspace
+from engine.longform_selectors import LongformSelectors, QuerySelection
 
 
 class QueryConfiguration(Contract):
@@ -19,6 +20,14 @@ class AcknowledgeQuery(Contract):
 def longform_execution_router(library, runtime, policy):
     router=APIRouter(prefix='/longform-execution')
     def service(): return LongformExecution(library(),runtime(),policy)
+
+    @router.get('/{study_id}/options/{query_id}')
+    def query_options(project_id:str,study_id:str,query_id:str,memory_project_id:str|None=None):
+        return LongformSelectors(service()).options(project_id,study_id,query_id,memory_project_id)
+
+    @router.post('/{study_id}/selection')
+    def prepare_selection(project_id:str,study_id:str,request:QuerySelection):
+        return LongformSelectors(service()).prepare(project_id,study_id,request.model_dump())
 
     @router.get('/{study_id}/workspaces')
     def workspaces(project_id:str,study_id:str):

@@ -171,6 +171,7 @@ export default function StudioLongformEvaluation({
       <LongformQueryExecution
         base={studioBase(state.project)}
         study={report?.id}
+        queries={queries}
         onBusy={(value) => {
           setBusy(value);
           onBusy(value);

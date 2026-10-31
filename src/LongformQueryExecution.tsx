@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
+import LongformQuerySelector from "./LongformQuerySelector";
 
 type Run = {
   query_id: string;
@@ -42,10 +43,12 @@ export default function LongformQueryExecution({
   base,
   study,
   onBusy,
+  queries,
 }: {
   base: string;
   study?: string;
   onBusy: (v: boolean) => void;
+  queries: { id: string; question: string }[];
 }) {
   const [model, setModel] = useState("");
   const [limit, setLimit] = useState(6000);
@@ -161,67 +164,91 @@ export default function LongformQueryExecution({
         )}
       </fieldset>
       {study && (
+        <LongformQuerySelector
+          key={study}
+          url={`${endpoint}/${study}`}
+          queries={queries}
+          disabled={busy}
+          onChange={() => {
+            setRaw("");
+            changed();
+          }}
+          onBusy={(value) => {
+            setBusy(value);
+            onBusy(value);
+          }}
+          onPrepare={(value) => {
+            setRaw(JSON.stringify(value.request, null, 2));
+            setPrepared(value);
+            setConfirmed(false);
+          }}
+        />
+      )}
+      {study && (
         <fieldset disabled={busy}>
           <legend>准备并单次运行</legend>
-          <p>
-            粘贴查询上下文 JSON：query_id、memory_project_id、context。context
-            使用“记忆”页的上下文格式；scene.goal 必须为原问题，actions
-            为空，不允许提示答案或手选证据。
-          </p>
-          <label>
-            导入验收查询上下文
-            <input
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                changed();
-                if (file)
-                  void act(async () => {
-                    if (file.size > 1800000)
-                      throw new Error("上下文文件超过 1.8 MB。");
-                    const text = await file.text();
-                    const value: unknown = JSON.parse(text);
-                    if (
-                      !value ||
-                      typeof value !== "object" ||
-                      Array.isArray(value)
-                    )
-                      throw new Error("请选择上下文对象。");
-                    setRaw(text);
-                  });
-              }}
-            />
-          </label>
-          <label>
-            验收查询上下文
-            <textarea
-              rows={8}
-              value={raw}
-              onChange={(e) => {
-                setRaw(e.target.value);
-                changed();
-              }}
-            />
-          </label>
-          <button
-            disabled={!raw.trim()}
-            onClick={() =>
-              void act(async () => {
-                changed();
-                setPrepared(
-                  await api<Prepared>(
-                    `${endpoint}/${study}/prepare`,
-                    "POST",
-                    JSON.parse(raw),
-                  ),
-                );
-              })
-            }
-          >
-            准备长稿查询
-          </button>
+          <details>
+            <summary>高级：导入或检查查询上下文</summary>
+            <p>
+              粘贴查询上下文 JSON：query_id、memory_project_id、context。context
+              使用“记忆”页的上下文格式；scene.goal 必须为原问题，actions
+              为空，不允许提示答案或手选证据。
+            </p>
+            <label>
+              导入验收查询上下文
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  changed();
+                  if (file)
+                    void act(async () => {
+                      if (file.size > 1800000)
+                        throw new Error("上下文文件超过 1.8 MB。");
+                      const text = await file.text();
+                      const value: unknown = JSON.parse(text);
+                      if (
+                        !value ||
+                        typeof value !== "object" ||
+                        Array.isArray(value)
+                      )
+                        throw new Error("请选择上下文对象。");
+                      setRaw(text);
+                    });
+                }}
+              />
+            </label>
+            <label>
+              验收查询上下文
+              <textarea
+                rows={8}
+                value={raw}
+                onChange={(e) => {
+                  setRaw(e.target.value);
+                  changed();
+                }}
+              />
+            </label>
+            <button
+              disabled={!raw.trim()}
+              onClick={() =>
+                void act(async () => {
+                  changed();
+                  setPrepared(
+                    await api<Prepared>(
+                      `${endpoint}/${study}/prepare`,
+                      "POST",
+                      JSON.parse(raw),
+                    ),
+                  );
+                })
+              }
+            >
+              准备长稿查询
+            </button>
+          </details>
           {prepared && (
             <>
               <p>

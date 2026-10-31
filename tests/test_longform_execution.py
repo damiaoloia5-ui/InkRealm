@@ -148,6 +148,15 @@ class LongformExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.policy.sends,0)
         self.assertEqual(self.service.report(self.p,self.key)['runs'],[])
 
+    async def test_subscription_output_is_locally_bounded_without_claiming_complete(self):
+        self.freeze()
+        self.service.adapter=SubscriptionTextAdapter(transport=httpx.MockTransport(lambda request:httpx.Response(
+            200,headers={'content-type':'text/event-stream'},stream=StreamFixture('甲'*3000))))
+        with self.assertRaises(LibraryError):await self.service.execute(self.p,self.key,self.prepared())
+        run=self.service.report(self.p,self.key)['runs'][0]
+        self.assertEqual(run['state'],'unknown');self.assertEqual(len(run['output'].encode()),6000)
+        self.assertEqual(self.policy.state,'outcome_unknown');self.assertIsNone(run['input_tokens'])
+
     async def test_frozen_configuration_and_entire_source_must_match(self):
         self.freeze();bad=self.request();bad['context']['budget']['output_tokens']=5000
         with self.assertRaises(LibraryError):self.service.prepare(self.p,self.key,bad)
