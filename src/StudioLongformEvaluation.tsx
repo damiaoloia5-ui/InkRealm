@@ -3,6 +3,7 @@ import { api } from "./api";
 import { studioBase, type StudioState } from "./studio";
 import StudioLongformPhases from "./StudioLongformPhases";
 import LongformQueryExecution from "./LongformQueryExecution";
+import LongformWorkspaces from "./LongformWorkspaces";
 
 type Plan = {
   request_id: string;
@@ -157,6 +158,16 @@ export default function StudioLongformEvaluation({
       </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {report && (
+        <LongformWorkspaces
+          key={report.id}
+          url={`${studioBase(state.project)}/longform-execution/${report.id}/workspaces`}
+          onBusy={(value) => {
+            setBusy(value);
+            onBusy(value);
+          }}
+        />
+      )}
       <LongformQueryExecution
         base={studioBase(state.project)}
         study={report?.id}

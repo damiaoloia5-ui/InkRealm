@@ -3,6 +3,7 @@ from pydantic import Field
 from typing import Annotated
 from engine.memory_contract import Contract, Id, Text
 from engine.longform_execution import LongformExecution, QueryRun, ExecuteQuery
+from engine.longform_workspaces import LongformWorkspaces, CreateWorkspace, CopyWorkspace
 
 
 class QueryConfiguration(Contract):
@@ -18,6 +19,18 @@ class AcknowledgeQuery(Contract):
 def longform_execution_router(library, runtime, policy):
     router=APIRouter(prefix='/longform-execution')
     def service(): return LongformExecution(library(),runtime(),policy)
+
+    @router.get('/{study_id}/workspaces')
+    def workspaces(project_id:str,study_id:str):
+        return LongformWorkspaces(library(),runtime()).list(project_id,study_id)
+
+    @router.post('/{study_id}/workspaces')
+    def create_workspace(project_id:str,study_id:str,request:CreateWorkspace):
+        return LongformWorkspaces(library(),runtime()).create(project_id,study_id,request.model_dump())
+
+    @router.post('/{study_id}/workspaces/{workspace_id}/step')
+    def copy_workspace(project_id:str,study_id:str,workspace_id:str,request:CopyWorkspace):
+        return LongformWorkspaces(library(),runtime()).step(project_id,study_id,workspace_id,request.model_dump())
 
     @router.post('/configuration')
     def configuration(project_id:str, request:QueryConfiguration):
