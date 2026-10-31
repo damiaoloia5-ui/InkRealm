@@ -13,6 +13,12 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [maxCalls, setMaxCalls] = useState(10);
   const [budgetMode, setBudgetMode] = useState("subscription");
+  const [maxInput, setMaxInput] = useState(10000);
+  const [apiKey, setApiKey] = useState("");
+  const [apiLabel, setApiLabel] = useState("DeepSeek API");
+  const [apiConfirmed, setApiConfirmed] = useState(false);
+  const [apiRequest, setApiRequest] = useState(() => crypto.randomUUID());
+  const isApi = connection?.billing_route === "deepseek_api";
   const controller = useRef<AbortController | null>(null);
   const activeAccount = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -25,6 +31,9 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
               activeAccount.current = value.active_id;
               setModel("");
               setUsage(false);
+              setBudgetMode(
+                value.billing_route === "deepseek_api" ? "api" : "subscription",
+              );
               setOutput("");
               setStatus("未测试");
             }
@@ -51,13 +60,18 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
       if (activeAccount.current !== current.active_id) {
         activeAccount.current = current.active_id;
         setUsage(false);
+        setBudgetMode(
+          current.billing_route === "deepseek_api" ? "api" : "subscription",
+        );
         setOutput("");
         setStatus("未测试");
       }
       setConnection(current);
       setModel(current.models[0]?.id ?? "");
+      return true;
     } catch (e) {
       setError(String(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -109,23 +123,23 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           <X size={20} />
         </button>
         <span className="eyebrow">模型连接</span>
-        <h2 id="connection-title">
-          用你已有的订阅，
-          <br />
-          打开创作的下一步。
-        </h2>
+        <h2 id="connection-title">选择你的模型连接。</h2>
         <p className="muted">
-          通过官方页面授权，凭据由当前 Windows
-          用户加密保存。登录后仍需确认预算，再运行固定短测试。
+          ChatGPT 使用官方授权，也可单独添加 DeepSeek API。凭据由当前 Windows
+          用户加密保存，连接后先确认预算并运行短测试。
         </p>
         <div className="connection-route">
           <Link size={22} />
           <div>
-            <strong>ChatGPT 套餐连接</strong>
-            <span>官方 OAuth · 无 API 自动替代</span>
+            <strong>{isApi ? "DeepSeek API 连接" : "ChatGPT 套餐连接"}</strong>
+            <span>
+              {isApi
+                ? "独立 API 计费 · 官方端点"
+                : "官方 OAuth · 无 API 自动替代"}
+            </span>
           </div>
           <span className="pill">
-            {connection?.eligible ? "已授权" : "待验证"}
+            {connection?.eligible ? (isApi ? "密钥已保存" : "已授权") : "待验证"}
           </span>
         </div>
         <p className="connection-message" role="status">
@@ -190,6 +204,70 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
         <div className="small-rule" />
+        <details>
+          <summary>添加 DeepSeek API 连接</summary>
+          <fieldset disabled={running || busy}>
+            <label className="field-label">
+              连接名称
+              <input
+                aria-label="API 连接名称"
+                maxLength={80}
+                value={apiLabel}
+                onChange={(e) => {
+                  setApiLabel(e.target.value);
+                  setApiConfirmed(false);
+                  setApiRequest(crypto.randomUUID());
+                }}
+              />
+            </label>
+            <label className="field-label">
+              API 密钥
+              <input
+                aria-label="API 密钥"
+                type="password"
+                autoComplete="off"
+                maxLength={512}
+                value={apiKey}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  setApiConfirmed(false);
+                  setApiRequest(crypto.randomUUID());
+                }}
+              />
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={apiConfirmed}
+                onChange={(e) => setApiConfirmed(e.target.checked)}
+              />
+              <span>
+                我确认添加独立计费的 DeepSeek API 连接；后续仍需设置调用预算。
+              </span>
+            </label>
+            <button
+              className="outline full"
+              disabled={!apiConfirmed || !apiKey || !apiLabel.trim()}
+              onClick={() => {
+                void action("/connection/api", {
+                  api_key: apiKey,
+                  label: apiLabel,
+                  request_id: apiRequest,
+                  confirmed: apiConfirmed,
+                }).then((saved) => {
+                  if (saved) {
+                    setApiKey("");
+                    setApiConfirmed(false);
+                    setApiRequest(crypto.randomUUID());
+                  }
+                });
+              }}
+            >
+              加密保存 API 连接
+            </button>
+          </fieldset>
+        </details>
+        <div className="small-rule" />
         <div className="button-row">
           <strong>最小请求验证</strong>
           <button
@@ -224,8 +302,9 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
             disabled={running}
           />
           <span>
-            我理解这次短请求可能使用套餐内用量或
-            credits；实际归属以官方记录为准。
+            {isApi
+              ? "我理解 API 请求会使用独立付费额度，实际费用以 DeepSeek 官方记录为准。"
+              : "我理解这次短请求可能使用套餐内用量或 credits；实际归属以官方记录为准。"}
           </span>
         </label>
         <div className="small-rule" />
@@ -242,6 +321,18 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           />
         </label>
         <label className="field-label">
+          本轮输入预算（估算 token）
+          <input
+            aria-label="本轮输入预算"
+            type="number"
+            min={1}
+            max={10000000}
+            value={maxInput}
+            disabled={running || busy}
+            onChange={(e) => setMaxInput(Number(e.target.value))}
+          />
+        </label>
+        <label className="field-label">
           用量策略
           <select
             aria-label="用量策略"
@@ -249,8 +340,18 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
             disabled={running || busy}
             onChange={(e) => setBudgetMode(e.target.value)}
           >
-            <option value="subscription">订阅连接 · 可能使用 credits</option>
-            <option value="strict_plan_only">严格仅套餐 · 暂不支持派发</option>
+            {isApi ? (
+              <option value="api">API 独立计费</option>
+            ) : (
+              <>
+                <option value="subscription">
+                  订阅连接 · 可能使用 credits
+                </option>
+                <option value="strict_plan_only">
+                  严格仅套餐 · 暂不支持派发
+                </option>
+              </>
+            )}
           </select>
         </label>
         <button
@@ -259,14 +360,15 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
             !connection?.eligible ||
             busy ||
             running ||
-            (budgetMode === "subscription" && !usage)
+            (budgetMode !== "strict_plan_only" && !usage)
           }
           onClick={() =>
             void action("/connection/budget", {
               max_calls: maxCalls,
-              max_input_tokens: 10000,
+              max_input_tokens: maxInput,
               mode: budgetMode,
-              acknowledge_credits: usage,
+              acknowledge_credits: !isApi && usage,
+              acknowledge_api: isApi && usage,
             })
           }
         >
@@ -278,8 +380,9 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           {connection?.usage_policy?.configured
             ? `本轮已用或预留 ${connection.usage_policy.calls_used_or_reserved} / ${connection.usage_policy.max_calls} 次。`
             : "尚未设置本地预算。"}
-          输入预算为 10000 个估算
-          token；套餐余量和费用归属未知。严格仅套餐模式会暂停请求。
+          {isApi
+            ? " API 单次输出最多 8192 token，任务上限更小时按任务限制；账户余额和实际费用未知。"
+            : " 套餐余量和费用归属未知。严格仅套餐模式会暂停请求。"}
         </p>
         {connection?.usage_policy?.paused && (
           <p className="error-text" role="status">

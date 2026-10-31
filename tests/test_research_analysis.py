@@ -47,6 +47,13 @@ class ResearchAnalysisTests(unittest.TestCase):
         self.assertEqual(self.service.status(self.f.p)['jobs'][0]['state'],'paused');self.assertEqual(self.sent,[])
         self.now[0]+=61;self.policy.status=lambda:{'id':'another','revision':1};self.tick();self.assertEqual(self.sent,[])
 
+    def test_api_account_cannot_run_under_subscription_plan_consent(self):
+        self.save()
+        self.policy.status=lambda:{'id':'fixture-account','revision':1,'billing_route':'deepseek_api'}
+        self.tick()
+        job=self.service.status(self.f.p)['jobs'][0]
+        self.assertEqual(job['state'],'paused');self.assertIn('计费确认',job['reason']);self.assertEqual(self.sent,[])
+
     def test_disable_during_stream_retains_unusable_output_and_no_retry(self):
         self.save();self.tick(lambda:self.save(enabled=False))
         job=self.service.status(self.f.p)['jobs'][0];self.assertEqual(job['state'],'failed',job)

@@ -23,6 +23,8 @@ export type Connection = {
   models: { id: string; name: string }[];
   allocation: string;
   active_id?: string;
+  billing_route?: string;
+  adapter_profile?: string;
   profiles?: { id: string; label: string; state: string }[];
   usage_policy?: {
     configured: boolean;

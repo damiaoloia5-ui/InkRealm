@@ -79,6 +79,17 @@ class SkillExecution:
         self.experimental = not json.loads(self.call['admission']).get('release_id')
         self.started = False
 
+    def _output_limit(self):
+        scope=json.loads(self.workflow_scope) if self.workflow_scope else {}
+        budgets=[scope.get('budget',{}),scope.get('budget_request',{}),scope.get('options',{}).get('budget',{}),
+                 scope.get('basis',{}).get('task',{}).get('budget') or {}]
+        limits=[8192]
+        for budget in budgets:
+            for key in ('output_tokens','max_output_tokens'):
+                value=budget.get(key)
+                if type(value) is int and value>0:limits.append(value)
+        return min(limits)
+
     def _check(self, raw):
         scope = json.loads(self.scope)
         if 'research_input' in scope:
@@ -110,9 +121,10 @@ class SkillExecution:
                 self.runtime.checkpoint(self.call['id'],owner=owner,kind='workflow_scope',
                                         payload=json.loads(self.workflow_scope))
             model_call = ModelCall(self.policy,self.adapter,self.request,estimated_input_tokens=self.estimated_input,
-                                   request_key='skill-'+self.call['id'])
+                                   request_key='skill-'+self.call['id'],output_limit=self._output_limit())
             self.runtime.checkpoint(self.call['id'],owner=owner,kind='execution_link',
-                                    payload={'model_call_id':model_call.reservation['id']})
+                                    payload={'model_call_id':model_call.reservation['id'],
+                                        'adapter_profile':model_call.adapter_profile,'wire_request_hash':model_call.request.fingerprint})
             if self.scope_check: self.scope_check()
             self.runtime.dispatch(self.registry,self.context,self.call['id'],owner=owner)
             dispatched = True

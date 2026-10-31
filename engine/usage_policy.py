@@ -13,23 +13,26 @@ class UsagePolicy:
         self.connections = connections
         self.vault = connections.vault
 
-    def configure(self, max_calls, max_input_tokens, mode, acknowledge_credits):
+    def configure(self, max_calls, max_input_tokens, mode, acknowledge_credits, acknowledge_api=False):
         if type(max_calls) is not int or not 1 <= max_calls <= 1000:
             raise AuthFailure('调用预算需要 1–1000 次。')
         if type(max_input_tokens) is not int or not 1 <= max_input_tokens <= 10_000_000:
             raise AuthFailure('输入预算需要 1–10000000 个估算 token。')
-        if mode not in ('subscription', 'strict_plan_only'):
+        if mode not in ('subscription', 'strict_plan_only', 'api'):
             raise AuthFailure('不支持的用量策略。')
         if mode == 'subscription' and acknowledge_credits is not True:
             raise AuthFailure('请明确确认套餐请求可能使用 credits。')
         with self.vault.transaction() as (state, save):
             profile = self.connections._profile(state)
+            is_api=profile.get('billing_route')=='deepseek_api'
+            if is_api!=(mode=='api'):raise AuthFailure('用量策略与当前连接的计费方式不一致。')
+            if is_api and acknowledge_api is not True:raise AuthFailure('请明确确认 API 请求会使用独立付费额度。')
             if self.connections._busy(state, profile['id']):
                 raise AuthFailure('连接仍有未结束请求，不能重置预算。')
             key = str(uuid.uuid4())
             state['budgets'][key] = {'id': key, 'connection_id': profile['id'], 'mode': mode,
                 'max_calls': max_calls, 'max_input_tokens': max_input_tokens, 'created_at': time.time(),
-                'acknowledge_credits': acknowledge_credits is True, 'paused': False}
+                'acknowledge_credits': acknowledge_credits is True, 'acknowledge_api':acknowledge_api is True, 'paused': False}
             profile['budget_id'] = key
             save(state)
         return self.status()
@@ -73,12 +76,15 @@ class UsagePolicy:
                     return {k: call[k] for k in ('id', 'state')}
             if budget['mode'] == 'strict_plan_only':
                 raise AuthFailure('尚无可验证的 credits 禁用保障，严格仅套餐模式暂停派发。')
-            if budget['paused'] or not budget['acknowledge_credits']:
+            is_api=profile.get('billing_route')=='deepseek_api'
+            if budget['paused'] or not budget.get('acknowledge_api' if is_api else 'acknowledge_credits'):
                 raise AuthFailure('此连接预算已暂停。')
             credential = profile.get('credential')
-            if (profile['state'] != 'authorized' or not credential or 'chatgpt.tokens.use.direct' not in credential['scopes']):
-                raise AuthFailure('此连接未获得可用的套餐推理授权。')
-            if credential['expires_at'] <= time.time() + 45:
+            if (profile['state'] != 'authorized' or not credential or
+                    (not is_api and 'chatgpt.tokens.use.direct' not in credential['scopes'])):
+                raise AuthFailure('此连接未获得可用的推理授权。')
+            if is_api and budget['mode']!='api':raise AuthFailure('当前连接缺少 API 计费确认。')
+            if not is_api and credential['expires_at'] <= time.time() + 45:
                 raise AuthFailure('请先查询模型以更新临近过期的连接。')
             if model not in [m['id'] for m in profile['models']]:
                 raise AuthFailure('请选择当前账户查询到的模型。')
@@ -93,6 +99,7 @@ class UsagePolicy:
             state['calls'][key] = {'id': key, 'connection_id': connection_id, 'connection_revision': revision,
                 'budget_id': budget['id'], 'model': model, 'input_hash': input_hash, 'binding': binding,
                 'estimated_input_tokens': estimated_input_tokens, 'request_key': request_key,
+                'billing_route':profile.get('billing_route','chatgpt_plan'),
                 'state': 'reserved', 'created_at': time.time(), 'usage': None, 'allocation': 'unknown', 'cost': None}
             save(state)
             return {'id': key, 'state': 'reserved'}
@@ -105,9 +112,13 @@ class UsagePolicy:
             profile = self.connections._profile(state, call['connection_id'])
             budget = state['budgets'][call['budget_id']]
             credential = profile.get('credential')
+            is_api=profile.get('billing_route')=='deepseek_api'
             if (state['active'] != profile['id'] or profile['revision'] != call['connection_revision'] or
-                    profile['state'] != 'authorized' or not credential or credential['expires_at'] <= time.time() or
-                    'chatgpt.tokens.use.direct' not in credential['scopes'] or budget['paused'] or budget['mode'] != 'subscription' or
+                    profile['state'] != 'authorized' or not credential or
+                    (not is_api and (credential['expires_at']<=time.time() or 'chatgpt.tokens.use.direct' not in credential['scopes'])) or
+                    budget['paused'] or budget['mode']!=('api' if is_api else 'subscription') or
+                    not budget.get('acknowledge_api' if is_api else 'acknowledge_credits') or
+                    call.get('billing_route','chatgpt_plan')!=profile.get('billing_route','chatgpt_plan') or
                     call['model'] not in [model['id'] for model in profile['models']]):
                 raise AuthFailure('连接或预算已变化，预留不可派发。')
             call['state'] = 'dispatched'

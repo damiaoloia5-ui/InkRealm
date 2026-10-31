@@ -20,7 +20,7 @@ class AnalysisPlan(Contract):
     connection_id: Annotated[str,Field(min_length=1,max_length=128)] = 'unselected'
     connection_revision: Annotated[int,Field(ge=0)] = 0
     question: Text = '研究选段中的行动、对话与情绪推进，保留适用条件和反例。'
-    mode: Literal['strict_plan_only','subscription'] = 'strict_plan_only'
+    mode: Literal['strict_plan_only','subscription','api'] = 'strict_plan_only'
     acknowledge_unattended_usage: bool = False
     max_calls: Annotated[int,Field(ge=1,le=100)] = 3
     max_input_tokens: Annotated[int,Field(ge=1,le=1000000)] = 150000
@@ -85,6 +85,8 @@ class ResearchAnalysis:
         connection=policy.connections.status()
         if connection.get('id')!=plan['connection_id'] or connection.get('revision')!=plan['connection_revision']:
             raise LibraryError('模型账户或连接版本变化，请重新确认计划。')
+        if (connection.get('billing_route')=='deepseek_api')!=(plan['mode']=='api'):
+            raise LibraryError('定期分析的计费确认与当前连接不一致，请重新确认。')
         status=policy.status()
         if plan['mode']=='strict_plan_only' and not status.get('strict_plan_supported'):
             raise LibraryError('当前账户没有可验证的严格套餐支出保障，自动分析暂停。')

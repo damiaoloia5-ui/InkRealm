@@ -121,6 +121,10 @@ def interrupted(category):
 
 
 class SubscriptionTextAdapter:
+    endpoint = RESOURCE + '/responses'
+    adapter_profile = 'chatgpt-subscription-text-v1'
+    request_type = TextRequest
+    failure = staticmethod(failure)
     def __init__(self, *, transport=None, timeout_seconds=120, max_output_chars=30000):
         if not 0 < timeout_seconds <= 600 or not 1 <= max_output_chars <= 200000:
             raise ValueError('Invalid local stream limits')
@@ -130,14 +134,14 @@ class SubscriptionTextAdapter:
 
     async def stream(self, request, access_token):
         # Revalidate even when a caller constructed the dataclass directly.
-        request = TextRequest.create(request.body)
+        request = self.request_type.create(request.body)
         request_id = None
         size = 0
         fragments = []
         try:
             async with asyncio.timeout(self.timeout_seconds), httpx.AsyncClient(
                     timeout=30, follow_redirects=False, transport=self.transport) as client:
-                async with client.stream('POST', RESOURCE + '/responses', json=request.body,
+                async with client.stream('POST', self.endpoint, json=request.body,
                         headers={'Authorization': 'Bearer ' + access_token, 'Accept': 'text/event-stream'}) as response:
                     request_id = machine_string(response.headers.get('x-request-id'))
                     if response.status_code != 200:
@@ -153,7 +157,7 @@ class SubscriptionTextAdapter:
                             data = None
                         shape = ('oversize' if raw is None else 'error_object' if isinstance(data, dict) and isinstance(data.get('error'), dict)
                                  else 'detail' if isinstance(data, dict) and 'detail' in data else 'other')
-                        yield {**failure(data.get('error') if isinstance(data, dict) else None, response.status_code, shape),
+                        yield {**self.failure(data.get('error') if isinstance(data, dict) else None, response.status_code, shape),
                                'http_request_id': request_id}
                         return
                     if response.headers.get('content-type', '').split(';')[0].strip().lower() != 'text/event-stream':
@@ -178,7 +182,7 @@ class SubscriptionTextAdapter:
                                 yield {**interrupted('local_output_limit'), 'http_request_id': request_id}
                                 return
                         elif kind.startswith('response.refusal.'):
-                            yield {**failure({'code': 'refusal'}), 'category': 'refusal', 'http_request_id': request_id}
+                            yield {**self.failure({'code': 'refusal'}), 'category': 'refusal', 'http_request_id': request_id}
                             return
                         elif kind == 'response.output_item.added':
                             item = data.get('item')
@@ -199,7 +203,7 @@ class SubscriptionTextAdapter:
                                     if not isinstance(item, dict) or item.get('type') not in ('message', 'reasoning'):
                                         raise StreamProtocolError('unsupported_output')
                                     if any(part.get('type') == 'refusal' for part in item.get('content', []) if isinstance(part, dict)):
-                                        yield {**failure({'code': 'refusal'}), **details, 'category': 'refusal'}
+                                        yield {**self.failure({'code': 'refusal'}), **details, 'category': 'refusal'}
                                         return
                                     if item['type'] == 'message':
                                         for part in item.get('content', []):
@@ -210,13 +214,13 @@ class SubscriptionTextAdapter:
                                     raise StreamProtocolError('text_mismatch')
                                 yield {'type': 'completed', 'outcome': 'completed', 'pause': False, **details}
                             elif kind == 'response.failed':
-                                yield {**failure(result.get('error')), **details}
+                                yield {**self.failure(result.get('error')), **details}
                             else:
                                 yield {'type': 'incomplete', 'outcome': 'incomplete', 'pause': False, **details,
                                        'category': 'provider_incomplete', 'message': '服务确认生成未完成，候选不可作为完整结果接受。'}
                             return
                         elif kind == 'error':
-                            yield {**failure(data.get('error') or data), 'http_request_id': request_id}
+                            yield {**self.failure(data.get('error') or data), 'http_request_id': request_id}
                             return
             yield {**interrupted('early_eof'), 'http_request_id': request_id}
         except (httpx.HTTPError, TimeoutError, ValueError, UnicodeError, TypeError, RecursionError):
@@ -225,10 +229,20 @@ class SubscriptionTextAdapter:
 
 class ModelCall:
     """One reservation, one dispatch; persist a terminal before publishing it to the UI."""
-    def __init__(self, policy, adapter, request, *, estimated_input_tokens, request_key):
+    def __init__(self, policy, adapter, request, *, estimated_input_tokens, request_key, output_limit=8192):
         self.policy, self.adapter = policy, adapter
         self.request = TextRequest.create(request.body)
         current = policy.connections.status()
+        if current.get('billing_route')=='deepseek_api':
+            from engine.deepseek_adapter import DeepSeekTextAdapter, DeepSeekRequest
+            if not isinstance(adapter,SubscriptionTextAdapter):raise AuthFailure('API 连接缺少匹配的文本适配器。')
+            if type(estimated_input_tokens) is not int or estimated_input_tokens<len(self.request.encoded.encode('utf-8')):
+                raise AuthFailure('API 输入估算未覆盖完整请求，未预留或派发。')
+            self.adapter=DeepSeekTextAdapter(transport=adapter.transport,timeout_seconds=adapter.timeout_seconds,max_output_chars=adapter.max_output_chars)
+            self.request=DeepSeekRequest.from_text(self.request,output_limit)
+        elif getattr(adapter,'adapter_profile','chatgpt-subscription-text-v1')!='chatgpt-subscription-text-v1':
+            raise AuthFailure('连接与请求适配器不匹配，未派发。')
+        self.adapter_profile=getattr(self.adapter,'adapter_profile','chatgpt-subscription-text-v1')
         self.reservation = policy.reserve(connection_id=current.get('id'), revision=current.get('revision'),
             model=self.request.body['model'], input_hash=self.request.fingerprint,
             estimated_input_tokens=estimated_input_tokens, request_key=request_key)

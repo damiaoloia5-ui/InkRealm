@@ -7,13 +7,15 @@ import uuid
 from engine.connection_provider import OpenAISubscriptionProvider, RefreshFailure, TERMINAL_REFRESH, validate_credentials
 from engine.credential_vault import VaultFailure
 from engine.subscription import AuthFailure
+from engine.deepseek_provider import DeepSeekProvider, ADAPTER_PROFILE, validate_api_key
 
 
 class ConnectionManager:
-    def __init__(self, vault, redirect_uri, *, provider=None, host_id=None):
+    def __init__(self, vault, redirect_uri, *, provider=None, api_provider=None, host_id=None):
         self.vault = vault
         self.redirect_uri = redirect_uri
         self.provider = provider or OpenAISubscriptionProvider()
+        self.api_provider = api_provider or DeepSeekProvider()
         self.pending = None
         self.last_error = None
         self.pending_lock = threading.Lock()
@@ -30,6 +32,12 @@ class ConnectionManager:
 
     def _public(self, profile):
         credential = profile.get('credential')
+        if profile.get('billing_route')=='deepseek_api':
+            return {'id':profile['id'],'label':profile['label'],'revision':profile['revision'],'state':profile['state'],
+                'eligible':bool(credential and profile['state']=='authorized'),'eligibility_status':'unverified',
+                'models':copy.deepcopy(profile['models']) if credential else [],'message':profile['message'],
+                'billing_route':'deepseek_api','auth_mode':'api_key','adapter_profile':ADAPTER_PROFILE,
+                'allocation':'unknown','api_fallback':False,'remote_revocation':profile.get('remote_revocation','not_requested')}
         permission = bool(credential and 'chatgpt.tokens.use.direct' in credential['scopes'])
         state = profile['state']
         if state == 'authorized' and credential['expires_at'] <= time.time():
@@ -62,6 +70,8 @@ class ConnectionManager:
             raise AuthFailure('账户名称需要 1–80 个字符。')
         with self.pending_lock, self.vault.transaction() as (state, save):
             profile = None if new_account or not state['active'] and not profile_id else self._profile(state, profile_id)
+            if profile and profile.get('billing_route')=='deepseek_api':
+                profile=None  # An explicit ChatGPT login always creates a separate OAuth registration.
             if profile and self._busy(state, profile['id']):
                 raise AuthFailure('该连接仍有未结束请求，请先停止或确认中断。')
             registration = None
@@ -93,7 +103,7 @@ class ConnectionManager:
             if previous and previous['revision'] != pending['revision']:
                 raise AuthFailure('连接已变化，请重新授权。')
             key = pending['profile_id'] or str(uuid.uuid4())
-            if any(p['client_id'] == credential['client_id'] and p['id'] != key for p in state['profiles'].values()):
+            if any(p.get('client_id') == credential['client_id'] and p['id'] != key for p in state['profiles'].values()):
                 raise AuthFailure('该注册已保存，请选择已有账户重新授权。')
             if previous and (previous['subject'] != credential['subject'] or previous['client_id'] != credential['client_id']):
                 raise AuthFailure('身份与所选账户不符。')
@@ -118,6 +128,28 @@ class ConnectionManager:
             save(state)
             self.pending = None
 
+    def add_api(self,*,api_key,label,request_id,confirmed):
+        key=validate_api_key(api_key)
+        if confirmed is not True:raise AuthFailure('请确认这是独立计费的 DeepSeek API 连接。')
+        if not isinstance(label,str) or not 1<=len(label.strip())<=80:raise AuthFailure('账户名称需要 1–80 个字符。')
+        try:
+            if str(uuid.UUID(request_id))!=request_id:raise ValueError()
+        except (ValueError,TypeError,AttributeError):raise AuthFailure('连接请求标识无效。') from None
+        with self.pending_lock,self.vault.transaction() as (state,save):
+            old=state['profiles'].get(request_id)
+            if old:
+                if old.get('billing_route')!='deepseek_api' or old['label']!=label.strip() or old.get('credential')!={'access_token':key}:
+                    raise AuthFailure('该请求标识已用于不同连接，不能覆盖。')
+                return self._public(old)
+            if state['active'] and self._busy(state,state['active']):raise AuthFailure('当前连接仍有未结束请求，请先处理。')
+            if len(state['profiles'])>=100:raise AuthFailure('已保存连接达到当前版本上限。')
+            state['profiles'][request_id]={'id':request_id,'label':label.strip(),'revision':1,'models':[],
+                'billing_route':'deepseek_api','credential':{'access_token':key},'state':'authorized',
+                'message':'API 密钥已加密保存；请查询模型并确认独立计费预算，连接尚未实测。'}
+            state['active']=request_id;state['epoch']+=1;save(state)
+            self.pending=None;self.last_error=None
+        return self.status()
+
     def _busy(self, state, key):
         return any(c['connection_id'] == key and c['state'] in ('reserved', 'dispatched', 'outcome_unknown')
                    for c in state['calls'].values())
@@ -138,6 +170,10 @@ class ConnectionManager:
 
     def _fresh(self, state, profile, save):
         credential = profile.get('credential')
+        if profile.get('billing_route')=='deepseek_api':
+            if profile['state']!='authorized' or not credential:raise AuthFailure('请重新添加有效的 API 连接。')
+            validate_api_key(credential.get('access_token'))
+            return credential
         if (not credential or 'chatgpt.tokens.use.direct' not in credential['scopes'] or
                 profile['state'] not in ('authorized', 'expired')):
             raise AuthFailure('需要可用的套餐授权；不会切换 API。')
@@ -181,7 +217,8 @@ class ConnectionManager:
             profile = self._profile(state)
             credential = self._fresh(state, profile, save)
             try:
-                models = self.provider.list_models(copy.deepcopy(credential))
+                provider=self.api_provider if profile.get('billing_route')=='deepseek_api' else self.provider
+                models = provider.list_models(copy.deepcopy(credential))
                 if not isinstance(models, list) or len(models) > 500:
                     raise ValueError()
                 result = []
@@ -193,7 +230,7 @@ class ConnectionManager:
                     if model['id'] not in [m['id'] for m in result]:
                         result.append({'id': model['id'], 'name': model['name']})
             except Exception:
-                raise AuthFailure('模型目录查询失败；不会切换 API。') from None
+                raise AuthFailure('当前连接的模型目录查询失败，请检查账户或网络。') from None
             profile['models'] = result
             save(state)
             self.last_error = None
@@ -218,7 +255,7 @@ class ConnectionManager:
             self.last_error = None
             save(state)
             confirmed = False
-            if credential:
+            if credential and profile.get('billing_route')!='deepseek_api':
                 try:
                     confirmed = self.provider.revoke(copy.deepcopy(credential)) is True and not uncertain_rotation
                 except Exception:
@@ -228,4 +265,6 @@ class ConnectionManager:
             profile['state'] = 'disconnected'
             profile['remote_revocation'] = 'confirmed' if confirmed else 'unconfirmed'
             profile['message'] = '本地凭据已清除，远端会话已撤销。' if confirmed else '本地凭据已清除；远端撤销未确认，可在 ChatGPT 设置中断开应用。'
+            if profile.get('billing_route')=='deepseek_api':
+                profile['message']='本地 API 密钥已清除；需要停用远端密钥时，请在 DeepSeek 官方控制台撤销。'
             save(state)

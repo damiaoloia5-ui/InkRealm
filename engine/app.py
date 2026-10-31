@@ -55,6 +55,15 @@ class BudgetInput(BaseModel):
     max_input_tokens: int = Field(strict=True, ge=1, le=10000000)
     mode: str = 'subscription'
     acknowledge_credits: bool = False
+    acknowledge_api: bool = False
+
+
+class ApiConnectionInput(BaseModel):
+    # Never reflect the supplied secret in validation errors or public state.
+    api_key: str = Field(min_length=8,max_length=512,repr=False)
+    label: str = Field(min_length=1,max_length=80)
+    request_id: str = Field(min_length=36,max_length=36)
+    confirmed: bool = False
 
 
 class InterruptedInput(BaseModel):
@@ -142,6 +151,8 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
     async def skill_error(_request, exc):
         return JSONResponse({'detail':str(exc)},status_code=422)
 
+    from fastapi.exceptions import RequestValidationError
+    @app.exception_handler(RequestValidationError)
     @app.exception_handler(ValidationError)
     async def contract_error(_request, _exc):
         return JSONResponse({'detail':'操作字段未通过契约校验，请核对范围和预算。'}, status_code=422)
@@ -249,6 +260,12 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         subscription.select(payload.profile_id)
         return connection_status()
 
+    @app.post('/connection/api')
+    def add_api_connection(payload: ApiConnectionInput):
+        require_connections()
+        subscription.add_api(**payload.model_dump())
+        return connection_status()
+
     @app.post('/connection/budget')
     def configure_budget(payload: BudgetInput):
         require_connections()
@@ -268,22 +285,22 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         try:
             return subscription.list_models()
         except (AuthFailure, httpx.HTTPError, KeyError, ValueError):
-            raise HTTPException(502, '模型查询未成功。请核对授权或网络；不会切换 API。') from None
+            raise HTTPException(502, '当前连接的模型查询未成功。请核对账户授权或网络。') from None
 
     @app.post('/connection/probe')
     async def probe(payload: ProbeInput):
         require_connections()
         if not payload.acknowledge_usage:
-            raise HTTPException(422, '请确认测试可能使用套餐或 credits。')
+            raise HTTPException(422, '请确认测试会使用当前连接的用量或付费额度。')
         if app.state.probe_running:
             raise HTTPException(409, '已有连接测试正在进行。')
         current = subscription.status()
         if not current['eligible']:
-            raise HTTPException(409, '需要有效的套餐授权，不会切换 API。')
+            raise HTTPException(409, '需要当前连接的有效授权。')
         request = TextRequest.create({'model': payload.model,
             'input': [{'role': 'user', 'content': '只回复：墨境连接测试完成。'}], 'store': False, 'stream': True})
         call = ModelCall(usage_policy, SubscriptionTextAdapter(timeout_seconds=45, max_output_chars=2000),
-                         request, estimated_input_tokens=128, request_key=str(uuid.uuid4()))
+                         request, estimated_input_tokens=len(request.encoded.encode('utf-8')),request_key=str(uuid.uuid4()),output_limit=256)
         app.state.probe_running = True
 
         async def generate():

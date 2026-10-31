@@ -191,6 +191,7 @@ export default function StudioResearchAnalysis({
                 严格仅套餐：无支出保障时暂停
               </option>
               <option value="subscription">订阅调用：可能使用 credits</option>
+              <option value="api">API 调用：使用独立付费额度</option>
             </select>
           </label>
           {Object.entries({
