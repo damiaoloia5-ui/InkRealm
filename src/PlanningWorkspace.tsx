@@ -13,6 +13,7 @@ import {
   Save,
 } from "lucide-react";
 import { api } from "./api";
+import StudioCatalog from "./StudioCatalog";
 import PlanningLongform, { PlanningImpact } from "./PlanningLongform";
 import {
   emptyDirection,
@@ -380,17 +381,19 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
             <span className="eyebrow">你的故事</span>
             <h2>构思集</h2>
             <div className="planning-project-list">
-              {projects.map((book) => (
-                <button
-                  className={book.id === project?.id ? "selected" : ""}
-                  disabled={dirty || locked}
-                  key={book.id}
-                  onClick={() => void openProject(book)}
-                >
-                  <BookOpen size={17} />
-                  <span>{book.title}</span>
-                </button>
-              ))}
+              <StudioCatalog
+                items={projects}
+                selectedId={project?.id}
+                label="构思作品目录"
+                disabled={dirty || locked}
+                onSelect={(book) => void openProject(book)}
+                renderLabel={(book) => (
+                  <>
+                    <BookOpen size={17} />
+                    <span>{book.title}</span>
+                  </>
+                )}
+              />
             </div>
             <form onSubmit={(event) => void createProject(event)}>
               <label>
@@ -968,22 +971,33 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
               规划版本
             </h2>
             {listing?.versions.length ? (
-              [...listing.versions].reverse().map((item, index) => (
-                <button
-                  disabled={dirty || locked}
-                  key={item.id}
-                  className={item.id === version?.id ? "selected" : ""}
-                  onClick={() => void openVersion(item.id)}
-                >
-                  <span>
-                    版本 {listing.versions.length - index}
-                    {item.id === listing.state.version_id && <b> · 当前选用</b>}
-                  </span>
-                  <small>
-                    {new Date(item.created_at).toLocaleString("zh-CN")}
-                  </small>
-                </button>
-              ))
+              <StudioCatalog
+                key={project?.id}
+                items={[...listing.versions]
+                  .reverse()
+                  .map((item, index) => ({
+                    ...item,
+                    title: `版本 ${listing.versions.length - index}`,
+                    position: listing.versions.length - index,
+                  }))}
+                selectedId={version?.id}
+                label="规划版本目录"
+                disabled={dirty || locked}
+                onSelect={(item) => void openVersion(item.id)}
+                renderLabel={(item) => (
+                  <>
+                    <span>
+                      {item.title}
+                      {item.id === listing.state.version_id && (
+                        <b> · 当前选用</b>
+                      )}
+                    </span>
+                    <small>
+                      {new Date(item.created_at).toLocaleString("zh-CN")}
+                    </small>
+                  </>
+                )}
+              />
             ) : (
               <p>每次保存都会留下一份候选，旧版本始终保留。</p>
             )}

@@ -1,0 +1,30 @@
+.studio-catalog-items > button {
+  width: 100%;
+  margin: 5px 0;
+  justify-content: flex-start;
+  text-align: left;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.studio-catalog-items small {
+  display: block;
+  width: 100%;
+  opacity: 0.65;
+}
+.studio-catalog {
+  min-width: 0;
+}
+.studio-catalog p {
+  overflow-wrap: anywhere;
+}
+.studio-catalog-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 18px;
+}
+.studio-catalog-pages button {
+  flex: 1 1 75px;
+  width: auto;
+  font-size: 11px;
+}

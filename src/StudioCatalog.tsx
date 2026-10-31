@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 
+import "./catalog.css";
+
 const PAGE_SIZE = 40;
 
 export default function StudioCatalog<
