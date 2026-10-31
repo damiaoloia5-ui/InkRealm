@@ -84,6 +84,9 @@ export default function StudioRefinementPanel({
   const [title, setTitle] = useState("");
   const [pasted, setPasted] = useState("");
   const [source, setSource] = useState<Source>();
+  const [articleVersions, setArticleVersions] = useState<
+    { id: string; status: string }[]
+  >([]);
   const [textType, setTextType] = useState("essay");
   const [mode, setMode] = useState("preserve_style");
   const [goals, setGoals] = useState(
@@ -179,8 +182,17 @@ export default function StudioRefinementPanel({
       setBusy(false);
     }
   }
-  async function load(documentId: string) {
-    const value = await api<Source>(`${base}/documents/${documentId}/source`);
+  async function load(documentId: string, versionId?: string) {
+    const value = await api<Source>(
+      `${base}/documents/${documentId}/source${versionId ? `?version_id=${encodeURIComponent(versionId)}` : ""}`,
+    );
+    const versions =
+      value.document_kind === "article"
+        ? await api<{ versions: { id: string; status: string }[] }>(
+            `${base}/documents/${documentId}/article-versions`,
+          )
+        : { versions: [] };
+    setArticleVersions(versions.versions);
     setSource(value);
     setEvaluationBinding(undefined);
     setStart(0);
@@ -196,6 +208,15 @@ export default function StudioRefinementPanel({
     setSelection(undefined);
     setParent("");
     setMeaningCall("");
+    setMeaning(undefined);
+    setStage("refinement_review");
+    setSelectedIssues([]);
+    setSelectedPatches([]);
+    setRevisionCall("");
+    setConfirmed(false);
+    setResolutions({});
+    setNote("");
+    setNotice("");
   }
   async function restore(callId: string) {
     const result = await api<Result>(`${base}/runs/${callId}`);
@@ -204,6 +225,10 @@ export default function StudioRefinementPanel({
     )?.detail;
     if (!scope?.basis || !scope.stage)
       throw new Error("该运行不是精修工作流。");
+    const jobBasis = await api<{
+      payload: { document_id: string; source_version: string };
+    }>(`${base}/refinement-jobs/${scope.basis.job_id}`);
+    await load(jobBasis.payload.document_id, jobBasis.payload.source_version);
     setJob(scope.basis.job_id);
     setTextType(scope.basis.task.text_type);
     setParent(callId);
@@ -303,6 +328,35 @@ export default function StudioRefinementPanel({
       {source && (
         <fieldset disabled={busy}>
           <legend>固定精修任务</legend>
+          {source.document_kind === "article" && (
+            <label>
+              文章来源版本
+              <select
+                value={source.version_id}
+                onChange={(e) =>
+                  void act(() => load(source.document_id, e.target.value))
+                }
+              >
+                {articleVersions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {
+                      (
+                        {
+                          original: "导入原稿",
+                          refined: "已接受局部精修",
+                          longform: "已接受整篇精修",
+                        } as Record<string, string>
+                      )[v.status]
+                    }{" "}
+                    · {v.id.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button onClick={() => void act(() => load(source.document_id))}>
+            读取最新已接受版本
+          </button>
           <pre className="studio-source">{source.text}</pre>
           <div className="studio-form-grid">
             <label>
@@ -843,7 +897,9 @@ export default function StudioRefinementPanel({
                 );
                 setConfirmed(false);
                 await onChanged();
-                setNotice("作者接受已记录，原稿仍完整保留。");
+                setNotice(
+                  "作者接受已记录，原稿仍完整保留。点击“读取最新已接受版本”可开始下一轮精修。",
+                );
               })
             }
           >

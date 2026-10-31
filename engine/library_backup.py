@@ -22,6 +22,7 @@ from engine.refinement_schema import REFINEMENT_DDL
 from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
 from engine.detection_attempt_schema import ATTEMPT_DDL
 from engine.longform_schema import LONGFORM_DDL, LONGFORM_BLOB_QUERY
+from engine.article_revision_schema import replace_version_table
 
 
 FORMAT_VERSION = 1
@@ -43,7 +44,7 @@ def _schema(db):
 def _database_info(path):
     with closing(_readonly(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
+        if version not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17):
             raise SchemaError('备份 schema 不受支持。')
         # Fail closed for added tables/config, including credential-bearing extensions.
         with closing(sqlite3.connect(':memory:')) as expected:
@@ -56,6 +57,7 @@ def _database_info(path):
                         + (DETECTION_DDL if version >= 14 else []) + (ATTEMPT_DDL if version >= 15 else [])
                         + (LONGFORM_DDL if version >= 16 else [])):
                 expected.execute(sql)
+            if version>=17:replace_version_table(expected)
             if _schema(db) != _schema(expected):
                 raise SchemaError('数据库结构与受支持版本不一致，拒绝打包或恢复。')
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or db.execute('PRAGMA foreign_key_check').fetchall():

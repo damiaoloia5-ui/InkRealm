@@ -7,7 +7,7 @@ from unittest.mock import patch
 import uuid
 
 from engine.documents import DocumentStore
-from engine.library import Library, LibraryError, RevisionConflict, SchemaError
+from engine.library import Library, LibraryError, RevisionConflict, SchemaError, SCHEMA_VERSION
 from engine.library_backup import create_backup, verify_backup, restore_backup
 from engine.longform_batch import LongformBatch, split_ranges
 from engine.memory_readiness import MemoryReadiness
@@ -179,7 +179,7 @@ class LongformBatchTests(unittest.TestCase):
     def test_backup_restore_retains_all_branch_history_and_raw_bytes(self):
         batch=self.create();self.edit(batch);self.review(batch,0)
         backup=self.root/'backup';create_backup(self.lib.directory,backup)
-        report=verify_backup(backup);self.assertEqual(report['schema_version'],16);self.assertEqual(report['longform_events'],2)
+        report=verify_backup(backup);self.assertEqual(report['schema_version'],SCHEMA_VERSION);self.assertEqual(report['longform_events'],2)
         restored=self.root/'restored';restore_backup(backup,restored);library=Library(restored)
         self.assertEqual(LongformBatch(library).get(self.project,batch),self.state(batch))
         self.assertEqual(LongformBatch(library).export(self.project,batch),self.service.export(self.project,batch))
@@ -189,6 +189,8 @@ class LongformBatchTests(unittest.TestCase):
 
     def test_v15_requires_explicit_upgrade_and_verified_preupgrade_snapshot(self):
         with self.lib.connection() as db:
+            from tests.article_schema_fixture import restore_v16_version_table
+            restore_v16_version_table(db)
             for table in ('longform_acceptances','longform_outputs','longform_events','longform_sources','longform_batches'):db.execute('DROP TABLE '+table)
             db.execute('PRAGMA user_version=15')
         with self.assertRaises(SchemaError):Library(self.lib.directory)

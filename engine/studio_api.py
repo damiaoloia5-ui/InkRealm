@@ -524,8 +524,13 @@ def studio_router(directory, library, policy, background_ticks=None):
         if chapter:
             version_id = lib.acceptance_state(project_id, chapter['id'])['current_version']
             if not version_id: raise LibraryError('章节还没有已接受正文。')
-        else: version_id = store.article(project_id, document_id)['version_id']
+        else:
+            with lib.connection() as db:version_id=store.current_article(db,project_id,document_id)
         return {**store.source(project_id, document_id, version_id), 'document_id': document_id, 'version_id': version_id}
+
+    @router.get('/documents/{document_id}/article-versions')
+    def article_versions(project_id: str, document_id: str):
+        return DocumentStore(library()).article_versions(project_id,document_id)
 
     @router.get('/refinement-jobs/{job_id}')
     def refinement_job_state(project_id: str, job_id: str):

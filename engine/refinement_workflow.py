@@ -185,6 +185,10 @@ class RefinementWorkflow:
                 # Use the same connection by delegating through the nested-write guard below.
                 raise LibraryError('小说精修请使用章节专用接受入口。')
             db.execute('INSERT INTO refinement_acceptances VALUES (?,?,?,?,?,?)', (request_id, project_id, candidate_id, fingerprint, canonical(review), datetime.now(timezone.utc).isoformat()))
+            from engine.article_revision_schema import record_article_version
+            document=candidate['payload']['scope']['basis']['task']['document_id']
+            record_article_version(db,project_id,document,candidate_id,candidate['content_hash'],'refined')
+            db.execute('UPDATE text_documents SET active_revision=active_revision+1 WHERE project_id=? AND id=?',(project_id,document))
             return dict(db.execute('SELECT * FROM refinement_acceptances WHERE request_id=?', (request_id,)).fetchone())
 
     def accept_chapter(self, project_id, chapter_id, version_id, **arguments):

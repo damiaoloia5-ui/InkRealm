@@ -239,13 +239,10 @@ class LongformBatch:
                     'ON h.project_id=c.project_id AND h.chapter_id=c.id WHERE c.project_id=? AND h.version_id IS NOT NULL ORDER BY c.position',(project,)):
                 source=self.documents._source(db,project,row['document_id'],row['version_id'])
                 result.append({**dict(row),'document_kind':'chapter','source_hash':source['source_hash']})
-            for row in db.execute('SELECT d.id AS document_id,d.title,v.id AS version_id,v.content_hash AS source_hash '
+            for row in db.execute('SELECT d.id AS document_id,d.title,v.id AS version_id,v.content_hash AS source_hash,v.status '
                     'FROM text_documents d JOIN document_versions v ON v.project_id=d.project_id AND v.document_id=d.id WHERE d.project_id=?',(project,)):
-                result.append({**dict(row),'document_kind':'article'})
-            for row in db.execute('SELECT o.document_id,d.title,o.id AS version_id,o.content_hash AS source_hash FROM longform_outputs o '
-                    'JOIN longform_acceptances a ON a.batch_id=o.batch_id JOIN text_documents d ON d.id=o.document_id '
-                    'WHERE o.project_id=? AND o.chapter_id IS NULL ORDER BY a.rowid',(project,)):
-                result.append({**dict(row),'title':row['title']+'（批次接受稿）','document_kind':'article'})
+                label={'original':'原稿','refined':'局部精修接受稿','longform':'批次接受稿'}[row['status']]
+                result.append({**dict(row),'title':row['title']+'（'+label+'）','document_kind':'article'})
             return result
 
     def block(self,project,batch_id,block_id):
@@ -391,6 +388,8 @@ class LongformBatch:
                         digest(canonical([req.request_id,doc]))[:32],True,batch_guard=guard,_db=db)
                     current_revision=receipt['revision']
                 else:
+                    from engine.article_revision_schema import record_article_version
+                    record_article_version(db,project,doc,output_id,content_hash,'longform')
                     db.execute('UPDATE text_documents SET active_revision=active_revision+1 WHERE project_id=? AND id=?',(project,doc))
                 outputs.append({'document_id':doc,'version_id':output_id,'content_hash':content_hash,'unchanged':False})
             receipt={'batch_id':batch_id,'request_id':req.request_id,'outputs':outputs,'assembly_hash':state['assembly_hash'],

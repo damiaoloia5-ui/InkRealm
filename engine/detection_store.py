@@ -76,15 +76,7 @@ class DetectionStore:
                                  (project_id, source['chapter_id'])).fetchone()
             current_id = current['version_id'] if current else None
         else:
-            current = db.execute('SELECT r.id FROM refinement_acceptances a JOIN refinement_candidates r ON r.id=a.candidate_id '
-                                 'JOIN refinement_jobs j ON j.id=r.job_id WHERE a.project_id=? AND j.article_document_id=? '
-                                 'ORDER BY a.rowid DESC LIMIT 1', (project_id, document_id)).fetchone()
-            if current:
-                current_id = current['id']
-            else:
-                original = db.execute('SELECT id FROM document_versions WHERE project_id=? AND document_id=?',
-                                      (project_id, document_id)).fetchone()
-                current_id = original['id'] if original else None
+            current_id=DocumentStore(self.library).current_article(db,project_id,document_id)
         return {**source, 'current_version_id': current_id}
 
     def sources(self, project_id):
@@ -92,7 +84,7 @@ class DetectionStore:
             self.library.project(db, project_id)
             rows = db.execute("SELECT c.document_id,v.id AS version_id,c.title,'chapter' AS kind FROM chapters c "
                               'JOIN versions v ON v.chapter_id=c.id WHERE c.project_id=? UNION ALL '
-                              "SELECT d.id,v.id,d.title,'article' FROM text_documents d JOIN document_versions v ON v.document_id=d.id WHERE d.project_id=? UNION ALL "
+                              "SELECT d.id,v.id,d.title,'article' FROM text_documents d JOIN document_versions v ON v.document_id=d.id WHERE d.project_id=? UNION "
                               "SELECT d.id,r.id,d.title,'article' FROM text_documents d JOIN refinement_jobs j ON j.article_document_id=d.id "
                               'JOIN refinement_candidates r ON r.job_id=j.id WHERE d.project_id=? LIMIT 1001', (project_id,)*3).fetchall()
             if len(rows) > 1000:

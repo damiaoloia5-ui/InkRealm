@@ -64,7 +64,7 @@ class DocumentStore:
         row = db.execute('SELECT d.*,i.original_hash,i.text_hash,i.metadata,v.id AS version_id '
                          'FROM text_documents d JOIN document_imports i ON i.project_id=d.project_id AND i.document_id=d.id '
                          'JOIN document_versions v ON v.project_id=d.project_id AND v.document_id=d.id AND v.import_id=i.id '
-                         'WHERE d.project_id=? AND d.id=?', (project_id, document_id)).fetchone()
+                         "WHERE d.project_id=? AND d.id=? AND v.status='original'", (project_id, document_id)).fetchone()
         if row is None:
             raise LibraryError('独立文章不属于该作品。')
         result = dict(row)
@@ -92,6 +92,20 @@ class DocumentStore:
         article = self.article(project_id, document_id)
         return self.library.read_blob(project_id, article['original_hash' if original else 'text_hash'])
 
+    def current_article(self,db,project_id,document_id):
+        self._article(db,project_id,document_id)
+        # Appended on acceptance in the same transaction; independent of system clock changes.
+        return db.execute('SELECT id FROM document_versions WHERE project_id=? AND document_id=? ORDER BY rowid DESC LIMIT 1',
+            (project_id,document_id)).fetchone()['id']
+
+    def article_versions(self,project_id,document_id):
+        with self.library.connection() as db:
+            db.execute('BEGIN')
+            current=self.current_article(db,project_id,document_id)
+            rows=db.execute('SELECT id,content_hash,status FROM document_versions WHERE project_id=? AND document_id=? ORDER BY rowid DESC',
+                (project_id,document_id)).fetchall()
+            return {'current_version_id':current,'versions':[dict(row) for row in rows]}
+
     def map_span(self, project_id, document_id, start, end):
         article = self.article(project_id, document_id)
         raw = self.library.read_blob(project_id, article['original_hash'])
@@ -118,10 +132,16 @@ class DocumentStore:
             self.library.read_blob(project_id, imported['original_hash'])
             row = db.execute('SELECT * FROM document_versions WHERE project_id=? AND document_id=? AND id=?',
                              (project_id, document_id, version_id)).fetchone()
-            if row is None:
-                row=db.execute('SELECT o.* FROM longform_outputs o JOIN longform_acceptances a ON a.batch_id=o.batch_id '
-                    'WHERE o.project_id=? AND o.document_id=? AND o.id=? AND o.chapter_id IS NULL',
-                    (project_id,document_id,version_id)).fetchone()
+            if row and row['status']!='original':
+                if row['status']=='refined':
+                    origin=db.execute('SELECT r.content_hash FROM refinement_candidates r JOIN refinement_jobs j ON j.id=r.job_id '
+                        'JOIN refinement_acceptances a ON a.candidate_id=r.id WHERE r.project_id=? AND j.article_document_id=? AND r.id=?',
+                        (project_id,document_id,version_id)).fetchone()
+                else:
+                    origin=db.execute('SELECT o.content_hash FROM longform_outputs o JOIN longform_acceptances a ON a.batch_id=o.batch_id '
+                        'WHERE o.project_id=? AND o.document_id=? AND o.id=? AND o.chapter_id IS NULL',
+                        (project_id,document_id,version_id)).fetchone()
+                if origin is None or origin['content_hash']!=row['content_hash']:raise IntegrityError('文章版本索引与作者接受记录不一致。')
             kind, chapter_id, revision = 'article', None, article['active_revision']
         else:
             chapter = db.execute('SELECT * FROM chapters WHERE project_id=? AND document_id=?',
