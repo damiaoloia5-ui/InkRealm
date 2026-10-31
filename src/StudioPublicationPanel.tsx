@@ -5,7 +5,12 @@ import { uid } from "./studio";
 export type DefaultRelease = {
   id: string;
   active: boolean;
-  scope: { model: string; task_type: string; text_types: string[] };
+  scope: {
+    model: string;
+    task_type: string;
+    text_types: string[];
+    plan_version_ids?: string[];
+  };
 };
 type Status = {
   eligible: boolean;
@@ -85,6 +90,8 @@ export default function StudioPublicationPanel({
               <p>
                 仅本作品 · {status.scope.model} · {status.scope.task_type} ·{" "}
                 {status.scope.text_types.join(" / ")}
+                {status.scope.plan_version_ids &&
+                  ` · 仅规划版本 ${status.scope.plan_version_ids.map((id) => id.slice(0, 12)).join(" / ")}`}
                 。不扩展为其他模型或体裁已验证。
               </p>
             )}
@@ -182,12 +189,14 @@ export function DefaultReleaseSelector({
   base,
   task,
   textType,
+  planVersion,
   disabled,
   onSelect,
 }: {
   base: string;
   task: string;
   textType: string;
+  planVersion?: string;
   disabled: boolean;
   onSelect: (release: DefaultRelease) => Promise<void>;
 }) {
@@ -211,7 +220,9 @@ export function DefaultReleaseSelector({
     (r) =>
       r.active &&
       r.scope.task_type === task &&
-      r.scope.text_types.includes(textType),
+      r.scope.text_types.includes(textType) &&
+      (task !== "scene_draft" ||
+        (!!planVersion && !!r.scope.plan_version_ids?.includes(planVersion))),
   );
   const chosen = options.find((r) => r.id === selected);
   return (

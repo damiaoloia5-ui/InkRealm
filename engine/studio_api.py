@@ -901,9 +901,11 @@ def studio_router(directory, library, policy, background_ticks=None):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
             with rt._transaction() as db:
-                already_bound=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='longform_phase_bound' AND json_extract(detail,'$.call_id')=?",(execution.call['id'],)).fetchone()
-            if already_bound and payload.longform_binding is None:
-                raise LibraryError('此调用已归入长稿阶段，重试不能移除其预算和执行约束。')
+                bound_kinds={row['kind'] for row in db.execute("SELECT kind FROM lifecycle_events WHERE kind IN ('longform_phase_bound','evaluation_bound','preference_compare_bound','research_compare_bound') AND json_extract(detail,'$.call_id')=?",(execution.call['id'],))}
+            expected_kind=('longform_phase_bound' if payload.longform_binding else 'evaluation_bound' if payload.evaluation_binding
+                else 'preference_compare_bound' if payload.preference_binding else 'research_compare_bound' if payload.research_binding else None)
+            if bound_kinds-{expected_kind}:
+                raise LibraryError('此调用已归入固定评估，重试不能移除或替换其归属及执行约束。')
             phase_bound = None
             if payload.evaluation_binding or payload.preference_binding or payload.research_binding or payload.longform_binding:
                 try:

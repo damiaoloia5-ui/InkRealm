@@ -227,9 +227,11 @@ class SkillRuntime:
     def _release_context(self, db, config, context):
         if config.get('release_id'):
             scope = self._release(db, config['release_id'])['scope']
-            if (context.record['inputs'].get('text_type') not in scope['text_types'] or
+            compatible=(context.record['inputs'].get('plan_version_id') in scope.get('plan_version_ids',[]) if scope['task_type']=='scene_draft'
+                else context.record['inputs'].get('text_type') in scope['text_types'])
+            if (not compatible or
                 context.record['catalog_hash'] != scope['catalog_hash'] or context.record['sources_hash'] != scope['sources_hash']):
-                raise SkillError('体裁或技能资产不在这份默认发布证据范围内。')
+                raise SkillError('规划版本、体裁或技能资产不在这份默认发布证据范围内。')
 
     def reserve(self, registry, context, *, profile_id, project_id, model, run_id, request_key, estimated_input):
         registry.verify_current(context)

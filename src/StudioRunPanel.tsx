@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import type { PlanListing } from "./planning";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
+import StudioEvaluationBinding, {
+  type BoundEvaluation,
+} from "./StudioEvaluationBinding";
+import { DefaultReleaseSelector } from "./StudioPublicationPanel";
 import LongformPhaseBinding, {
   type PhaseBinding,
 } from "./LongformPhaseBinding";
@@ -16,6 +20,7 @@ import {
   studioBase,
   uid,
   type Chapter,
+  type ChapterState,
   type StudioState,
 } from "./studio";
 
@@ -62,6 +67,32 @@ export default function StudioRunPanel({
   const [stage, setStage] = useState("draft");
   const [longformBinding, setLongformBinding] = useState<PhaseBinding>();
   useEffect(() => setLongformBinding(undefined), [base, stage]);
+  const [evaluationBinding, setEvaluationBinding] = useState<BoundEvaluation>();
+  const [evaluationSource, setEvaluationSource] = useState<{
+    document_id: string;
+    version_id: string;
+  }>();
+  useEffect(() => {
+    let closed = false;
+    setEvaluationSource(undefined);
+    setEvaluationBinding(undefined);
+    if (chapter)
+      void api<ChapterState>(`${base}/chapters/${chapter.id}`)
+        .then((value) => {
+          if (!closed && value.acceptance.current_version)
+            setEvaluationSource({
+              document_id: chapter.document_id,
+              version_id: value.acceptance.current_version,
+            });
+        })
+        .catch((e) => {
+          if (!closed) setError(String(e));
+        });
+    return () => {
+      closed = true;
+    };
+  }, [base, chapter, state.memory.base_revision]);
+  useEffect(() => setEvaluationBinding(undefined), [stage]);
   const [intent, setIntent] = useState("");
   const [target, setTarget] = useState(2000);
   const [budget, setBudget] = useState(defaultBudget);
@@ -183,6 +214,7 @@ export default function StudioRunPanel({
             模型
             <select
               value={model}
+              disabled={!!evaluationBinding}
               onChange={(e) => {
                 setModel(e.target.value);
                 setPrepared(undefined);
@@ -200,6 +232,7 @@ export default function StudioRunPanel({
             实验授权
             <select
               value={profile}
+              disabled={!!evaluationBinding}
               onChange={(e) => setProfile(e.target.value)}
             >
               <option value="">选择本作品授权</option>
@@ -244,7 +277,7 @@ export default function StudioRunPanel({
             允许本作品在上述上限内使用所选模型进行声音、初稿、诊断和局部修订实验
           </label>
           <button
-            disabled={!model || !consent}
+            disabled={!model || !consent || !!evaluationBinding}
             onClick={() =>
               void act(async () => {
                 const value = await api<{ profile_id: string }>(
@@ -565,12 +598,63 @@ export default function StudioRunPanel({
             准备本次运行
           </button>
         </fieldset>
+        {stage === "draft" && evaluationSource && (
+          <StudioEvaluationBinding
+            key={`${evaluationSource.version_id}:${stage}`}
+            base={base}
+            source={evaluationSource}
+            task="scene_draft"
+            value={evaluationBinding}
+            disabled={busy || !!longformBinding}
+            onChange={(binding, fixedProfile, fixedModel) => {
+              setEvaluationBinding(binding);
+              setPrepared(undefined);
+              requestKey.current = uid();
+              if (binding && fixedProfile && fixedModel) {
+                setProfile(fixedProfile);
+                setModel(fixedModel);
+              }
+            }}
+          />
+        )}
+        {stage === "draft" && (
+          <DefaultReleaseSelector
+            base={base}
+            task="scene_draft"
+            textType="novel"
+            planVersion={plan?.state.selected?.id}
+            disabled={busy || !!evaluationBinding || !!longformBinding}
+            onSelect={(release) =>
+              act(async () => {
+                const result = await api<{ profile_id: string }>(
+                  `${base}/experiments`,
+                  "POST",
+                  {
+                    model: release.scope.model,
+                    task_types: ["scene_draft"],
+                    release_id: release.id,
+                    max_calls: 6,
+                    max_input_tokens: 300000,
+                    confirmed: true,
+                  },
+                );
+                await refresh();
+                setProfile(result.profile_id);
+                setModel(release.scope.model);
+                setPrepared(undefined);
+                setNotice(
+                  "已授权本作品及当前规划版本的默认初稿配置，尚未发送。",
+                );
+              })
+            }
+          />
+        )}
         {stage === "draft" && (
           <LongformPhaseBinding
             key={`${base}:${stage}`}
             base={base}
             stage={stage}
-            disabled={busy}
+            disabled={busy || !!evaluationBinding}
             onChange={(value) => {
               setLongformBinding(value);
               requestKey.current = uid();
@@ -608,6 +692,9 @@ export default function StudioRunPanel({
                           profile_id: profile,
                           request_key: requestKey.current,
                           confirmed: true,
+                          ...(stage === "draft" && evaluationBinding
+                            ? { evaluation_binding: evaluationBinding }
+                            : {}),
                           ...(stage === "draft" && longformBinding
                             ? { longform_binding: longformBinding }
                             : {}),

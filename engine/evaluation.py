@@ -90,6 +90,17 @@ class EvaluationStore:
         self.library, self.runtime = library, runtime
         self.sources = DetectionStore(library)
 
+    def _scene_source(self,study,sample,scope,*,current=False):
+        fixed=study.get('scene_sources',{}).get(sample['id'])
+        if (not fixed or scope.get('kind')!='scene_draft_run_v1' or scope.get('project_id')!=study['project_id'] or
+                scope.get('plan_reference',{}).get('chapter',{}).get('position')!=fixed['position']):
+            raise LibraryError('场景初稿与固定章节样本不一致。')
+        if current:
+            with self.library.connection() as manuscript:
+                row=manuscript.execute('SELECT c.position,h.version_id FROM chapters c LEFT JOIN chapter_heads h ON h.project_id=c.project_id AND h.chapter_id=c.id WHERE c.project_id=? AND c.id=?',(study['project_id'],fixed['chapter_id'])).fetchone()
+            if not row or row['position']!=fixed['position'] or row['version_id']!=sample['version_id']:
+                raise LibraryError('评估原稿或章位已变化，请另建评估计划。')
+
     def bind_generation(self, project, binding, call_id, scope):
         req=EvaluationBinding.model_validate(binding)
         with self.runtime._transaction() as db:
@@ -98,12 +109,15 @@ class EvaluationStore:
             if not sample or req.attempt>=study['request']['attempts_per_sample']:
                 raise LibraryError('生成不属于固定评估样本或次数范围。')
             basis=scope.get('basis',{})
-            if (scope.get('kind')!='refinement_run_v1' or scope.get('task_type')!=study['request']['task_type'] or
+            if study['request']['task_type']=='scene_draft':
+                self._scene_source(study,sample,scope,current=True)
+            elif (scope.get('kind')!='refinement_run_v1' or scope.get('task_type')!=study['request']['task_type'] or
                 basis.get('project_id')!=project or basis.get('task',{}).get('document_id')!=sample['document_id'] or
                 basis.get('task',{}).get('source_version')!=sample['version_id'] or
                 basis.get('source',{}).get('source_hash')!=study['sources'][sample['id']]['source_hash']):
                 raise LibraryError('生成任务或原稿与固定评估不一致。')
             wanted={**req.model_dump(),'call_id':call_id,'scope_hash':digest(canonical(scope))}
+            if study['request']['task_type']=='scene_draft':wanted['scene_plan_version_id']=scope['plan_reference']['version_id']
             for event in events:
                 if event['kind']=='evaluation_bound' and event['detail']['sample_id']==req.sample_id and event['detail']['attempt']==req.attempt:
                     if event['detail']!=wanted: raise RevisionConflict('这次评估尝试已绑定生成，不能重抽替换。')
@@ -119,7 +133,7 @@ class EvaluationStore:
                 admission['profile_revision']!=study['profile_revision'] or
                 admission['skill_epoch']!=study['configuration']['skill_epochs'].get(call['skill_key'])):
                 raise LibraryError('生成模型、技能或配置版本与固定评估不同。')
-            used=db.execute("SELECT 1 FROM lifecycle_events WHERE kind='evaluation_bound' AND json_extract(detail,'$.call_id')=?",(call_id,)).fetchone()
+            used=db.execute("SELECT 1 FROM lifecycle_events WHERE kind IN ('evaluation_bound','longform_phase_bound','preference_compare_bound','research_compare_bound') AND json_extract(detail,'$.call_id')=?",(call_id,)).fetchone()
             if used: raise LibraryError('同一调用不能重复归入不同评估尝试。')
             self.runtime._event(db,'evaluation_bound',req.study_id,wanted)
             return wanted
@@ -129,13 +143,19 @@ class EvaluationStore:
         request=outcome['request']; project=study['project_id']
         missing={'status':'unverified','call_id':None,'reason':'未取得匹配的生成记录，不能归因于指定技能。'}
         if request['status']!='completed': return missing
+        scene=study['request']['task_type']=='scene_draft'
         with self.library.connection() as library_db:
-            row=library_db.execute('SELECT call_id,content_hash,payload FROM refinement_candidates WHERE project_id=? AND id=?',
+            row=library_db.execute('SELECT * FROM scene_candidates WHERE project_id=? AND version_id=?' if scene else
+                'SELECT call_id,content_hash,payload FROM refinement_candidates WHERE project_id=? AND id=?',
                 (project,request['candidate_version_id'])).fetchone()
         if not row: return missing
-        candidate=json.loads(row['payload']);scope=candidate.get('scope',{});basis=scope.get('basis',{})
+        candidate=json.loads(row['payload']);scope=candidate.get('root_scope' if scene else 'scope',{});basis=scope.get('basis',{})
         sample=next(s for s in study['request']['samples'] if s['id']==request['sample_id'])
-        if (basis.get('project_id')!=project or basis.get('task',{}).get('source_version')!=sample['version_id'] or
+        if scene:
+            try:self._scene_source(study,sample,scope)
+            except LibraryError:return missing
+            if row['root_call_id']!=row['call_id'] or row['content_hash']!=outcome['candidate']['source_hash']:return missing
+        elif (basis.get('project_id')!=project or basis.get('task',{}).get('source_version')!=sample['version_id'] or
             basis.get('source',{}).get('source_hash')!=study['sources'][sample['id']]['source_hash'] or
             row['content_hash']!=outcome['candidate']['source_hash']): return missing
         call=db.execute('SELECT * FROM skill_calls WHERE id=?',(row['call_id'],)).fetchone()
@@ -173,9 +193,21 @@ class EvaluationStore:
     def create(self, project, request):
         req=Study.model_validate(request); payload=req.model_dump()
         if not req.confirmed: raise LibraryError('请确认固定样本、配置及评价门槛。')
+        with self.runtime._transaction() as db:
+            if self._events(db,req.request_id):
+                old,_=self._study(db,project,req.request_id)
+                if old['request']!=payload:raise RevisionConflict('评估请求标识已用于其他计划。')
+                return {'id':req.request_id}
         with self.library.connection() as db:
             self.library.project(db,project)
             sources={s.id:self.sources._source(db,project,s.document_id,s.version_id) for s in req.samples}
+            scene_sources={}
+            if req.task_type=='scene_draft':
+                for sample in req.samples:
+                    row=db.execute('SELECT c.id,c.position,h.version_id FROM chapters c LEFT JOIN chapter_heads h ON h.project_id=c.project_id AND h.chapter_id=c.id WHERE c.project_id=? AND c.document_id=?',(project,sample.document_id)).fetchone()
+                    if not row or row['version_id']!=sample.version_id:raise LibraryError('场景评估须选择当前已接受的章节原稿。')
+                    scene_sources[sample.id]={'chapter_id':row['id'],'position':row['position']}
+                if len({v['chapter_id'] for v in scene_sources.values()})!=len(req.samples):raise LibraryError('同章不同版本不能跨开发与留出集合。')
         hashes=[s['source_hash'] for s in sources.values()]
         if len(set(hashes))!=len(hashes): raise LibraryError('重复文本不能伪装为独立开发/留出样本。')
         if sum(len(s['text'].encode()) for s in sources.values())>2_000_000:
@@ -193,6 +225,7 @@ class EvaluationStore:
                 raise LibraryError('评估模型或任务超出实验范围。')
             frozen={'project_id':project,'request':payload,'configuration':config,
                     'profile_revision':profile['revision'],'sources':sources}
+            if scene_sources:frozen['scene_sources']=scene_sources
             self.runtime._event(db,'evaluation_created',req.request_id,frozen)
             return {'id':req.request_id}
 
@@ -222,8 +255,10 @@ class EvaluationStore:
                     raise LibraryError('结果与已绑定生成的实际状态不一致。')
                 if candidate:
                     with self.library.connection() as library_db:
-                        saved=library_db.execute('SELECT call_id FROM refinement_candidates WHERE project_id=? AND id=?',(project,req.candidate_version_id)).fetchone()
-                    if not saved or saved['call_id']!=bound['call_id']:
+                        scene=study['request']['task_type']=='scene_draft'
+                        saved=library_db.execute('SELECT call_id,root_call_id FROM scene_candidates WHERE project_id=? AND version_id=?' if scene else
+                            'SELECT call_id FROM refinement_candidates WHERE project_id=? AND id=?',(project,req.candidate_version_id)).fetchone()
+                    if not saved or saved['call_id']!=bound['call_id'] or scene and saved['root_call_id']!=saved['call_id']:
                         raise LibraryError('候选不是本次预登记生成的结果。')
             # Random assignment is persisted before any reader request and never returned as a role label.
             result={'request':payload,'candidate':candidate,'candidate_side':secrets.choice(['A','B'])}

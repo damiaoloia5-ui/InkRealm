@@ -35,8 +35,8 @@ class SkillPublication:
         study, events = self.evaluations._study(db, project, study_id)
         report = self.evaluations.report(project, study_id, _db=db)
         plan = study['request']; reasons = []; scope = None
-        if plan['task_type'] not in ('local_revision', 'article_local_revision'):
-            reasons.append('当前发布校验仅支持有完整生成来源的小说/文章局部修订；其他技能需各自适用的评价方案。')
+        if plan['task_type'] not in ('local_revision', 'article_local_revision','scene_draft'):
+            reasons.append('当前发布校验支持完整场景初稿和小说/文章局部修订；其他技能需各自适用的评价方案。')
         if report['evaluation_status'] != 'passed': reasons.append('留出阅读结果尚未达到预登记门槛。')
         if any(c['pending'] or c['reviewed'] != c['completed'] for c in report['counts'].values()):
             reasons.append('开发和留出样本仍有未结束或未评价的尝试。')
@@ -52,16 +52,28 @@ class SkillPublication:
         config = study['configuration']
         if config['catalog_hash'] != fresh.catalog_hash or config['sources_hash'] != fresh.sources_hash:
             reasons.append('技能目录或来源资产已变化，需新一轮评价。')
-        keys = set(); text_types = set(); ancestry = set()
+        keys = set(); text_types = set(); ancestry = set(); plan_versions=set()
         for outcome in report['outcomes']:
             binding = bindings.get((outcome['sample_id'], outcome['attempt']))
             if not binding: continue
             call = db.execute('SELECT * FROM skill_calls WHERE id=?', (binding['call_id'],)).fetchone()
             if not call: reasons.append('生成调用缺失。'); continue
             keys.add(call['skill_key'])
+            if plan['task_type']=='scene_draft':
+                if not binding.get('scene_plan_version_id'):reasons.append('场景尝试缺少派发前冻结的规划版本。')
+                else:plan_versions.add(binding['scene_plan_version_id'])
             if outcome['status'] != 'completed': continue
             if report['attribution'][outcome['request_id']]['status'] != 'matched_local_record':
                 reasons.append('完成候选无法归因于冻结配置。'); continue
+            if plan['task_type']=='scene_draft':
+                with self.library.connection() as manuscript:
+                    saved=manuscript.execute('SELECT payload,call_id,root_call_id FROM scene_candidates WHERE project_id=? AND version_id=?',(project,outcome['candidate_version_id'])).fetchone()
+                if not saved or saved['call_id']!=saved['root_call_id']:
+                    reasons.append('场景评估须保留完整初稿，不能混入后续修改。');continue
+                root=json.loads(saved['payload'])['root_scope']
+                if digest(canonical(root))!=binding['scope_hash']:reasons.append('场景候选与预先固定的输入不一致。')
+                text_types.add('novel');plan_versions.add(root['plan_reference']['version_id'])
+                continue
             with self.library.connection() as manuscript:
                 saved = manuscript.execute('SELECT payload FROM refinement_candidates WHERE project_id=? AND id=?',
                     (project, outcome['candidate_version_id'])).fetchone()
@@ -101,8 +113,11 @@ class SkillPublication:
                 scope = {'project_id': project, 'skill_key': key, 'skill_epoch': version['epoch'],
                     'task_type': plan['task_type'], 'model': plan['model'], 'text_types': sorted(text_types),
                     'catalog_hash': fresh.catalog_hash, 'sources_hash': fresh.sources_hash}
+                if plan['task_type']=='scene_draft':scope['plan_version_ids']=sorted(plan_versions)
         if len(text_types) > 1:
             reasons.append('混合体裁的总胜率不能作为每种体裁的发布证据，请按体裁分别评估。')
+        if plan['task_type']=='scene_draft' and len(plan_versions)!=1:
+            reasons.append('场景默认发布须在同一规划版本内完成开发与留出对照，不能用混合规划的总胜率发布。')
         return {'eligible': not reasons, 'reasons': list(dict.fromkeys(reasons)), 'scope': scope,
             'evidence_hash': digest(canonical([e for e in events if e['kind'] != 'evaluation_decision'])),
             'parent_call_ids': sorted(ancestry)}
