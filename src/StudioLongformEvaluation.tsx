@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { studioBase, type StudioState } from "./studio";
 import StudioLongformPhases from "./StudioLongformPhases";
+import LongformQueryExecution from "./LongformQueryExecution";
 
 type Plan = {
   request_id: string;
@@ -156,6 +157,14 @@ export default function StudioLongformEvaluation({
       </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      <LongformQueryExecution
+        base={studioBase(state.project)}
+        study={report?.id}
+        onBusy={(value) => {
+          setBusy(value);
+          onBusy(value);
+        }}
+      />
       <fieldset disabled={busy}>
         <legend>固定验收计划</legend>
         <label>

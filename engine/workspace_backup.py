@@ -33,6 +33,8 @@ def _runtime_info(path):
             raise LibraryError('仍有未结束的模型调用，请停止并确认中断后再备份。')
         if db.execute("SELECT 1 FROM lifecycle_events WHERE sequence IN (SELECT max(sequence) FROM lifecycle_events WHERE kind='zhuque_job' GROUP BY entity) AND json_extract(detail,'$.state')='dispatched' LIMIT 1").fetchone():
             raise LibraryError('仍有进行中的检测请求，请等待完成或确认中断后再备份。')
+        if db.execute("SELECT 1 FROM lifecycle_events WHERE sequence IN (SELECT max(sequence) FROM lifecycle_events WHERE kind='longform_query_run' GROUP BY entity,json_extract(detail,'$.query_id')) AND json_extract(detail,'$.state')='running' LIMIT 1").fetchone():
+            raise LibraryError('仍有进行中的长稿验收查询，请等待完成或确认中断后再备份。')
         return {table:db.execute('SELECT count(*) FROM '+table).fetchone()[0] for table in ('skill_versions','experiments','skill_calls','lifecycle_events')}
 
 

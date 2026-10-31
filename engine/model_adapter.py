@@ -229,10 +229,12 @@ class SubscriptionTextAdapter:
 
 class ModelCall:
     """One reservation, one dispatch; persist a terminal before publishing it to the UI."""
-    def __init__(self, policy, adapter, request, *, estimated_input_tokens, request_key, output_limit=8192):
+    def __init__(self, policy, adapter, request, *, estimated_input_tokens, request_key, output_limit=8192, expected_connection=None):
         self.policy, self.adapter = policy, adapter
         self.request = TextRequest.create(request.body)
         current = policy.connections.status()
+        if expected_connection is not None and (current.get('id'),current.get('revision')) != expected_connection:
+            raise AuthFailure('准备后账户或连接版本已变化，未预留或派发。')
         if current.get('billing_route')=='deepseek_api':
             from engine.deepseek_adapter import DeepSeekTextAdapter, DeepSeekRequest
             if not isinstance(adapter,SubscriptionTextAdapter):raise AuthFailure('API 连接缺少匹配的文本适配器。')

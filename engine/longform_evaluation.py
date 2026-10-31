@@ -253,6 +253,8 @@ class LongformEvaluation:
         _,texts=restored(self.intake.export(project,q['snapshot_id']))
         for anchor in req.retrieved:self._anchor(anchor,texts)
         with self.runtime._transaction() as db:
+            from engine.longform_execution import LongformExecution
+            LongformExecution.verify_outcome(db,key,payload)
             rows=db.execute("SELECT detail FROM lifecycle_events WHERE kind='longform_query_outcome' AND entity=?",(key,)).fetchall()
             for row in rows:
                 old=json.loads(row['detail'])

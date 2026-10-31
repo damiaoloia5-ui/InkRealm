@@ -148,6 +148,8 @@ def studio_router(directory, library, policy, background_ticks=None):
 
     from engine.zhuque_api import zhuque_router
     router.include_router(zhuque_router(directory,library,runtime))
+    from engine.longform_execution_api import longform_execution_router
+    router.include_router(longform_execution_router(library,runtime,policy))
 
     def research(project_id):
         project(project_id)
