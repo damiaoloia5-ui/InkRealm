@@ -8,6 +8,7 @@ from engine.memory_readiness import MemoryReadiness
 from engine.rebuild_review import RebuildReview
 from engine.retirement_schema import retired_ids
 from engine.skill_registry import canonical, digest
+from engine.replay_cache import incremental_replay
 
 
 def replay_records(records):
@@ -15,10 +16,11 @@ def replay_records(records):
     facts={key:r for key,r in records.items() if r['kind']=='assertion' and
            r['review_status']=='confirmed' and r['claim_mode'] in ('objective','author_setting')}
     events={key:r for key,r in records.items() if r['kind']=='event'}
-    if len(events)>2048: raise LibraryError('单次重放最多 2048 个事件；需分层重放，未截断。')
+    if len(records)>50000: raise LibraryError('重放记忆超过五万条；未截断。')
     def issue(key,reason,related=None):
         issues.append({'record_id':key,'reason':reason,'related_id':related,
                        'evidence':records[key].get('evidence')})
+        if len(issues)>4096:raise LibraryError('结构化重放问题超过 4096 项，请分批处置；未返回截断结论。')
     producers=defaultdict(set)
     for key,event in events.items():
         for target in event['additions']: producers[target].add(key)
@@ -46,13 +48,20 @@ def replay_records(records):
     groups=defaultdict(list)
     for key,event in events.items(): groups[(event['story']['axis'],event['story']['start'])].append(key)
     for group in groups.values():
+        touches=defaultdict(set);effects=defaultdict(set)
+        for index,key in enumerate(group):
+            event=events[key]
+            for target in event['preconditions']+event['closures']+event['additions']:touches[target].add(index)
+            for target in event['closures']+event['additions']:effects[target].add(index)
         for offset,left in enumerate(group):
             a=events[left]
-            for right in group[offset+1:]:
+            candidates=set()
+            for target in a['closures']+a['additions']:candidates.update(touches[target])
+            for target in a['preconditions']:candidates.update(effects[target])
+            for index in sorted(i for i in candidates if i>offset):
+                right=group[index]
                 b=events[right]
-                touching=(set(a['closures']+a['additions']).intersection(b['preconditions']+b['closures']+b['additions']) or
-                          set(b['closures']+b['additions']).intersection(a['preconditions']))
-                if touching and left not in b['after_events'] and right not in a['after_events']:
+                if left not in b['after_events'] and right not in a['after_events']:
                     issue(right,'same_time_order_needs_review',left); rejected.update((left,right))
     for key,count in degree.items():
         if count==0: heapq.heappush(heap,order(key))
@@ -111,7 +120,7 @@ class MemoryReplay:
             if len(rows)>50000: raise LibraryError('重放记忆超过上限；未截断。')
             retired=retired_ids(db,project_id,branch_id)
             records={row['id']:json.loads(row['payload']) for row in rows if row['id'] not in retired}
-            result=replay_records(records)
+            result=incremental_replay(records,replay_records,namespace=(str(self.library.directory),project_id,branch_id))
         MemoryReadiness(self.library).recheck(state)
         body={'snapshot':state,'review_manifest_hash':report['review_manifest_hash'],
               'coverage_complete':report['coverage_complete'],'source_findings':report['source_findings'],

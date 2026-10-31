@@ -43,7 +43,7 @@
 | M5a / IR-017a | [固定盲评](53-m5-reading-studies.md)、[默认发布](54-m5-scoped-publication.md)、[场景评估](74-scene-reading-publication.md) | 独立读者/作者实验尚未执行 |
 | M5a / IR-023c | [同场景偏好对照](55-m5-preference-comparison.md) | 真实归因与误应用评价 |
 | M5b / IR-017b | [预登记检测配对](56-m5-detection-pairs.md) | 真实完整报告及阅读对照 |
-| M6 / IR-003c/004b/006b | [多卷/支线规划](57-m6-longform-planning.md)、[影响传播清单](60-m6-memory-impact.md)、[关系时间线](75-memory-explorer.md)、[伏笔证据](78-foreshadowing-evidence.md) | 影响清单目前不缩小正式重建；更精细的重建成本优化仍需补齐与验证 |
+| M6 / IR-003c/004b/006b | [多卷/支线规划](57-m6-longform-planning.md)、[影响传播清单](60-m6-memory-impact.md)、[关系时间线](75-memory-explorer.md)、[伏笔证据](78-foreshadowing-evidence.md) | [连通块增量重放](81-incremental-memory-replay.md)已实现并通过 791 项全量；完整来源/作者审查仍必须执行，实稿语义与端到端成本另验 |
 | M6 / IR-024b | [实际查询](71-longform-query-execution.md)、[阶段调用](73-longform-phase-calls.md)、[独立记忆副本](76-longform-case-memory.md)、[实际改稿影响](77-longform-observed-changes.md) | 实际已执行的是受控模拟；两部实稿 LG01–LG05 未通过 |
 | M6 / IR-021d | [多章批次与结构操作](58-m6-refinement-batches.md)、[顺序模型精修](59-m6-block-model-refinement.md)、独立副本 | 长稿真实质量/成本；新包中断恢复与覆盖显示 |
 | M7 / IR-013/014 | [OpenNovel 只读桥接](61-opennovel-research-intake.md)、[到期/租约/预算调度](63-m7-research-schedule.md) | 实际来源完整性和长期调度实测；未启动用户真实自动任务 |
