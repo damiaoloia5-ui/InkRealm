@@ -146,6 +146,9 @@ def studio_router(directory, library, policy, background_ticks=None):
 
     def registry(): return SkillRegistry(Path(__file__).resolve().parents[1])
 
+    from engine.zhuque_api import zhuque_router
+    router.include_router(zhuque_router(directory,library,runtime))
+
     def research(project_id):
         project(project_id)
         return ResearchIntake(library(),runtime())

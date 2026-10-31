@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { hash, studioBase, uid, type StudioState } from "./studio";
 import DetectionLedger, { type DetectionPlan } from "./DetectionLedger";
+import ZhuqueGatewayPanel from "./ZhuqueGatewayPanel";
 import DetectionComparisonView, {
   type Comparison,
 } from "./DetectionComparisonView";
@@ -342,8 +343,23 @@ export default function StudioDetectionPanel({
     <section className="studio-panel" aria-label="检测报告管理">
       <h2>检测报告</h2>
       <p>
-        保存报告原件并核对它对应哪一版稿件。仅导入，不向检测网站上传；人工转录和字段映射不代表服务真实性已验证。
+        保存报告原件并核对它对应哪一版稿件。导入资料不会上传正文；网关检测需另外确认上传与费用。人工转录和字段映射不代表服务真实性已验证。
       </p>
+      <ZhuqueGatewayPanel
+        key={`${selected}:${source?.source_hash ?? ""}`}
+        base={base}
+        source={
+          source && selectedSource
+            ? {
+                ...source,
+                document_id: selectedSource.document_id,
+                version_id: selectedSource.version_id,
+              }
+            : undefined
+        }
+        onBusy={setBusy}
+        onArchived={reports}
+      />
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || ledgerBusy} onChange={changed}>

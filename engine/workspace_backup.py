@@ -31,6 +31,8 @@ def _runtime_info(path):
         if db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)] or db.execute('PRAGMA foreign_key_check').fetchall():raise IntegrityError('运行库完整性检查失败。')
         if db.execute("SELECT 1 FROM skill_calls WHERE state IN ('reserved','preparing','dispatched') LIMIT 1").fetchone():
             raise LibraryError('仍有未结束的模型调用，请停止并确认中断后再备份。')
+        if db.execute("SELECT 1 FROM lifecycle_events WHERE sequence IN (SELECT max(sequence) FROM lifecycle_events WHERE kind='zhuque_job' GROUP BY entity) AND json_extract(detail,'$.state')='dispatched' LIMIT 1").fetchone():
+            raise LibraryError('仍有进行中的检测请求，请等待完成或确认中断后再备份。')
         return {table:db.execute('SELECT count(*) FROM '+table).fetchone()[0] for table in ('skill_versions','experiments','skill_calls','lifecycle_events')}
 
 
