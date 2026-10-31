@@ -6,6 +6,7 @@ from engine.longform_execution import LongformExecution, QueryRun, ExecuteQuery
 from engine.longform_workspaces import LongformWorkspaces, CreateWorkspace, CopyWorkspace
 from engine.longform_selectors import LongformSelectors, QuerySelection
 from engine.longform_case_memory import LongformCaseMemory, PrepareCaseMemory, CopyCaseMemory
+from engine.longform_changes import LongformChanges, ApplyCaseChange
 
 
 class QueryConfiguration(Contract):
@@ -37,6 +38,18 @@ def longform_execution_router(library, runtime, policy):
     @router.get('/{study_id}/case-memory')
     def case_memories(project_id:str,study_id:str):
         return LongformCaseMemory(library(),runtime()).list(project_id,study_id)
+
+    @router.post('/{study_id}/changes/{preparation_id}/preview')
+    def preview_change(project_id:str,study_id:str,preparation_id:str):
+        return LongformChanges(library(),runtime()).preview(project_id,study_id,preparation_id)
+
+    @router.post('/{study_id}/changes')
+    def apply_change(project_id:str,study_id:str,request:ApplyCaseChange):
+        return LongformChanges(library(),runtime()).apply(project_id,study_id,request.model_dump())
+
+    @router.get('/{study_id}/changes')
+    def change_results(project_id:str,study_id:str):
+        return LongformChanges(library(),runtime()).report(project_id,study_id)
 
     @router.post('/{study_id}/case-memory')
     def prepare_case_memory(project_id:str,study_id:str,request:PrepareCaseMemory):

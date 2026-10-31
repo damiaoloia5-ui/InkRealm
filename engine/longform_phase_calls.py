@@ -61,7 +61,7 @@ class LongformPhaseCalls:
             if old:
                 if json.loads(old['detail'])!=config:raise RevisionConflict('阶段配置已冻结，变更配置须新建验收计划。')
                 return config
-            if db.execute("SELECT 1 FROM lifecycle_events WHERE entity=? AND kind IN ('longform_phase_bound','longform_phase_outcome')",(study,)).fetchone():
+            if db.execute("SELECT 1 FROM lifecycle_events WHERE entity=? AND (kind='longform_phase_bound' OR (kind='longform_phase_outcome' AND json_extract(detail,'$.request.phase')!='impact'))",(study,)).fetchone():
                 raise LibraryError('已有阶段记录的计划不能事后补冻结实际执行配置。')
             self.runtime._event(db,'longform_phase_configuration',study,config)
             return config

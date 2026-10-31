@@ -60,10 +60,12 @@ def dependency_closure(records, roots):
 class MemoryImpact:
     def __init__(self,library):self.library=library;self.gate=MemoryReadiness(library)
 
-    def preview(self,project_id,branch_id,request):
+    def preview(self,project_id,branch_id,request,*,_db=None):
         req=ImpactRequest.model_validate(request)
-        with self.library.connection() as db:
-            db.execute('BEGIN');snapshot=self.gate._state(db,project_id,branch_id)
+        from contextlib import nullcontext
+        with (nullcontext(_db) if _db is not None else self.library.connection()) as db:
+            if _db is None:db.execute('BEGIN')
+            snapshot=self.gate._state(db,project_id,branch_id)
             retired=retired_ids(db,project_id,branch_id)
             rows=db.execute('SELECT id,payload FROM memory_records WHERE project_id=? AND branch_id=? LIMIT 50001',
                 (project_id,branch_id)).fetchall()

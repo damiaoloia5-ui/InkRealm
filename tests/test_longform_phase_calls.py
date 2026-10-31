@@ -18,7 +18,8 @@ from tests.test_memory_retirement import uid
 
 class PhaseCallsTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.f=fixture.LongformExecutionTests();self.f.setUp();self.addCleanup(self.f.doCleanups)
+        self.f=fixture.LongformExecutionTests();self.f._setupAsyncioRunner();self.f.setUp()
+        self.addCleanup(self.f._tearDownAsyncioRunner);self.addCleanup(self.f.doCleanups)
         self.f.plan['configuration'].update(max_calls=10,max_input_tokens=500000,max_seconds=120)
         self.lib,self.rt,self.policy=self.f.lib,self.f.runtime,self.f.policy
         self.registry=SkillRegistry(Path(__file__).resolve().parents[1])

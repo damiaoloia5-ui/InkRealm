@@ -126,17 +126,19 @@ class LongformExecution:
         runs = self._latest(db, project, study)
         from engine.longform_phase_calls import phase_usage
         phases = phase_usage(db, study)
+        local_changes=[json.loads(r['detail']) for r in db.execute("SELECT detail FROM lifecycle_events WHERE kind='longform_change_result' AND json_extract(detail,'$.study_id')=?",(study,))]
+        local_slots={'impact:'+r['case_id'] for r in local_changes}
         # Imported results for executed queries are checked against these records, never counted twice.
         declarations = [json.loads(r['detail']) for r in db.execute(
             "SELECT detail FROM lifecycle_events WHERE kind='longform_query_outcome' AND entity=?", (study,))]
         declarations = [v for v in declarations if v['query_id'] not in runs]
         declarations += [json.loads(r['detail'])['request'] for r in db.execute(
             "SELECT detail FROM lifecycle_events WHERE kind='longform_phase_outcome' AND entity=?", (study,))
-            if json.loads(r['detail'])['slot'] not in phases['slots']]
+            if json.loads(r['detail'])['slot'] not in phases['slots'] and json.loads(r['detail'])['slot'] not in local_slots]
         return runs, {'calls': sum(v['calls'] for v in declarations) + len(runs) + phases['calls'],
             'input_reserved': sum(v['input_tokens'] or 0 for v in declarations) +
                 sum(max(v['estimated_input'], v.get('input_tokens') or 0) for v in runs.values()) + phases['input_reserved'],
-            'seconds': sum(v['elapsed_seconds'] for v in declarations) + sum(v.get('elapsed_seconds', 0) for v in runs.values()) + phases['seconds'],
+            'seconds': sum(v['elapsed_seconds'] for v in declarations) + sum(v.get('elapsed_seconds', 0) for v in runs.values()) + phases['seconds'] + sum(r['elapsed_seconds'] for r in local_changes),
             'phase_pending': phases['pending'],
             'unknown_declared_input': any(v['input_tokens'] is None and v['calls'] for v in declarations)}
 

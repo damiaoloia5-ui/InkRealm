@@ -5,6 +5,7 @@ import StudioLongformPhases from "./StudioLongformPhases";
 import LongformQueryExecution from "./LongformQueryExecution";
 import LongformWorkspaces from "./LongformWorkspaces";
 import LongformCaseMemory from "./LongformCaseMemory";
+import LongformChanges from "./LongformChanges";
 import LongformPhaseExecutions from "./LongformPhaseExecutions";
 
 type Plan = {
@@ -195,6 +196,17 @@ export default function StudioLongformEvaluation({
           base={studioBase(state.project)}
           study={report.id}
           disabled={busy}
+        />
+      )}
+      {report && (
+        <LongformChanges
+          key={`changes:${report.id}`}
+          url={`${studioBase(state.project)}/longform-execution/${report.id}/changes`}
+          phaseUrl={`${base}/${report.id}/phases`}
+          onBusy={(value) => {
+            setBusy(value);
+            onBusy(value);
+          }}
         />
       )}
       <fieldset disabled={busy}>
