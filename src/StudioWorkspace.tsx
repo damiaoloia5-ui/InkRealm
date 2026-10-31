@@ -33,6 +33,7 @@ import StudioLongformPanel from "./StudioLongformPanel";
 import StudioResearchPanel from "./StudioResearchPanel";
 import StudioLongformEvaluation from "./StudioLongformEvaluation";
 import WorkspaceBackupPanel from "./WorkspaceBackupPanel";
+import StudioCatalog from "./StudioCatalog";
 import "./studio.css";
 
 type Tab =
@@ -364,17 +365,19 @@ export default function StudioWorkspace({
               </button>
             </>
           )}
-          {projects.map((book) => (
-            <button
-              key={book.id}
-              className={project?.id === book.id ? "selected" : ""}
-              disabled={locked}
-              onClick={() => void action(() => chooseProject(book))}
-            >
-              <BookOpen size={16} />
-              {book.title}
-            </button>
-          ))}
+          <StudioCatalog
+            items={projects}
+            selectedId={project?.id}
+            label="作品目录"
+            disabled={locked}
+            onSelect={(book) => void action(() => chooseProject(book))}
+            renderLabel={(book) => (
+              <>
+                <BookOpen size={16} />
+                {book.title}
+              </>
+            )}
+          />
           {status?.state === "ready" && (
             <form
               onSubmit={(e) => {
@@ -406,17 +409,20 @@ export default function StudioWorkspace({
             <>
               <div className="studio-rule" />
               <h3>章节目录</h3>
-              {state.chapters.map((item) => (
-                <button
-                  key={item.id}
-                  disabled={locked}
-                  className={item.id === chapter?.id ? "selected" : ""}
-                  onClick={() => void action(() => chooseChapter(item))}
-                >
-                  <small>{String(item.position).padStart(2, "0")}</small>
-                  {item.title}
-                </button>
-              ))}
+              <StudioCatalog
+                key={state.project.id}
+                items={state.chapters}
+                selectedId={chapter?.id}
+                label="章节目录"
+                disabled={locked}
+                onSelect={(item) => void action(() => chooseChapter(item))}
+                renderLabel={(item) => (
+                  <>
+                    <small>{String(item.position).padStart(2, "0")}</small>
+                    {item.title}
+                  </>
+                )}
+              />
               <button
                 disabled={locked}
                 onClick={() =>
@@ -817,22 +823,32 @@ export default function StudioWorkspace({
               </button>
             </details>
           )}
-          {details?.versions.map((value, index) => (
-            <button
+          {details && (
+            <StudioCatalog
+              key={chapter?.id}
+              items={details.versions.map((value, index) => ({
+                id: value.id,
+                title: `版本 ${index + 1} · ${value.created_by}`,
+                position: index + 1,
+                value,
+              }))}
+              selectedId={version?.id}
+              label="版本目录"
               disabled={locked}
-              key={value.id}
-              className={version?.id === value.id ? "selected" : ""}
-              onClick={() => void action(() => viewVersion(value))}
-            >
-              版本 {index + 1}
-              <small>
-                {details.acceptance.current_version === value.id
-                  ? "当前正式稿"
-                  : "保留版本"}{" "}
-                · {value.created_by}
-              </small>
-            </button>
-          ))}
+              onSelect={(item) => void action(() => viewVersion(item.value))}
+              renderLabel={(item) => (
+                <>
+                  版本 {item.position}
+                  <small>
+                    {details.acceptance.current_version === item.id
+                      ? "当前正式稿"
+                      : "保留版本"}{" "}
+                    · {item.value.created_by}
+                  </small>
+                </>
+              )}
+            />
+          )}
           {!!details?.drafts.length && <h3>可恢复草稿</h3>}
           {details?.drafts
             .filter((d) => d.recoverable)
