@@ -45,6 +45,7 @@ from engine.preference_comparison import (PreferenceComparison, PreferenceCompar
 from engine.evaluation_detection import EvaluationDetection, DetectionPair
 from engine.research_comparison import ResearchComparison, ResearchComparisonReview
 from engine.research_analysis import ResearchAnalysis, SaveAnalysisPlan
+from engine.hotspots import Hotspots, SaveHotspot, WithdrawHotspot
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
@@ -150,6 +151,22 @@ def studio_router(directory, library, policy, background_ticks=None):
         return ResearchIntake(library(),runtime())
 
     def collection():return ResearchSchedule(library(),runtime())
+
+    def hotspots(project_id):
+        project(project_id)
+        return Hotspots(library(),runtime())
+
+    @router.get('/hotspots')
+    def hotspot_list(project_id: str, offset: int = 0):
+        return hotspots(project_id).list(project_id,offset)
+
+    @router.post('/hotspots')
+    def hotspot_save(project_id: str, request: SaveHotspot):
+        return hotspots(project_id).save(project_id,request.model_dump())
+
+    @router.post('/hotspots/{hotspot_id}/withdraw')
+    def hotspot_withdraw(project_id: str, hotspot_id: str, request: WithdrawHotspot):
+        return hotspots(project_id).withdraw(project_id,hotspot_id,request.model_dump())
 
     def analysis():return ResearchAnalysis(library(),runtime(),registry())
 

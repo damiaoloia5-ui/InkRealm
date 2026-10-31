@@ -3,6 +3,7 @@ import { api, stream, type Connection } from "./api";
 import type { PlanListing } from "./planning";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
 import StudioPreferenceComparison from "./StudioPreferenceComparison";
+import { StudioHotspotChoice, type HotspotChoice } from "./StudioHotspots";
 import StudioResearchChoice, {
   type ResearchChoice,
 } from "./StudioResearchChoice";
@@ -67,6 +68,7 @@ export default function StudioRunPanel({
   const [character, setCharacter] = useState("");
   const [voice, setVoice] = useState("");
   const [research, setResearch] = useState<ResearchChoice | null>(null);
+  const [hotspots, setHotspots] = useState<HotspotChoice | null>(null);
   const [parent, setParent] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
   const [prepared, setPrepared] = useState<{
@@ -335,6 +337,16 @@ export default function StudioRunPanel({
               }}
             />
           )}
+          {["draft", "voice"].includes(stage) && (
+            <StudioHotspotChoice
+              base={base}
+              value={hotspots}
+              onChange={(value) => {
+                setHotspots(value);
+                setPrepared(undefined);
+              }}
+            />
+          )}
           {state.readiness.epoch > 0 && (
             <>
               <label>
@@ -465,7 +477,11 @@ export default function StudioRunPanel({
                   !intent.trim() ||
                   (research !== null &&
                     (!research.case_ids.length ||
-                      !research.selection_reason.trim())))) ||
+                      !research.selection_reason.trim())) ||
+                  (hotspots !== null &&
+                    (!hotspots.ids.length ||
+                      !hotspots.genre.trim() ||
+                      !hotspots.selection_reason.trim())))) ||
               (["review", "revision"].includes(stage) && !parent)
             }
             onClick={() =>
@@ -479,6 +495,7 @@ export default function StudioRunPanel({
                         scene_intent: intent,
                         target_characters: target,
                         research,
+                        hotspots,
                         voice_call_id:
                           stage === "draft" && voice ? voice : null,
                         ...(state.readiness.epoch === 0

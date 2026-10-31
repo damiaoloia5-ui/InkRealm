@@ -17,6 +17,7 @@ from engine.skill_registry import SkillError, canonical, digest
 from engine.story_memory import MemoryStore
 from engine.preferences import PreferenceStore
 from engine.research_contract import ResearchChoice
+from engine.hotspots import HotspotChoice, Hotspots
 
 
 class SceneRunRequest(Contract):
@@ -31,6 +32,7 @@ class SceneRunRequest(Contract):
     voice_call_id: Id | None = None
     preferences_enabled: bool = True
     research: ResearchChoice | None = None
+    hotspots: HotspotChoice | None = None
 
     @model_validator(mode='after')
     def mode(self):
@@ -43,6 +45,7 @@ class SceneRunRequest(Contract):
         excluded=set()
         if self.preferences_enabled:excluded.add('preferences_enabled')
         if self.research is None:excluded.add('research')
+        if self.hotspots is None:excluded.add('hotspots')
         return self.model_dump(exclude=excluded)
 
 
@@ -113,6 +116,11 @@ class SceneRunner:
             research_context={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True),
                 'selection_reason':choice.selection_reason}
             material={**material,'external_research':research_context}
+        hotspot_context=None
+        if request.hotspots is not None:
+            if self.runtime is None:raise LibraryError('引用热点素材需要原 Skill 运行库。')
+            hotspot_context=Hotspots(self.library,self.runtime).context(project_id,request.hotspots.model_dump())
+            material={**material,'external_hotspots':hotspot_context}
         preferences=PreferenceStore(self.library).recall(project_id,{
             'entities':material['scene']['entity_ids'],'scenes':[reference['chapter']['id']],
             'genres':request.preference_genres})
@@ -139,6 +147,8 @@ class SceneRunner:
             current={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,request.research.release_id,request.research.case_ids,remote=True),
                 'selection_reason':request.research.selection_reason}
             if current!=research_context:raise RevisionConflict('准备期间研究案例已变化，请重新准备。')
+        if hotspot_context is not None and Hotspots(self.library,self.runtime).context(project_id,request.hotspots.model_dump())!=hotspot_context:
+            raise RevisionConflict('准备期间热点素材已变化。')
         record = {'kind':'scene_draft_run_v1','project_id':project_id,'branch_id':branch_id,
             'request':request.serialized_request(),'model':model,'mode':mode,'plan_reference':reference,
             'readiness_snapshot':readiness,'context_pack':context.record if context else None,

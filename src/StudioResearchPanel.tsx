@@ -4,6 +4,7 @@ import { studioBase, uid, type StudioState } from "./studio";
 import StudioResearchSchedule from "./StudioResearchSchedule";
 import StudioResearchCases from "./StudioResearchCases";
 import StudioResearchAnalysis from "./StudioResearchAnalysis";
+import StudioHotspots from "./StudioHotspots";
 
 type Book = {
   id: string;
@@ -446,6 +447,14 @@ export default function StudioResearchPanel({
         </fieldset>
       )}
       <StudioResearchAnalysis
+        base={studioBase(state.project)}
+        disabled={busy}
+        onBusy={(v) => {
+          setBusy(v);
+          onBusy(v);
+        }}
+      />
+      <StudioHotspots
         base={studioBase(state.project)}
         disabled={busy}
         onBusy={(v) => {
