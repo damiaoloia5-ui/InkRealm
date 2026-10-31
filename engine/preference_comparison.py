@@ -84,7 +84,7 @@ class PreferenceComparison:
         with self.runtime._transaction() as db:
             if db.execute(f"SELECT 1 FROM lifecycle_events WHERE entity=? AND kind='{self.event_prefix}_created'",(req.request_id,)).fetchone():
                 old,_=self._events(db,project,req.request_id)
-                if old['request']!=payload: raise RevisionConflict('对照标识已经用于其他场景。')
+                if PreferenceComparisonPlan.model_validate(old['request']).model_dump()!=payload: raise RevisionConflict('对照标识已经用于其他场景。')
                 return {'id':req.request_id}
         with self.library.connection() as db:
             book=self.library.project(db,project); chapter=self.library.chapter(db,project,req.chapter_id)
@@ -101,7 +101,7 @@ class PreferenceComparison:
         with self.runtime._transaction() as db:
             if db.execute(f"SELECT 1 FROM lifecycle_events WHERE entity=? AND kind='{self.event_prefix}_created'",(req.request_id,)).fetchone():
                 old,_=self._events(db,project,req.request_id)
-                if old['request']!=payload: raise RevisionConflict('对照标识已使用。')
+                if PreferenceComparisonPlan.model_validate(old['request']).model_dump()!=payload: raise RevisionConflict('对照标识已使用。')
                 return {'id':req.request_id}
             profile=db.execute('SELECT * FROM experiments WHERE id=? AND project_id=?',(req.profile_id,project)).fetchone()
             if not profile or not profile['active']: raise LibraryError('缺少本作品有效实验授权。')

@@ -1,6 +1,8 @@
 import asyncio
 import unittest
 import uuid
+from unittest.mock import patch
+from copy import deepcopy
 
 from engine.library import LibraryError, RevisionConflict
 from engine.preferences import PreferenceStore
@@ -34,6 +36,24 @@ class PreferenceComparisonTests(unittest.TestCase):
         result=self.service.create(self.f.p,self.request)
         self.assertEqual(result,self.service.create(self.f.p,self.request))
         return result['id']
+
+    def test_legacy_plan_missing_optional_scene_fields_retries_without_rewriting(self):
+        event=self.f.runtime._event
+        def legacy(db,kind,entity,detail):
+            value=deepcopy(detail)
+            if kind=='preference_compare_created':
+                for key in ('research','hotspots'):
+                    value['request']['scene'].pop(key,None)
+            return event(db,kind,entity,value)
+        with patch.object(self.f.runtime,'_event',side_effect=legacy):
+            result=self.service.create(self.f.p,self.request)
+        with self.f.runtime._transaction() as db:
+            before=[tuple(r) for r in db.execute('SELECT * FROM lifecycle_events')]
+        self.assertEqual(self.service.create(self.f.p,self.request),result)
+        with self.assertRaises(RevisionConflict):
+            self.service.create(self.f.p,{**self.request,'title':'真正不同的内容'})
+        with self.f.runtime._transaction() as db:
+            self.assertEqual(before,[tuple(r) for r in db.execute('SELECT * FROM lifecycle_events')])
 
     def run_arm(self, comparison, arm, *, record=True):
         f=self.f;report=self.service.report(f.p,comparison)
