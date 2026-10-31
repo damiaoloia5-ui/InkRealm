@@ -32,6 +32,7 @@ import StudioEvaluationPanel from "./StudioEvaluationPanel";
 import StudioLongformPanel from "./StudioLongformPanel";
 import StudioResearchPanel from "./StudioResearchPanel";
 import StudioLongformEvaluation from "./StudioLongformEvaluation";
+import WorkspaceBackupPanel from "./WorkspaceBackupPanel";
 import "./studio.css";
 
 type Tab =
@@ -44,6 +45,7 @@ type Tab =
   | "evaluation"
   | "longform"
   | "research"
+  | "backup"
   | "longform-evaluation";
 export default function StudioWorkspace({
   onBack,
@@ -453,19 +455,22 @@ export default function StudioWorkspace({
                 ["longform", "多章精修"],
                 ["research", "作品资料"],
                 ["longform-evaluation", "长稿验收"],
+                ["backup", "整库备份"],
               ] as [Tab, string][]
             ).map(([key, label]) => (
               <button
                 key={key}
                 aria-current={tab === key ? "page" : undefined}
-                disabled={locked || !project}
+                disabled={locked || (!project && key !== "backup")}
                 onClick={() => setTab(key)}
               >
                 {label}
               </button>
             ))}
           </nav>
-          {!project ? (
+          {tab === "backup" ? (
+            <WorkspaceBackupPanel onBusy={setChildBusy} />
+          ) : !project ? (
             <div className="studio-empty">
               <small>每一个故事，都从一次选择开始</small>
               <h1>

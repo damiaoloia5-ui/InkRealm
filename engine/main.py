@@ -17,6 +17,8 @@ def main():
     parser.add_argument('--data-dir', type=Path)
     args = parser.parse_args()
     directory = args.data_dir or Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'InkRealm' / 'prototype-m0'
+    from engine.workspace_backup import guard_workspace
+    guard_workspace(directory)
     directory.mkdir(parents=True, exist_ok=True)
     lock = open(directory / 'engine.lock', 'a+b')
     if os.fstat(lock.fileno()).st_size == 0:

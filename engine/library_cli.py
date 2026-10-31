@@ -37,6 +37,10 @@ def main():
     commands.add_parser('audit')
     commands.add_parser('migrate')
     commands.add_parser('verify-backup')
+    commands.add_parser('workspace-verify')
+    for name in ('workspace-backup','workspace-restore'):
+        action=commands.add_parser(name)
+        action.add_argument('target',type=Path,help='new workspace directory; existing parent required')
     scene = commands.add_parser('scene-prepare')
     scene.add_argument('project'); scene.add_argument('branch'); scene.add_argument('file',type=Path)
     scene.add_argument('--model',required=True)
@@ -188,6 +192,15 @@ def main():
     export.add_argument('file', type=Path)
     args = parser.parse_args()
     try:
+        if args.command.startswith('workspace-'):
+            from engine.workspace_backup import create_workspace_backup, verify_workspace_backup, restore_workspace_backup
+            if args.command=='workspace-backup':result=create_workspace_backup(args.directory,args.target)
+            elif args.command=='workspace-restore':result=restore_workspace_backup(args.directory,args.target)
+            else:
+                manifest=verify_workspace_backup(args.directory)
+                result={'verified':True,'files':len(manifest['files']),'credentials_included':False}
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return 0
         if args.command in ('backup', 'verify-backup', 'restore'):
             if args.command == 'backup':
                 result = create_backup(args.directory, args.target)

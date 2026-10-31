@@ -67,6 +67,8 @@ def event(payload):
 
 
 def create_app(directory: Path, token: str, port: int, *, connection_manager=None):
+    from engine.workspace_backup import guard_workspace
+    guard_workspace(directory)
     background_ticks=[]
 
     @asynccontextmanager

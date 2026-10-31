@@ -15,6 +15,19 @@ class Initialize(Contract):
     migrate: bool = False
 
 
+class BackupInput(Contract):
+    target: Annotated[str,Field(min_length=1,max_length=1024)]
+    confirmed: bool = False
+
+
+class VerifyBackupInput(Contract):
+    source: Annotated[str,Field(min_length=1,max_length=1024)]
+
+
+class RestoreBackupInput(BackupInput, VerifyBackupInput):
+    pass
+
+
 class ProjectInput(Contract):
     request_id: Id
     title: Annotated[str,Field(min_length=1,max_length=200)]
@@ -42,6 +55,38 @@ def workspace_router(directory: Path, policy=None, background_ticks=None):
     root=directory/'formal-library'
     lock=RLock()
     cached=None
+
+    def absolute(value):
+        path=Path(value)
+        if not path.is_absolute():raise LibraryError('请填写完整的绝对目录路径。')
+        return path
+
+    @router.get('/backup-status')
+    def backup_status():
+        return {'directory':str(directory.resolve()),'credentials_included':False,
+                'requires_new_directory':True,'available':(root/'library.sqlite3').is_file()}
+
+    @router.post('/backup')
+    def backup(payload: BackupInput):
+        from engine.workspace_backup import create_workspace_backup
+        if not payload.confirmed:raise LibraryError('请确认将全部已保存作品和运行记录备份到新目录。')
+        try:return create_workspace_backup(directory,absolute(payload.target))
+        except OSError as exc:raise LibraryError('备份未完成，请检查目录、磁盘空间和权限；原工作区未被替换。') from exc
+
+    @router.post('/verify-backup')
+    def verify(payload: VerifyBackupInput):
+        from engine.workspace_backup import verify_workspace_backup
+        try:
+            result=verify_workspace_backup(absolute(payload.source))
+            return {'verified':True,'files':len(result['files']),'created_at':result['created_at'],'credentials_included':False}
+        except OSError as exc:raise LibraryError('无法读取完整备份，请检查路径与权限。') from exc
+
+    @router.post('/restore-backup')
+    def restore(payload: RestoreBackupInput):
+        from engine.workspace_backup import restore_workspace_backup
+        if not payload.confirmed:raise LibraryError('请确认恢复到新目录并暂停自动任务和旧授权。')
+        try:return restore_workspace_backup(absolute(payload.source),absolute(payload.target))
+        except OSError as exc:raise LibraryError('恢复未完成，请保留原工作区和备份，检查磁盘及权限后换一个新目录重试。') from exc
 
     def library():
         nonlocal cached

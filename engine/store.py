@@ -7,16 +7,7 @@ import sqlite3
 import uuid
 
 
-class Conflict(Exception):
-    pass
-
-
-class Store:
-    def __init__(self, directory: Path):
-        directory.mkdir(parents=True, exist_ok=True)
-        self.path = directory / 'prototype.sqlite3'
-        with self.connection() as db:
-            db.executescript('''
+PROTOTYPE_DDL = '''
                 CREATE TABLE IF NOT EXISTS books (
                     id TEXT PRIMARY KEY, title TEXT NOT NULL, premise TEXT NOT NULL,
                     color TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -28,7 +19,19 @@ class Store:
                     content_hash TEXT NOT NULL, saved_at TEXT NOT NULL,
                     PRIMARY KEY(book_id, revision));
                 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            ''')
+            '''
+
+
+class Conflict(Exception):
+    pass
+
+
+class Store:
+    def __init__(self, directory: Path):
+        directory.mkdir(parents=True, exist_ok=True)
+        self.path = directory / 'prototype.sqlite3'
+        with self.connection() as db:
+            db.executescript(PROTOTYPE_DDL)
             db.execute('INSERT OR IGNORE INTO metadata VALUES (?, ?)',
                        ('host_id', 'urn:uuid:' + str(uuid.uuid4())))
 

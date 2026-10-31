@@ -22,6 +22,10 @@ struct Engine {
 
 impl Engine {
     fn start() -> Self {
+        let directory = match data_directory(std::env::args_os().skip(1)) {
+            Ok(path) => path,
+            Err(message) => return Self::failed(message),
+        };
         let mut executable = match std::env::current_exe() {
             Ok(path) => path.with_file_name("inkrealm-engine.exe"),
             Err(_) => return Self::failed("无法定位引擎目录"),
@@ -31,6 +35,9 @@ impl Engine {
                 .join("binaries/inkrealm-engine-x86_64-pc-windows-msvc.exe");
         }
         let mut command = Command::new(executable);
+        if let Some(path) = directory {
+            command.arg("--data-dir").arg(path);
+        }
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -98,6 +105,81 @@ impl Engine {
                 let _ = child.wait();
             }
         }
+    }
+}
+
+fn data_directory(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<Option<std::path::PathBuf>, &'static str> {
+    let Some(flag) = args.next() else {
+        return Ok(None);
+    };
+    if flag != "--data-dir" {
+        return Err("不支持的启动参数，请使用 --data-dir 加完整工作区路径");
+    }
+    let path = args
+        .next()
+        .map(std::path::PathBuf::from)
+        .ok_or("缺少工作区路径")?;
+    if !path.is_absolute() || args.next().is_some() {
+        return Err("工作区需要完整绝对路径，且只能指定一次");
+    }
+    if !path.join("formal-library/library.sqlite3").is_file() {
+        return Err("指定目录没有已恢复的正式资料库");
+    }
+    if [
+        "WORKSPACE_RESTORE_INCOMPLETE",
+        "WORKSPACE_BACKUP_INCOMPLETE",
+        "WORKSPACE_COMPLETE",
+    ]
+    .iter()
+    .any(|marker| path.join(marker).exists())
+    {
+        return Err("指定目录是备份包或尚未完成恢复，不能打开");
+    }
+    Ok(Some(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::data_directory;
+    use std::{
+        ffi::OsString,
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn restored_workspace_requires_explicit_complete_directory() {
+        assert!(data_directory(Vec::<OsString>::new().into_iter())
+            .unwrap()
+            .is_none());
+        assert!(
+            data_directory(["--data-dir", "relative"].map(OsString::from).into_iter()).is_err()
+        );
+        let root = std::env::temp_dir().join(format!(
+            "inkrealm-restored-测试-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(root.join("formal-library")).unwrap();
+        fs::write(root.join("formal-library/library.sqlite3"), b"fixture").unwrap();
+        let args = || [OsString::from("--data-dir"), root.clone().into_os_string()].into_iter();
+        assert_eq!(data_directory(args()).unwrap(), Some(root.clone()));
+        for marker in [
+            "WORKSPACE_RESTORE_INCOMPLETE",
+            "WORKSPACE_BACKUP_INCOMPLETE",
+            "WORKSPACE_COMPLETE",
+        ] {
+            fs::write(root.join(marker), b"fixture").unwrap();
+            assert!(data_directory(args()).is_err());
+            fs::remove_file(root.join(marker)).unwrap();
+        }
+        fs::remove_file(root.join("formal-library/library.sqlite3")).unwrap();
+        fs::remove_dir(root.join("formal-library")).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 }
 
