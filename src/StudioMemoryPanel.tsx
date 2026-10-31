@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
 import StudioMemoryImpact from "./StudioMemoryImpact";
 import StudioMemoryExplorer from "./StudioMemoryExplorer";
+import StudioForeshadowing from "./StudioForeshadowing";
 import {
   command,
   studioBase,
@@ -49,9 +50,17 @@ export default function StudioMemoryPanel({
   const [auxiliaryBusy, setAuxiliaryBusy] = useState(false);
   const [impactBusy, setImpactBusy] = useState(false);
   const [explorerBusy, setExplorerBusy] = useState(false);
+  const [foreshadowingBusy, setForeshadowingBusy] = useState(false);
   useEffect(
-    () => onBusy(busy || auxiliaryBusy || impactBusy || explorerBusy),
-    [busy, auxiliaryBusy, impactBusy, explorerBusy, onBusy],
+    () =>
+      onBusy(
+        busy ||
+          auxiliaryBusy ||
+          impactBusy ||
+          explorerBusy ||
+          foreshadowingBusy,
+      ),
+    [busy, auxiliaryBusy, impactBusy, explorerBusy, foreshadowingBusy, onBusy],
   );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -89,6 +98,11 @@ export default function StudioMemoryPanel({
   return (
     <div className="studio-panel">
       <h2>故事仍记得什么</h2>
+      <StudioForeshadowing
+        key={state.project.id}
+        state={state}
+        onBusy={setForeshadowingBusy}
+      />
       <StudioMemoryExplorer
         state={state}
         chapter={chapter}

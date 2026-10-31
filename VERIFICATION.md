@@ -1,5 +1,14 @@
 # 设计包交付检查
 
+## 正文伏笔证据与历史回读（2026-10-31）
+
+- 接续 `4c4fc28`；新增伏笔计划/设置/回收/放弃的不可变登记、精确原文引用、预计区间、历史查看和失效提示。未保存表单保护导航，保存不改变正文/记忆发布状态。说明见 [伏笔证据](docs/78-foreshadowing-evidence.md)。
+- **47 项相关通过（31.832 秒），最终 13 项专项通过（8.738 秒），781 项全量通过（705.586 秒）**。日志为 `.cache/foreshadowing-related.log`、`foreshadowing-final.log`、`foreshadowing-full.log`；全量包含最后新增的超长来源保护。
+- 页面四组完整流程通过 `.cache/foreshadowing-browser6.log`：作者确认、含表情及 CRLF 的原生鼠标选文、明确回收、撤回正文后的引用失效/历史关闭、1440/720 宽度。附加历史原句与放弃未保存编辑检查通过 `.cache/foreshadowing-detail-browser3.log`。均无页面错误，保留既有 Three.Clock 弃用警告。
+- 已查看 `output/playwright/foreshadowing-720.png` 与 `foreshadowing-history.png`。首次脚本的 textarea 标签/历史重复匹配及独立模块会话定位错误均未计通过；Windows 浏览器只读文本框的方向键未移动选区，改为实际鼠标选文核验，数字范围保留键盘操作。没有据此声称原生 IME 或全部键盘场景已验。
+- 最终 lint/typecheck/build 通过，创作室 JS 258.66 kB / gzip 70.10 kB。设计契约检查通过（该次读取 100 份 Markdown、421 个链接）。无新依赖、无 schema 迁移、无真实模型或检测调用。
+- V1 完整交付仍未关闭；继续核对原规划、千章列表、精细重建与桌面验收。合成证据不证明小说伏笔语义合理或真实长篇质量。
+
 ## 固定改稿与实际影响采集（2026-10-31）
 
 - 接续 e687c96；在案例副本预览并接受冻结的一处修改，保存真实依赖影响、原稿指纹、接受回执和记忆失效状态，支持恢复、独立复核及完整导出。阶段结果须匹配实际原件，本地用时计入共享预算且不重复计数。说明见 [固定改稿](docs/77-longform-observed-changes.md)。

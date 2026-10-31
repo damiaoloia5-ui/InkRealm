@@ -50,6 +50,7 @@ from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchRevi
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.memory_explorer import MemoryExplorer, ExploreRequest
+from engine.foreshadowing import ForeshadowingStore, SaveForeshadowing
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 from engine.longform_trials import LongformTrials, PhaseOutcome
@@ -648,6 +649,21 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.get('/memory-impact-options')
     def memory_impact_options(project_id: str, offset: int=0, query: str=''):
         return MemoryImpact(library()).options(project_id,project(project_id)['branch_id'],offset=offset,query=query)
+
+    @router.get('/foreshadowing')
+    def foreshadowing_list(project_id: str, search: str = '', offset: int = 0):
+        project(project_id)
+        return ForeshadowingStore(library(),runtime()).list(project_id,search=search,offset=offset)
+
+    @router.post('/foreshadowing')
+    def foreshadowing_save(project_id: str, request: SaveForeshadowing):
+        project(project_id)
+        return ForeshadowingStore(library(),runtime()).save(project_id,request.model_dump())
+
+    @router.get('/foreshadowing/{tracking_id}')
+    def foreshadowing_detail(project_id: str, tracking_id: str, offset: int = 0):
+        project(project_id)
+        return ForeshadowingStore(library(),runtime()).detail(project_id,tracking_id,offset=offset)
 
     @router.get('/memory-explorer-options')
     def explorer_options(project_id: str, search: str = '', offset: int = 0):
