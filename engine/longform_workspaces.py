@@ -15,6 +15,7 @@ class CreateWorkspace(Contract):
     request_id: Id
     snapshot_id: Hash
     confirmed: bool
+    case_id: Id | None = None
 
 
 class CopyWorkspace(Contract):
@@ -45,18 +46,20 @@ class LongformWorkspaces:
         with self.runtime._transaction() as db:
             frozen = self.evaluation._study(db, project, study)
             if req.snapshot_id not in frozen['sources']: raise LibraryError('来源不属于固定长稿验收计划。')
+            if req.case_id and not any(c['id']==req.case_id and c['snapshot_id']==req.snapshot_id for c in frozen['request']['changes']):
+                raise LibraryError('改稿案例与固定来源不匹配。')
             old = db.execute("SELECT detail FROM lifecycle_events WHERE kind='longform_workspace' AND entity=?", (req.request_id,)).fetchone()
             if old:
                 plan=self._plan(db,project,study,req.request_id)
-                if plan['request'] != req.model_dump(): raise RevisionConflict('副本请求标识已用于其他来源。')
+                if CreateWorkspace.model_validate(plan['request']) != req: raise RevisionConflict('副本请求标识已用于其他来源。')
                 return plan
             existing = db.execute("SELECT detail FROM lifecycle_events WHERE kind='longform_workspace' AND json_extract(detail,'$.study_id')=? "
-                "AND json_extract(detail,'$.request.snapshot_id')=?", (study,req.snapshot_id)).fetchone()
+                "AND json_extract(detail,'$.request.snapshot_id')=? AND json_extract(detail,'$.request.case_id') IS ?", (study,req.snapshot_id,req.case_id)).fetchone()
             if existing: return json.loads(existing['detail'])
             manifest, texts = self.evaluation.intake._require_analysis(db, project, req.snapshot_id, purpose='longform_evaluation')
-            plan = {'id': req.request_id, 'project_id': project, 'study_id': study, 'request': req.model_dump(),
+            plan = {'id': req.request_id, 'project_id': project, 'study_id': study, 'request': req.model_dump(exclude_none=True),
                 'copy_project_id': identity(req.request_id,'project'), 'copy_branch_id': identity(req.request_id,'branch'),
-                'title': ('长稿验收 · '+manifest.title)[:200],
+                'title': ('长稿验收 · '+(('改稿 '+req.case_id[:8]+' · ') if req.case_id else '')+manifest.title)[:200],
                 'chapters': [{'source_id': c.chapter_id, 'chapter_id': identity(req.request_id,'chapter',c.chapter_id),
                     'version_id': identity(req.request_id,'version',c.chapter_id), 'document_id': identity(req.request_id,'document',c.chapter_id),
                     'title': self.library.title(c.title[:200] or f'第{i+1}章'), 'hash': c.text_sha256, 'position': i+1} for i,c in enumerate(manifest.chapters)],

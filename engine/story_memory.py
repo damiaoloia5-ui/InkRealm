@@ -109,14 +109,15 @@ class MemoryStore:
             return [(name, target, allowed) for name, allowed in kinds.items() for target in record[name]]
         return []
 
-    def apply_delta(self, project_id, branch_id, request, *, author_confirmed=False):
+    def apply_delta(self, project_id, branch_id, request, *, author_confirmed=False, _db=None):
         if author_confirmed is not True:
             raise LibraryError('手工记忆差量须作者明确确认；模型不可自行提交。')
         delta = _validate(MemoryDelta, request)
         payload = delta.model_dump()
         fingerprint = hashlib.sha256(_json(payload).encode()).hexdigest()
-        with self.library.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
+        from contextlib import nullcontext
+        with (nullcontext(_db) if _db is not None else self.library.connection()) as db:
+            if _db is None: db.execute('BEGIN IMMEDIATE')
             project = self._branch(db, project_id, branch_id)
             old = db.execute('SELECT * FROM memory_batches WHERE project_id=? AND branch_id=? AND request_id=?',
                              (project_id, branch_id, delta.request_id)).fetchone()

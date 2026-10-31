@@ -4,6 +4,7 @@ import { studioBase, type StudioState } from "./studio";
 import StudioLongformPhases from "./StudioLongformPhases";
 import LongformQueryExecution from "./LongformQueryExecution";
 import LongformWorkspaces from "./LongformWorkspaces";
+import LongformCaseMemory from "./LongformCaseMemory";
 import LongformPhaseExecutions from "./LongformPhaseExecutions";
 
 type Plan = {
@@ -178,6 +179,16 @@ export default function StudioLongformEvaluation({
           onBusy(value);
         }}
       />
+      {report && (
+        <LongformCaseMemory
+          key={`case-memory:${report.id}`}
+          url={`${studioBase(state.project)}/longform-execution/${report.id}/case-memory`}
+          onBusy={(value) => {
+            setBusy(value);
+            onBusy(value);
+          }}
+        />
+      )}
       {report && (
         <LongformPhaseExecutions
           key={`phase-executions:${report.id}`}

@@ -5,6 +5,7 @@ from engine.memory_contract import Contract, Id, Text
 from engine.longform_execution import LongformExecution, QueryRun, ExecuteQuery
 from engine.longform_workspaces import LongformWorkspaces, CreateWorkspace, CopyWorkspace
 from engine.longform_selectors import LongformSelectors, QuerySelection
+from engine.longform_case_memory import LongformCaseMemory, PrepareCaseMemory, CopyCaseMemory
 
 
 class QueryConfiguration(Contract):
@@ -32,6 +33,18 @@ def longform_execution_router(library, runtime, policy):
     @router.get('/{study_id}/workspaces')
     def workspaces(project_id:str,study_id:str):
         return LongformWorkspaces(library(),runtime()).list(project_id,study_id)
+
+    @router.get('/{study_id}/case-memory')
+    def case_memories(project_id:str,study_id:str):
+        return LongformCaseMemory(library(),runtime()).list(project_id,study_id)
+
+    @router.post('/{study_id}/case-memory')
+    def prepare_case_memory(project_id:str,study_id:str,request:PrepareCaseMemory):
+        return LongformCaseMemory(library(),runtime()).prepare(project_id,study_id,request.model_dump())
+
+    @router.post('/{study_id}/case-memory/{copy_id}/step')
+    def copy_case_memory(project_id:str,study_id:str,copy_id:str,request:CopyCaseMemory):
+        return LongformCaseMemory(library(),runtime()).step(project_id,study_id,copy_id,request.model_dump())
 
     @router.post('/{study_id}/workspaces')
     def create_workspace(project_id:str,study_id:str,request:CreateWorkspace):

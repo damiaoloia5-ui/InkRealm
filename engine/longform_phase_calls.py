@@ -75,6 +75,8 @@ class LongformPhaseCalls:
                 config=db.execute("SELECT detail FROM lifecycle_events WHERE kind='longform_phase_configuration' AND entity=?",(copy['study_id'],)).fetchone()
                 for slot in slots(study).values():
                     if slot['snapshot_id']!=copy['request']['snapshot_id']:continue
+                    case_id=copy['request'].get('case_id')
+                    if case_id and (slot['phase']!='rebuild' or slot['case_id']!=case_id):continue
                     if (stage=='memory' and slot['phase'] in ('initial_build','rebuild') or stage=='draft' and slot['phase'] in ('generation','continuous')):
                         result.append({'project_id':copy['project_id'],'study_id':copy['study_id'],
                             'title':study['request']['title'],'phase':slot['phase'],'case_id':slot['case_id'],
@@ -89,6 +91,8 @@ class LongformPhaseCalls:
         if not row:raise LibraryError('实际调用必须在本计划的独立测试副本中进行。')
         copy=json.loads(row['detail'])
         if copy['request']['snapshot_id']!=slot['snapshot_id']:raise LibraryError('测试副本来源与阶段不一致。')
+        case_id=copy['request'].get('case_id')
+        if case_id and (req.phase!='rebuild' or req.case_id!=case_id):raise LibraryError('此独立副本只用于对应改稿案例的重建。')
         expected={c['chapter_id']:c['hash'] for c in copy['chapters']}
         if req.phase=='rebuild':
             case=next(c for c in study['request']['changes'] if c['id']==req.case_id);anchor=case['source']
