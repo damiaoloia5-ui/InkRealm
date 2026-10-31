@@ -221,7 +221,7 @@ class MemoryStore:
             return {**dict(row), 'payload': json.loads(row['payload']),
                     'withdrawal':dict(withdrawal) if withdrawal else None}
 
-    def _snapshot(self, db, project_id, branch_id, query, *, alias_name=None, speaker_id=None):
+    def _snapshot(self, db, project_id, branch_id, query, *, alias_name=None, speaker_id=None, include_events=False):
         project = self._branch(db, project_id, branch_id)
         if query.base_revision > project['active_revision'] or query.memory_revision > self._revision(db, project_id, branch_id):
             raise RevisionConflict('查询修订尚不存在。')
@@ -246,7 +246,8 @@ class MemoryStore:
                 matches = record['kind'] == 'knowledge' and record['character_id'] == query.character_id
             else:
                 matches = ((record['kind'] == 'assertion' and record['subject_id'] in scope)
-                           or (record['kind'] == 'knowledge' and record['character_id'] in scope))
+                           or (record['kind'] == 'knowledge' and record['character_id'] in scope)
+                           or (include_events and record['kind'] == 'event' and scope.intersection(record['affected_entities'])))
             if matches:
                 selected.add(record['id'])
         # Only read prose for the selected objects, dependencies, and events that close them.
@@ -284,10 +285,11 @@ class MemoryStore:
                     changed = True
         return records, invalid
 
-    def query(self, project_id, branch_id, request):
+    def query(self, project_id, branch_id, request, *, _db=None):
         query = _validate(MemoryQuery, request)
-        with self.library.connection() as db:
-            db.execute('BEGIN')
+        from contextlib import nullcontext
+        with (nullcontext(_db) if _db is not None else self.library.connection()) as db:
+            if _db is None: db.execute('BEGIN')
             records, invalid = self._snapshot(db, project_id, branch_id, query)
             if query.character_id is not None:
                 character = records.get(query.character_id)

@@ -49,6 +49,7 @@ from engine.hotspots import Hotspots, SaveHotspot, WithdrawHotspot
 from engine.longform_batch import LongformBatch, BatchPlan, BatchEdit, BatchReview, BatchMove, BatchAccept
 from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
+from engine.memory_explorer import MemoryExplorer, ExploreRequest
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 from engine.longform_trials import LongformTrials, PhaseOutcome
@@ -647,6 +648,14 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.get('/memory-impact-options')
     def memory_impact_options(project_id: str, offset: int=0, query: str=''):
         return MemoryImpact(library()).options(project_id,project(project_id)['branch_id'],offset=offset,query=query)
+
+    @router.get('/memory-explorer-options')
+    def explorer_options(project_id: str, search: str = '', offset: int = 0):
+        return MemoryExplorer(library()).options(project_id,project(project_id)['branch_id'],search=search,offset=offset)
+
+    @router.post('/memory-explorer')
+    def explorer(project_id: str, payload: ExploreRequest):
+        return MemoryExplorer(library()).explore(project_id,project(project_id)['branch_id'],payload.model_dump())
 
     @router.post('/memory-impact')
     def memory_impact(project_id: str, payload: ImpactRequest):

@@ -472,3 +472,52 @@
     transition: none;
   }
 }
+
+.memory-explorer {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #3e4c55);
+  border-radius: 12px;
+}
+.memory-explorer summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.memory-explorer fieldset {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.memory-explorer li {
+  margin-block: 0.4rem;
+  overflow-wrap: anywhere;
+}
+.memory-explorer .memory-entry {
+  text-align: left;
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.memory-explorer blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 3px solid currentColor;
+  padding-left: 1rem;
+}
+.memory-graph-scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid #52616c;
+  border-radius: 10px;
+  color: #d7bd84;
+}
+.memory-graph-scroll svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+}
+.memory-explorer aside {
+  border: 1px solid #52616c;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
