@@ -31,7 +31,7 @@ class SkillRegistryTests(unittest.TestCase):
 
     def test_registered_skills_and_task_routing(self):
         registry = SkillRegistry(self.root)
-        self.assertEqual(len(registry.skills), 13)
+        self.assertEqual(len(registry.skills), 15)
         self.assertEqual([s.spec['id'] for s in registry.select('title_generate')], ['title-generate'])
         self.assertEqual([s.spec['id'] for s in registry.select('synopsis_generate')], ['synopsis-generate'])
         self.assertEqual([s.spec['id'] for s in registry.select('corpus_research')],['corpus-research'])

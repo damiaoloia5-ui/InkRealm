@@ -139,9 +139,11 @@ class MeaningOutput(Contract):
 
 
 from engine.copy_contract import CopyOutput, validate_copy, title_quantities
+from engine.outline_contract import OutlineOutput, validate_outline
 
 
 OUTPUT_CONTRACTS = {'title-generate':CopyOutput, 'synopsis-generate':CopyOutput,
+                    'source-outline-extract':OutlineOutput, 'source-continuity-track':OutlineOutput,
                     'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
                     'article-review':ReviewOutput,'article-local-revision':RevisionOutput,
@@ -205,7 +207,7 @@ def check_issue(issue, source, sources):
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
                     protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
-                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None, copy_input=None):
+                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None, copy_input=None, outline_input=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -314,6 +316,11 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                     old=next(item for item in basis.current_plan.directions if item.id==chosen)
                     new=next(item for item in candidate.directions if item.id==chosen)
                     if old!=new: raise OutputError('规划不能静默改写作者选定的故事承诺。')
+        elif isinstance(value,OutlineOutput):
+            if outline_input is None: raise OutputError('原作拆解需要固定范围和下层结果。')
+            validate_outline(value, outline_input)
+            if skill_id == 'source-continuity-track' and any(n.kind not in ('character','relation','clue') for n in value.nodes):
+                raise OutputError('连续性档案只能输出人物、关系或线索。')
         elif isinstance(value,CopyOutput):
             if copy_input is None:raise OutputError('书名简介需要固定故事依据。')
             validate_copy(value.model_dump(),copy_input)

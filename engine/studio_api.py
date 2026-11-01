@@ -52,6 +52,7 @@ from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.memory_explorer import MemoryExplorer, ExploreRequest
 from engine.foreshadowing import ForeshadowingStore, SaveForeshadowing
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource, ImportResearchFile
+from engine.source_outlines import SourceOutlines, CreateOutline, OutlineTask, SaveOutline, OutlineStatus
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 from engine.longform_trials import LongformTrials, PhaseOutcome
 from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
@@ -102,10 +103,11 @@ class Authorize(Contract):
 
 
 class RunInput(Contract):
-    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review', 'research', 'book_copy']
+    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review', 'research', 'book_copy', 'source_outline']
     copy_task: CopyTask | None = None
     writing_rules_id: Id | None = None
     research_task: CaseTask | None = None
+    outline_task: OutlineTask | None = None
     model: Annotated[str, Field(min_length=1, max_length=128)]
     scene: SceneRunRequest | None = None
     parent_call_id: Id | None = None
@@ -338,6 +340,34 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.post('/research/files/preview')
     def research_file_preview(project_id: str, request: ImportResearchFile):
         return research(project_id).preview_file(project_id, request.model_dump())
+
+    @router.get('/source-outlines')
+    def outline_jobs(project_id: str):
+        return SourceOutlines(library(), registry(), runtime()).list(project_id)
+
+    @router.post('/source-outlines')
+    def outline_create(project_id: str, request: CreateOutline):
+        return SourceOutlines(library(), registry(), runtime()).create(project_id, request.model_dump())
+
+    @router.get('/source-outlines/{job_id}')
+    def outline_state(project_id: str, job_id: str):
+        return SourceOutlines(library(), registry(), runtime()).state(project_id, job_id)
+
+    @router.post('/source-outlines/{job_id}/checkpoints')
+    def outline_save(project_id: str, job_id: str, request: SaveOutline):
+        return SourceOutlines(library(), registry(), runtime()).save(project_id, job_id, request.model_dump())
+
+    @router.get('/source-outlines/{job_id}/checkpoints/{checkpoint_id}')
+    def outline_history(project_id: str, job_id: str, checkpoint_id: str):
+        return SourceOutlines(library(), registry(), runtime()).checkpoint(project_id, job_id, checkpoint_id)
+
+    @router.put('/source-outlines/{job_id}/status')
+    def outline_control(project_id: str, job_id: str, request: OutlineStatus):
+        return SourceOutlines(library(), registry(), runtime()).control(project_id, job_id, request.model_dump())
+
+    @router.get('/source-outlines/{job_id}/export')
+    def outline_export(project_id: str, job_id: str):
+        return SourceOutlines(library(), registry(), runtime()).export(project_id, job_id)
 
     @router.get('/research/snapshots')
     def research_list(project_id: str, offset: int = 0, limit: int = 50):
@@ -857,6 +887,13 @@ def studio_router(directory, library, policy, background_ticks=None):
             except (LibraryError,SkillError): pass
             return {**receipt,'workflow_current':current,'proposal':checked[0] if len(checked)==1 else None,
                     'copy_basis':scopes[0]['basis']}
+        if kind == 'source_outline_v2':
+            checked = [e['detail'] for e in receipt['events'] if e['kind']=='output_checked']
+            current = False
+            try: SourceOutlines(library(),registry(),runtime()).result(project_id,call_id); current=True
+            except (LibraryError,SkillError): pass
+            return {**receipt,'workflow_current':current,'proposal':checked[0] if len(checked)==1 else None,
+                    'outline_basis':scopes[0]['basis']}
         if kind == 'corpus_research_v1':
             checked=[e['detail'] for e in receipt['events'] if e['kind']=='output_checked']
             current=False
@@ -884,6 +921,10 @@ def studio_router(directory, library, policy, background_ticks=None):
         return invoke(runtime().acknowledge_interrupted, call_id, **payload.arguments)
 
     def prepare(project_id, payload):
+        if payload.stage == 'source_outline':
+            if payload.outline_task is None: raise LibraryError('请选择拆书任务与处理单元。')
+            service=SourceOutlines(library(),registry(),runtime())
+            return service,service.prepare(project_id,task=payload.outline_task.model_dump(),model=payload.model,budget=payload.budget.model_dump())
         book = project(project_id); reg = registry(); rt = runtime()
         if payload.stage=='book_copy':
             if payload.copy_task is None:raise LibraryError('请准备书名或简介的故事依据。')
@@ -950,7 +991,7 @@ def studio_router(directory, library, policy, background_ticks=None):
                 existed=db.execute('SELECT 1 FROM skill_calls WHERE experiment_id=? AND request_key=?',(payload.profile_id,payload.request_key)).fetchone() is not None
             if payload.stage == 'draft':
                 execution = service.execution(scope, rt, policy, adapter, run_id='scene-' + payload.scope_hash, **kwargs)
-            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research','book_copy'):
+            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research','book_copy','source_outline'):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
             with rt._transaction() as db:

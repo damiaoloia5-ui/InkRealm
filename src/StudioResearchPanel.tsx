@@ -6,6 +6,7 @@ import StudioResearchCases from "./StudioResearchCases";
 import StudioResearchAnalysis from "./StudioResearchAnalysis";
 import StudioHotspots from "./StudioHotspots";
 import StudioResearchFiles from "./StudioResearchFiles";
+import StudioSourceOutlines from "./StudioSourceOutlines";
 
 type Book = {
   id: string;
@@ -69,6 +70,15 @@ export default function StudioResearchPanel({
   const [withdrawConfirmed, setWithdrawConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fileLocked, setFileLocked] = useState(false);
+  const [outlineLocked, setOutlineLocked] = useState(false);
+  const outlineBusy = useCallback(
+    (value: boolean) => {
+      setOutlineLocked(value);
+      setBusy(value);
+      onBusy(value);
+    },
+    [onBusy],
+  );
   const fileBusy = useCallback(
     (value: boolean) => {
       setFileLocked(value);
@@ -472,6 +482,12 @@ export default function StudioResearchPanel({
           setBusy(v);
           onBusy(v);
         }}
+      />
+      <StudioSourceOutlines
+        base={studioBase(state.project)}
+        snapshot={selected}
+        disabled={busy && !outlineLocked}
+        onBusy={outlineBusy}
       />
       <StudioHotspots
         base={studioBase(state.project)}
