@@ -59,7 +59,7 @@ class PlanUnit(Contract):
 
 class WorkshopTask(Contract):
     mode: Literal['free','continue','goal'] = 'free'
-    operation: Literal['directions','expand','variant','review','reconcile'] = 'directions'
+    operation: Literal['directions','expand','variant','review','reconcile','simulate'] = 'directions'
     goal: Text
     audience: Text
     story_position: Annotated[int, Field(ge=1,le=100000)] = 1
@@ -74,6 +74,7 @@ class WorkshopTask(Contract):
     context_request: ContextRequest | None = None
     research_choice: ResearchChoice | None = None
     writing_rules_id: Id | None = None
+    preview_depth: Annotated[int,Field(ge=1,le=3)] = 1
 
     @model_validator(mode='after')
     def scope(self):
@@ -106,6 +107,7 @@ class WorkshopOutput(Contract):
     impacts: Lines
     warnings: Lines
     no_solution: str = Field(max_length=4000)
+    possible_steps: Annotated[list[Text],Field(max_length=3)] = []
 
 
 def validate_workshop(output, inputs):
@@ -115,6 +117,9 @@ def validate_workshop(output, inputs):
     if bool(value.candidates)==bool(value.no_solution.strip()):raise ValueError('返回方案或明确无解原因，不能两者同时出现。')
     if len(value.candidates)>task.candidate_count:raise ValueError('候选超过授权数量。')
     if len({c.id for c in value.candidates})!=len(value.candidates):raise ValueError('候选 ID 重复。')
+    if task.operation=='simulate':
+        if value.candidates and not 1<=len(value.possible_steps)<=task.preview_depth:raise ValueError('预演须在作者指定深度内给出可能步骤。')
+    elif value.possible_steps:raise ValueError('只有明确预演任务可以输出后续可能步骤。')
     identities=set()
     for unit in value.candidates:
         if unit.assumptions and not task.allow_assumptions:raise ValueError('当前任务不允许自行补设定。')
@@ -126,7 +131,7 @@ def validate_workshop(output, inputs):
             if old['id']!=new['id']:raise ValueError('局部操作不能更换副本标识。')
             protected=set(task.locked_fields)
             if task.operation=='variant':protected|=set(old)-set(task.editable_fields)
-            if task.operation in ('review','reconcile'):protected=set(old)
+            if task.operation in ('review','reconcile','simulate'):protected=set(old)
             if any(old[k]!=new[k] for k in protected):raise ValueError('修改了锁定字段或局部任务之外的内容。')
     return value
 

@@ -8,6 +8,10 @@ def _graph(content):
         for node in content[kind]: nodes[node['id']]={'kind':kind,**node}
     for chapter in content['chapters']:
         for source in [chapter['arc_id'],*chapter['depends_on']]: edges[source].add(chapter['id'])
+    for unit in content.get('story_units',[]):
+        key='story-unit:'+unit['unit']['id']
+        nodes[key]={'kind':'story_units','id':key,'title':unit['unit']['title'],**unit}
+        for chapter in unit['chapter_ids']:edges[key].add(chapter)
     chosen=content['chosen_direction_id']
     if chosen:
         for arc in content['arcs']: edges[chosen].add(arc['id'])

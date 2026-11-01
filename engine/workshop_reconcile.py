@@ -83,3 +83,11 @@ class WorkshopReconcile:
             value=json.loads(row['detail']);current=value['request']['plan_version_id']==basis['plan']['version_id'] and all(heads.get(c['id'])==c['version_id'] for c in value['chapters'])
             result.append(value|{'current':current,'needs_review':not current})
         return {'basis':basis,'items':result,'limit':100}
+
+    def archive(self,project,unit_id):
+        """Historical evidence remains readable after a unit is withdrawn from the plan."""
+        with self.library.connection() as db:self.library.project(db,project)
+        with self.runtime._transaction() as db:
+            rows=db.execute("SELECT detail FROM lifecycle_events WHERE kind='workshop_actual_review' AND json_extract(detail,'$.project_id')=? AND json_extract(detail,'$.request.unit_id')=? ORDER BY sequence DESC LIMIT 100",(project,unit_id)).fetchall()
+        return {'items':[json.loads(r['detail'])|{'current':False,'needs_review':True} for r in rows],
+            'boundary':'历史核查原件；不表示当前规划仍采用此单元，不能凭历史记录再次结算事实。'}

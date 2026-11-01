@@ -64,15 +64,17 @@ export default function StudioMemoryExplorer({
   state,
   chapter,
   onBusy,
+  initialFocus,
 }: {
   state: StudioState;
   chapter?: Chapter;
   onBusy: (value: boolean) => void;
+  initialFocus?: Entity;
 }) {
   const base = studioBase(state.project);
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState<Options>();
-  const [focus, setFocus] = useState<Entity>();
+  const [focus, setFocus] = useState<Entity | undefined>(initialFocus);
   const [policy, setPolicy] = useState("author_audit");
   const [hops, setHops] = useState(1);
   const [axis, setAxis] = useState("主时间线");
@@ -162,7 +164,7 @@ export default function StudioMemoryExplorer({
     ]),
   );
   return (
-    <details className="memory-explorer">
+    <details className="memory-explorer" open={initialFocus ? true : undefined}>
       <summary>人物关系与时间线</summary>
       <p>
         先选本章及中心人物。作者视角查看登记的关系；人物视角仅查看他已获知的内容。未连线不等于没有关系。

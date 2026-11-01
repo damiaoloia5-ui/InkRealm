@@ -33,7 +33,7 @@ type AtlasPreview = {
   revision: number;
   boundary: string;
 };
-function download(name: string, content: string) {
+function download(name: string, content: BlobPart) {
   const url = URL.createObjectURL(
     new Blob([content], { type: "application/json" }),
   );
@@ -478,11 +478,9 @@ export default function StudioWorldExchange({
                 onClick={() =>
                   download(
                     "导入原件.json",
-                    new TextDecoder().decode(
-                      Uint8Array.from(
-                        atob(batch.request.source.content_base64),
-                        (c) => c.charCodeAt(0),
-                      ),
+                    Uint8Array.from(
+                      atob(batch.request.source.content_base64),
+                      (c) => c.charCodeAt(0),
                     ),
                   )
                 }

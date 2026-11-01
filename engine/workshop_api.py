@@ -9,6 +9,7 @@ from engine.workshop_reconcile import WorkshopReconcile,ReconcileRequest
 from engine.atlas_store import AtlasStore,AtlasSave,raster
 from engine.atlas_contract import AtlasDocument
 from engine.world_exchange import WorldExchange,WorldImport,CommitImport,ImportAction,WorldExport
+from engine.workshop_planning import WorkshopPlanning,MergeUnits,ChangeMapping,ApplyMapping
 from pydantic import Field
 
 
@@ -26,6 +27,21 @@ def workshop_router(library, runtime, registry):
     router=APIRouter(prefix='/workshop')
     def service():return StoryWorkshop(library(),registry(),runtime())
     def exchange():return WorldExchange(library(),runtime())
+    def planning():return WorkshopPlanning(library(),registry(),runtime())
+
+    @router.get('/planning-state')
+    def planning_state(project_id: str):
+        svc=planning();book=svc.workshop._project(project_id)
+        return svc.plans.state(project_id,book['branch_id'])
+
+    @router.post('/merge-preview')
+    def merge_preview(project_id: str,request: MergeUnits):return planning().merge_preview(project_id,request.model_dump())
+
+    @router.post('/mapping-preview')
+    def mapping_preview(project_id: str,request: ChangeMapping):return planning().mapping_preview(project_id,request.model_dump())
+
+    @router.post('/mapping')
+    def mapping_apply(project_id: str,request: ApplyMapping):return planning().apply_mapping(project_id,request.model_dump())
 
     @router.post('/exchange/preview')
     def import_preview(project_id: str,request: WorldImport):return exchange().preview(project_id,request.model_dump())
@@ -80,6 +96,9 @@ def workshop_router(library, runtime, registry):
     def atlas_export(project_id: str,request: WorldView):return AtlasStore(library(),runtime()).export(project_id,request.model_dump())
     @router.get('/actual/{unit_id}')
     def actual(project_id: str,unit_id: str):return WorkshopReconcile(library(),runtime()).history(project_id,unit_id)
+
+    @router.get('/actual-archive/{unit_id}')
+    def actual_archive(project_id: str,unit_id: str):return WorkshopReconcile(library(),runtime()).archive(project_id,unit_id)
 
     @router.post('/actual')
     def save_actual(project_id: str,request: ReconcileRequest):return WorkshopReconcile(library(),runtime()).save(project_id,request.model_dump())

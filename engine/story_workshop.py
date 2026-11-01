@@ -17,6 +17,7 @@ from engine.plan_contract import PlanContent
 from engine.writing_rules import WritingRules, rule_constraints
 from engine.research_cases import ResearchCases
 from engine.world_store import WorldStore
+from engine.atlas_store import AtlasStore
 from engine.workshop_contract import (WorkshopTask, WorkshopInput, WorkshopOutput, Key, Hash,
     validate_workshop, unit_narrative)
 
@@ -94,6 +95,12 @@ class StoryWorkshop:
         context['writing_rules']=rules
         world=WorldStore(self.library).state(project,branch)
         context['author_world']=world['selected']['document'] if world['selected'] else None
+        atlas=AtlasStore(self.library,self.runtime).state(project)
+        if atlas['current']:
+            doc=copy.deepcopy(atlas['current']['document'])
+            for sheet in doc['maps']:
+                sheet.pop('image_base64',None);sheet.pop('image_sha256',None)
+            context['author_atlas']={'revision':atlas['revision'],'document':doc,'boundary':'作者规划参考；布局不代表距离，封闭及未知路线不可默认可通行。'}
         # Seed reproduces only local prompt cues, not provider-generated prose.
         cues=random.Random(task.seed).sample(['通过行动交换信息','目标暂时不一致','保留退出路径','以关系缓冲接续','有限资源下的选择','暂不新增危机'],3)
         stamp={'project_id':project,'branch_id':branch,'plan_revision':plan['revision'],'plan_version_id':plan['version_id'],
@@ -149,6 +156,11 @@ class StoryWorkshop:
         basis=self.basis(project,req.task.model_dump())
         if basis['basis_hash']!=req.basis_hash:raise RevisionConflict('依据已经变化，请刷新并审阅后另存。')
         validate_workshop(req.output.model_dump(),basis['inputs']); origin='author'
+        expected_ids={i for u in req.output.candidates for c in u.expected_changes for i in c.entity_ids}
+        if expected_ids:
+            with self.library.connection() as db:
+                known={r['id'] for r in db.execute("SELECT id FROM memory_records WHERE project_id=? AND branch_id=? AND kind='entity'",(project,basis['stamp']['branch_id']))}
+            if expected_ids-known:raise LibraryError('预期变化只能关联本作已有实体，不能引用他作或虚构标识。')
         if req.call_id:
             scope,checked=self.result(project,req.call_id)
             if scope['basis']!=basis:raise RevisionConflict('模型输出与保存依据不一致。')
@@ -173,6 +185,8 @@ class StoryWorkshop:
         current=self.basis(project,value['request']['task']); blockers=[]
         if current['basis_hash']!=value['basis']['basis_hash']:blockers.append('方案依据过期，须基于当前故事另存复核版本。')
         blockers.extend(current['inputs']['context']['gaps']); blockers.extend(unit['unresolved'])
+        if value['request']['task']['operation'] in ('simulate','review','reconcile'):
+            blockers.append('预演或复核只提供审阅意见；请采用原方案或另存明确修改的候选。')
         for card in (current['inputs']['context'].get('author_world') or {}).get('cards',[]):
             if card['status']=='author_confirmed' and card['rule'] and set(card['rule']['forbidden_action_tags'])&set(unit['action_sequence']):
                 blockers.append('动作清单与作者世界规则精确标签冲突：'+card['name'])

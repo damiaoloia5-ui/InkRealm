@@ -40,6 +40,7 @@ import StudioStoryWorkshop from "./StudioStoryWorkshop";
 import StudioWorld from "./StudioWorld";
 import StudioAtlas from "./StudioAtlas";
 import StudioWorldExchange from "./StudioWorldExchange";
+import type { WorkshopSeed } from "./workshop";
 import { useCompositionGuard } from "./ime";
 import "./studio.css";
 
@@ -85,6 +86,13 @@ export default function StudioWorkspace({
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [childBusy, setChildBusy] = useState(false);
+  const [workshopSeed, setWorkshopSeed] = useState<WorkshopSeed>();
+  const [explorerFocus, setExplorerFocus] = useState<{
+    project_id: string;
+    id: string;
+    name: string;
+    entity_type: string;
+  }>();
   const ime = useCompositionGuard();
   const { composing } = ime;
   const [error, setError] = useState("");
@@ -750,6 +758,12 @@ export default function StudioWorkspace({
               )}
               {tab === "memory" && state && (
                 <StudioMemoryPanel
+                  key={project.id + ":" + (explorerFocus?.id ?? "")}
+                  initialFocus={
+                    explorerFocus?.project_id === project.id
+                      ? explorerFocus
+                      : undefined
+                  }
                   state={state}
                   chapter={chapter}
                   onBusy={setChildBusy}
@@ -782,6 +796,11 @@ export default function StudioWorkspace({
               {tab === "workshop" && state && (
                 <StudioStoryWorkshop
                   key={project.id}
+                  seed={
+                    workshopSeed?.project_id === project.id
+                      ? workshopSeed
+                      : undefined
+                  }
                   state={state}
                   onBusy={setChildBusy}
                   onChanged={refresh}
@@ -793,6 +812,14 @@ export default function StudioWorkspace({
                   state={state}
                   onBusy={setChildBusy}
                   onChanged={refresh}
+                  onWorkshop={(seed) => {
+                    setWorkshopSeed(seed);
+                    setTab("workshop");
+                  }}
+                  onExplore={(entity) => {
+                    setExplorerFocus({ ...entity, project_id: project.id });
+                    setTab("memory");
+                  }}
                 />
               )}
               {tab === "atlas" && state && (

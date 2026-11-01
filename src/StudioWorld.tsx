@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import { useCompositionGuard } from "./ime";
+import type { WorkshopSeed } from "./workshop";
 type Time = {
   axis: string | null;
   start: number | null;
@@ -193,10 +194,18 @@ export default function StudioWorld({
   state,
   onBusy,
   onChanged,
+  onWorkshop,
+  onExplore,
 }: {
   state: StudioState;
   onBusy: (v: boolean) => void;
   onChanged: () => Promise<void>;
+  onWorkshop: (seed: WorkshopSeed) => void;
+  onExplore: (entity: {
+    id: string;
+    name: string;
+    entity_type: string;
+  }) => void;
 }) {
   const base = studioBase(state.project),
     path = base + "/workshop/world",
@@ -405,6 +414,73 @@ export default function StudioWorld({
       {card && (
         <>
           <h3>{card.name || "编辑资料"}</h3>
+          <button
+            disabled={
+              locked ||
+              dirty ||
+              saved?.id !== world?.version_id ||
+              card.status !== "author_confirmed"
+            }
+            onClick={() =>
+              onWorkshop({
+                project_id: state.project.id,
+                entity: {
+                  id: card.entity_id,
+                  name: card.name,
+                  entity_type: card.entity_type,
+                },
+                axis: card.story.axis,
+                at: card.story.start,
+                chapter: card.narrative.chapter,
+                goal:
+                  card.category === "faction"
+                    ? `在作者指定的故事时间步，提出“${card.name}”可能采取的行动。核对目标、资源、限制与债务；仅给候选，不推进事实。`
+                    : `围绕“${card.name}”设计可能发生的事件，承接已有关系、规则与未解决问题。`,
+              })
+            }
+          >
+            {card.category === "faction"
+              ? "构思这个时间步的势力行动"
+              : "从此对象构思事件"}
+          </button>
+          <button
+            disabled={
+              locked ||
+              dirty ||
+              saved?.id !== world?.version_id ||
+              card.status !== "author_confirmed"
+            }
+            onClick={() =>
+              onExplore({
+                id: card.entity_id,
+                name: card.name,
+                entity_type: card.entity_type,
+              })
+            }
+          >
+            查看同一实体的关系与正文时间线
+          </button>
+          {card.related_entity_ids.length > 0 && (
+            <details>
+              <summary>关联世界资料（作者设定）</summary>
+              {card.related_entity_ids.map((id) => {
+                const n = document.cards.findIndex((c) => c.entity_id === id);
+                return n < 0 ? (
+                  <p key={id}>
+                    关联正式实体 {id.slice(0, 8)}，可在记忆页查询。
+                  </p>
+                ) : (
+                  <button
+                    key={id}
+                    disabled={locked || dirty}
+                    onClick={() => setIndex(n)}
+                  >
+                    {document.cards[n].name} · {document.cards[n].story.label}
+                  </button>
+                );
+              })}
+            </details>
+          )}
           <label>
             名称
             <input

@@ -1,4 +1,12 @@
 import type { ResearchChoice } from "./StudioResearchChoice";
+export type WorkshopSeed = {
+  project_id: string;
+  entity: { id: string; name: string; entity_type: string };
+  axis: string | null;
+  at: number | null;
+  chapter: number;
+  goal: string;
+};
 export const unitLabels = {
   title: "标题",
   entry: "为何现在发生",
@@ -59,6 +67,7 @@ export type WorkshopTask = {
   context_request: Record<string, unknown> | null;
   research_choice: ResearchChoice | null;
   writing_rules_id: string | null;
+  preview_depth: number;
 };
 export type WorkshopOutput = {
   basis_hash: string;
@@ -67,6 +76,7 @@ export type WorkshopOutput = {
   impacts: string[];
   warnings: string[];
   no_solution: string;
+  possible_steps?: string[];
 };
 export type WorkshopBasis = {
   basis_hash: string;
@@ -100,6 +110,7 @@ export const newTask: WorkshopTask = {
   context_request: null,
   research_choice: null,
   writing_rules_id: null,
+  preview_depth: 1,
 };
 export function blankUnit(): Unit {
   return {

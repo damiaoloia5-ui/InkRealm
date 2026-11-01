@@ -256,6 +256,20 @@ export default function StudioAtlas({
       </button>
       {sheet && (
         <>
+          <button
+            disabled={
+              locked || doc.maps.some((m) => m.parent_map_id === sheet.id)
+            }
+            onClick={() => {
+              change({
+                ...doc,
+                maps: doc.maps.filter((m) => m.id !== sheet.id),
+              });
+              setMapIndex(0);
+            }}
+          >
+            移除此地图视图（保留实体；有子地图时先调整层级）
+          </button>
           <label>
             地图名称
             <input
@@ -815,6 +829,60 @@ export default function StudioAtlas({
             ))}
           {sheet.regions.map((region, i) => (
             <fieldset key={i}>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={locked}
+                  checked={region.visibility.reader}
+                  onChange={(e) =>
+                    editMap({
+                      regions: sheet.regions.map((r, n) =>
+                        n === i
+                          ? {
+                              ...r,
+                              visibility: {
+                                ...r.visibility,
+                                reader: e.target.checked,
+                              },
+                            }
+                          : r,
+                      ),
+                    })
+                  }
+                />
+                读者可知此势力区域
+              </label>
+              {entities
+                .filter((e) => e.entity_type === "character")
+                .map((e) => (
+                  <label key={e.id}>
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={region.visibility.characters.includes(e.id)}
+                      onChange={(v) =>
+                        editMap({
+                          regions: sheet.regions.map((r, n) =>
+                            n === i
+                              ? {
+                                  ...r,
+                                  visibility: {
+                                    ...r.visibility,
+                                    characters: v.target.checked
+                                      ? [...r.visibility.characters, e.id]
+                                      : r.visibility.characters.filter(
+                                          (id) => id !== e.id,
+                                        ),
+                                  },
+                                }
+                              : r,
+                          ),
+                        })
+                      }
+                    />
+                    {e.name} 可知此区域
+                  </label>
+                ))}
               <legend>{region.label}</legend>
               {region.points.map((p, n) => (
                 <label key={n}>
@@ -899,6 +967,20 @@ export default function StudioAtlas({
       </button>
       {cal && (
         <>
+          <button
+            disabled={
+              locked || doc.events.some((e) => e.calendar_id === cal.id)
+            }
+            onClick={() => {
+              change({
+                ...doc,
+                calendars: doc.calendars.filter((c) => c.id !== cal.id),
+              });
+              setCalendarIndex(0);
+            }}
+          >
+            移除此历法（先解除日期事件引用）
+          </button>
           {(["name", "era", "year_name", "mapping_note"] as const).map(
             (k, i) => (
               <label key={k}>
@@ -998,6 +1080,17 @@ export default function StudioAtlas({
       {doc.events.map((e, i) => (
         <fieldset key={e.id}>
           <legend>{e.title}</legend>
+          <button
+            disabled={locked || doc.events.some((v) => v.relative_to === e.id)}
+            onClick={() =>
+              change({
+                ...doc,
+                events: doc.events.filter((v) => v.id !== e.id),
+              })
+            }
+          >
+            移除日期条目（保留正文事件；先解除相对引用）
+          </button>
           <label>
             名称
             <input
@@ -1128,6 +1221,28 @@ export default function StudioAtlas({
             />
             读者可见日期事件
           </label>
+          {entities
+            .filter((c) => c.entity_type === "character")
+            .map((c) => (
+              <label key={c.id}>
+                <input
+                  type="checkbox"
+                  disabled={locked}
+                  checked={e.visibility.characters.includes(c.id)}
+                  onChange={(v) =>
+                    editEvent(i, {
+                      visibility: {
+                        ...e.visibility,
+                        characters: v.target.checked
+                          ? [...e.visibility.characters, c.id]
+                          : e.visibility.characters.filter((id) => id !== c.id),
+                      },
+                    })
+                  }
+                />
+                {c.name} 可知此日期事件
+              </label>
+            ))}
         </fieldset>
       ))}
       <button

@@ -55,6 +55,10 @@ export default function StudioActualChanges({
     [entries, setEntries] = useState<Entry[]>([]),
     [chapters, setChapters] = useState<string[]>([]),
     [chapter, setChapter] = useState<Chapter>();
+  const [archive, setArchive] = useState<{
+    items: History["items"];
+    boundary: string;
+  }>();
   const [text, setText] = useState(""),
     [quote, setQuote] = useState(""),
     [busy, setBusy] = useState(false),
@@ -111,6 +115,41 @@ export default function StudioActualChanges({
     <section className="studio-panel" {...ime.handlers}>
       <h3>正文实际变化对照</h3>
       {error && <p role="alert">{error}</p>}
+      <button
+        disabled={locked || dirty}
+        onClick={() =>
+          void act(async () =>
+            setArchive(await api(`${base}/workshop/actual-archive/${unitId}`)),
+          )
+        }
+      >
+        读取历史核查原件（已撤回单元也可读）
+      </button>
+      {archive && (
+        <div>
+          <p>{archive.boundary}</p>
+          {archive.items.map((r) => (
+            <details key={r.id}>
+              <summary>
+                历史核查 {r.id.slice(0, 8)} ·{" "}
+                {r.request.reviewed_chapter_ids.length} 章
+              </summary>
+              {r.request.entries.map((e) => (
+                <div key={e.change_id}>
+                  <p>
+                    {e.note} · {labels[e.status]}
+                  </p>
+                  {e.evidence.map((v, i) => (
+                    <blockquote key={i}>
+                      {v.exact_quote}（所引正文版本 {v.version_id.slice(0, 8)}）
+                    </blockquote>
+                  ))}
+                </div>
+              ))}
+            </details>
+          ))}
+        </div>
+      )}
       <p>{data?.basis.boundary ?? "仅已采用的剧情单元可核查。"}</p>
       {data && (
         <>

@@ -39,11 +39,13 @@ export default function StudioMemoryPanel({
   chapter,
   onBusy,
   onChanged,
+  initialFocus,
 }: {
   state: StudioState;
   chapter?: Chapter;
   onBusy: (value: boolean) => void;
   onChanged: () => Promise<void>;
+  initialFocus?: { id: string; name: string; entity_type: string };
 }) {
   const base = studioBase(state.project);
   const [busy, setBusy] = useState(false);
@@ -104,6 +106,7 @@ export default function StudioMemoryPanel({
         onBusy={setForeshadowingBusy}
       />
       <StudioMemoryExplorer
+        initialFocus={initialFocus}
         state={state}
         chapter={chapter}
         onBusy={setExplorerBusy}

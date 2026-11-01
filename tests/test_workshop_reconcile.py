@@ -37,3 +37,14 @@ class ActualTests(unittest.TestCase):
         with self.assertRaises(LibraryError):self.service.save(self.f.project,request)
         request=self.request();request['entries']=[]
         with self.assertRaises(LibraryError):self.service.save(self.f.project,request)
+
+    def test_archived_review_readable_after_plan_withdrawal(self):
+        from engine.workshop_planning import WorkshopPlanning
+        f=self.f;saved=self.service.save(f.project,self.request());basis=self.service.basis(f.project,'quiet-visit')
+        planner=WorkshopPlanning(f.lib,f.registry,f.runtime)
+        request={'unit_id':'quiet-visit','operation':'withdraw','chapter_ids':basis['binding']['chapter_ids']}
+        preview=planner.mapping_preview(f.project,request)
+        planner.apply_mapping(f.project,request|{'request_id':uid(),'preview_hash':preview['preview_hash'],'confirmed':True})
+        archive=self.service.archive(f.project,'quiet-visit')
+        self.assertEqual(archive['items'][0]['id'],saved['id']);self.assertFalse(archive['items'][0]['current'])
+        self.assertEqual(f.lib.acceptance_state(f.project,self.chapter)['current_version'],self.version['id'])

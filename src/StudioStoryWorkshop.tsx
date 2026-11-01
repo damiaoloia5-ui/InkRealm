@@ -4,6 +4,7 @@ import { studioBase, uid, defaultBudget, type StudioState } from "./studio";
 import { useCompositionGuard } from "./ime";
 import StudioResearchChoice from "./StudioResearchChoice";
 import StudioActualChanges from "./StudioActualChanges";
+import StudioWorkshopPlanning from "./StudioWorkshopPlanning";
 import {
   unitLabels,
   listLabels,
@@ -14,6 +15,7 @@ import {
   type WorkshopBasis,
   type WorkshopOutput,
   type WorkshopVersion,
+  type WorkshopSeed,
 } from "./workshop";
 
 type Listing = {
@@ -40,14 +42,25 @@ export default function StudioStoryWorkshop({
   state,
   onBusy,
   onChanged,
+  seed,
 }: {
   state: StudioState;
   onBusy: (v: boolean) => void;
   onChanged: () => Promise<void>;
+  seed?: WorkshopSeed;
 }) {
   const base = studioBase(state.project),
     ime = useCompositionGuard();
-  const [task, setTask] = useState<WorkshopTask>(newTask),
+  const [task, setTask] = useState<WorkshopTask>(() =>
+      seed
+        ? {
+            ...newTask,
+            mode: "goal",
+            goal: seed.goal,
+            story_position: seed.chapter,
+          }
+        : newTask,
+    ),
     [basis, setBasis] = useState<WorkshopBasis>();
   const [output, setOutput] = useState<WorkshopOutput>(),
     [index, setIndex] = useState(0),
@@ -60,12 +73,15 @@ export default function StudioStoryWorkshop({
     [notice, setNotice] = useState("");
   const [actualBusy, setActualBusy] = useState(false),
     [showActual, setShowActual] = useState(false);
+  const [planningBusy, setPlanningBusy] = useState(false),
+    [mergeFields, setMergeFields] = useState<string[]>([]);
   const [models, setModels] = useState<Connection["models"]>([]),
     [model, setModel] = useState(""),
     [profile, setProfile] = useState("");
   const [consent, setConsent] = useState(false),
     [callId, setCallId] = useState(""),
     [run, setRun] = useState<Run>();
+  const [interruptConfirmed, setInterruptConfirmed] = useState(false);
   const [prepared, setPrepared] = useState<{
     scope_hash: string;
     body: Record<string, unknown>;
@@ -75,16 +91,18 @@ export default function StudioStoryWorkshop({
     [confirmed, setConfirmed] = useState(false);
   const [chapterIds, setChapterIds] = useState(""),
     [replace, setReplace] = useState(false);
-  const [entities, setEntities] = useState<{ id: string; name: string }[]>([]),
+  const [entities, setEntities] = useState<{ id: string; name: string }[]>(
+      seed ? [seed.entity] : [],
+    ),
     [entitySearch, setEntitySearch] = useState(""),
-    [selected, setSelected] = useState<string[]>([]);
-  const [axis, setAxis] = useState("主时间线"),
-    [storyAt, setStoryAt] = useState(0),
+    [selected, setSelected] = useState<string[]>(seed ? [seed.entity.id] : []);
+  const [axis, setAxis] = useState(seed?.axis ?? "主时间线"),
+    [storyAt, setStoryAt] = useState(seed?.at ?? 0),
     [rules, setRules] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null),
     runKey = useRef(uid()),
     pending = useRef<{ key: string; id: string } | undefined>(undefined);
-  const locked = busy || actualBusy || ime.composing,
+  const locked = busy || actualBusy || planningBusy || ime.composing,
     unit = output?.candidates[index];
   useEffect(() => {
     let alive = true;
@@ -110,9 +128,9 @@ export default function StudioStoryWorkshop({
     };
   }, [base]);
   useEffect(() => {
-    onBusy(busy || actualBusy || dirty || ime.composing);
+    onBusy(busy || actualBusy || planningBusy || dirty || ime.composing);
     return () => onBusy(false);
-  }, [busy, actualBusy, dirty, ime.composing, onBusy]);
+  }, [busy, actualBusy, planningBusy, dirty, ime.composing, onBusy]);
   async function act(work: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -177,11 +195,20 @@ export default function StudioStoryWorkshop({
     setPrepared(undefined);
   }
   async function prepareLocal() {
-    const b = await api<WorkshopBasis>(`${base}/workshop/basis`, "POST", task);
+    const cleanTask = {
+      ...task,
+      semantic_locks: task.semantic_locks.filter((s) => s.trim()),
+    };
+    const b = await api<WorkshopBasis>(
+      `${base}/workshop/basis`,
+      "POST",
+      cleanTask,
+    );
+    setTask(b.inputs.task);
     setBasis(b);
     setOutput({
       basis_hash: b.basis_hash,
-      candidates: [b.inputs.current_unit ?? blankUnit()],
+      candidates: [b.inputs.current_unit ?? unit ?? blankUnit()],
       differences: [],
       impacts: [],
       warnings: [],
@@ -211,11 +238,15 @@ export default function StudioStoryWorkshop({
     setDirty(true);
   }
   function toggle(key: "editable_fields" | "locked_fields", field: string) {
-    editTask({
+    setTask({
+      ...task,
       [key]: task[key].includes(field)
         ? task[key].filter((v) => v !== field)
         : [...task[key], field],
     });
+    setBasis(undefined);
+    setPrepared(undefined);
+    setPreview(undefined);
   }
   return (
     <section className="studio-panel" {...ime.handlers}>
@@ -488,7 +519,10 @@ export default function StudioStoryWorkshop({
             void act(async () => {
               const body = {
                 stage: "workshop",
-                workshop_task: task,
+                workshop_task: {
+                  ...task,
+                  semantic_locks: task.semantic_locks.filter((s) => s.trim()),
+                },
                 model,
                 budget: defaultBudget,
               };
@@ -498,6 +532,7 @@ export default function StudioStoryWorkshop({
               }>(`${base}/runs/prepare`, "POST", body);
               setPrepared({ scope_hash: p.scope_hash, body });
               setBasis(p.scope.basis);
+              setTask(p.scope.basis.inputs.task);
               runKey.current = uid();
             })
           }
@@ -574,6 +609,42 @@ export default function StudioStoryWorkshop({
             。中断不会自动重发。
           </p>
         )}
+        {run &&
+          ["reserved", "preparing", "dispatched", "outcome_unknown"].includes(
+            run.call.state,
+          ) && (
+            <div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={interruptConfirmed}
+                  disabled={locked}
+                  onChange={(e) => setInterruptConfirmed(e.target.checked)}
+                />
+                确认已停止等待，结果和用量可能未知；不自动重发
+              </label>
+              <button
+                disabled={locked || !interruptConfirmed}
+                onClick={() =>
+                  void act(async () => {
+                    await api(
+                      `${base}/runs/${run.call.id}/acknowledge`,
+                      "POST",
+                      { arguments: { confirmed: true } },
+                    );
+                    setInterruptConfirmed(false);
+                    await restore();
+                    runKey.current = uid();
+                    setNotice(
+                      "中断已确认，账户未知用量仍需在连接设置中处理。未重新调用模型。",
+                    );
+                  })
+                }
+              >
+                确认中断
+              </button>
+            </div>
+          )}
       </details>
       {basis?.inputs.context.gaps.map((g) => (
         <p key={g}>{g}</p>
@@ -692,6 +763,39 @@ export default function StudioStoryWorkshop({
               {unit.expected_changes.map((change, i) => (
                 <fieldset key={change.id}>
                   <legend>预期 {i + 1}</legend>
+                  <details>
+                    <summary>关联本作已有实体</summary>
+                    {entities.map((e) => (
+                      <label key={e.id}>
+                        <input
+                          type="checkbox"
+                          disabled={locked}
+                          checked={change.entity_ids.includes(e.id)}
+                          onChange={(v) =>
+                            editUnit({
+                              expected_changes: unit.expected_changes.map(
+                                (c, n) =>
+                                  n === i
+                                    ? {
+                                        ...c,
+                                        entity_ids: v.target.checked
+                                          ? [...c.entity_ids, e.id]
+                                          : c.entity_ids.filter(
+                                              (id) => id !== e.id,
+                                            ),
+                                      }
+                                    : c,
+                              ),
+                            })
+                          }
+                        />
+                        {e.name}
+                      </label>
+                    ))}
+                    {entities.length === 0 && (
+                      <p>先在“当前人物与时间依据”查找实体。</p>
+                    )}
+                  </details>
                   {(
                     ["condition", "possible_result", "downstream"] as const
                   ).map((key, j) => (
@@ -746,6 +850,23 @@ export default function StudioStoryWorkshop({
               </button>
             </>
           )}
+          {task.operation === "simulate" && (
+            <label>
+              可能后续步骤（每行一步，最多指定深度）
+              <textarea
+                readOnly={busy}
+                value={output.possible_steps?.join("\n") ?? ""}
+                onChange={(e) => {
+                  setOutput({
+                    ...output,
+                    possible_steps: e.target.value.split("\n"),
+                  });
+                  setDirty(true);
+                  pending.current = undefined;
+                }}
+              />
+            </label>
+          )}
           <label>
             保存或审阅说明
             <textarea
@@ -765,7 +886,19 @@ export default function StudioStoryWorkshop({
                 const packet = {
                   task,
                   basis_hash: basis.basis_hash,
-                  output,
+                  output: {
+                    ...output,
+                    candidates: output.candidates.map((u) =>
+                      Object.fromEntries(
+                        Object.entries(u).map(([k, v]) => [
+                          k,
+                          k in listLabels
+                            ? (v as string[]).filter((s) => s.trim())
+                            : v,
+                        ]),
+                      ),
+                    ),
+                  },
                   call_id: run?.proposal ? run.call.id : null,
                   note,
                 };
@@ -838,6 +971,33 @@ export default function StudioStoryWorkshop({
               >
                 准备衔接复核
               </button>
+              <label>
+                预演最多几步（可能后果）
+                <input
+                  type="number"
+                  min={1}
+                  max={3}
+                  value={task.preview_depth ?? 1}
+                  disabled={locked}
+                  onChange={(e) =>
+                    setTask({ ...task, preview_depth: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <button
+                disabled={locked || dirty}
+                onClick={() => void derive("simulate")}
+              >
+                准备有限后果预演
+              </button>
+              <p>
+                缩放篇幅：在局部重抽范围中选择“篇幅与节奏”和需要调整的因果字段，在目标中写明压缩或展开要求。
+              </p>
+              {output.possible_steps?.map((step, i) => (
+                <p key={i}>
+                  可能步骤 {i + 1}：{step}
+                </p>
+              ))}
               <label>
                 关联已有章纲标识（逗号分隔；留空追加近期章纲）
                 <input
@@ -946,6 +1106,81 @@ export default function StudioStoryWorkshop({
         </>
       )}
       <h3>保存的方案与备选</h3>
+      {saved &&
+        unit &&
+        compare &&
+        compare.id !== saved.id &&
+        compare.output.candidates.some((c) => c.id === unit.id) && (
+          <section>
+            <h4>合并当前单元的两个备选</h4>
+            <p>
+              勾选采用右侧的字段，其他字段保留当前版本。互斥后果需要在审阅说明中明确处理。
+            </p>
+            {Object.keys(unit)
+              .filter((k) => k !== "id")
+              .map((k) => (
+                <label key={k}>
+                  <input
+                    type="checkbox"
+                    disabled={locked || dirty}
+                    checked={mergeFields.includes(k)}
+                    onChange={(e) =>
+                      setMergeFields(
+                        e.target.checked
+                          ? [...mergeFields, k]
+                          : mergeFields.filter((f) => f !== k),
+                      )
+                    }
+                  />
+                  {(unitLabels as Record<string, string>)[k] ??
+                    (listLabels as Record<string, string>)[k] ??
+                    (
+                      {
+                        kind: "单元类型",
+                        story_time: "故事时间",
+                        expected_changes: "预期变化",
+                      } as Record<string, string>
+                    )[k] ??
+                    k}
+                </label>
+              ))}
+            <button
+              disabled={locked || dirty || !mergeFields.length || !note.trim()}
+              onClick={() =>
+                void act(async () => {
+                  const draft = await api<{
+                    task: WorkshopTask;
+                    basis: WorkshopBasis;
+                    output: WorkshopOutput;
+                  }>(`${base}/workshop/merge-preview`, "POST", {
+                    left_id: saved.id,
+                    right_id: compare.id,
+                    unit_id: unit.id,
+                    right_fields: mergeFields,
+                    review_note: note,
+                  });
+                  setTask(draft.task);
+                  setBasis(draft.basis);
+                  setOutput(draft.output);
+                  setIndex(0);
+                  setSaved(undefined);
+                  setRun(undefined);
+                  setDirty(true);
+                  setPreview(undefined);
+                  setNotice("合并草案已载入，请逐项核对后保存和预览采用。");
+                })
+              }
+            >
+              形成待审合并草案
+            </button>
+          </section>
+        )}
+      <StudioWorkshopPlanning
+        base={base}
+        disabled={busy || actualBusy || dirty || ime.composing}
+        onBusy={setPlanningBusy}
+        onChanged={onChanged}
+      />
       {saved && unit && (
         <>
           <button

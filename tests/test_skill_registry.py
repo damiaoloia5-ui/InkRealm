@@ -26,12 +26,16 @@ class SkillRegistryTests(unittest.TestCase):
     def save(self):
         (self.root / 'skills/catalog.json').write_text(json.dumps(self.catalog), 'utf-8')
 
+    def voice(self):
+        return next(s for s in self.catalog['skills'] if s['id']=='character-voice')
+
     def inputs(self):
         return {'scene':{'id':'fixture-scene'}, 'character_knowledge':[], 'relationship_state':[], 'author_constraints':[]}
 
     def test_registered_skills_and_task_routing(self):
         registry = SkillRegistry(self.root)
-        self.assertEqual(len(registry.skills), 15)
+        self.assertEqual(len(registry.skills), 16)
+        self.assertEqual([s.spec['id'] for s in registry.select('story_workshop')], ['story-workshop'])
         self.assertEqual([s.spec['id'] for s in registry.select('title_generate')], ['title-generate'])
         self.assertEqual([s.spec['id'] for s in registry.select('synopsis_generate')], ['synopsis-generate'])
         self.assertEqual([s.spec['id'] for s in registry.select('corpus_research')],['corpus-research'])
@@ -116,7 +120,7 @@ class SkillRegistryTests(unittest.TestCase):
         with self.assertRaises(SkillError): SkillRegistry(self.root)
 
     def test_conflicting_outputs_cannot_be_selected(self):
-        extra = copy.deepcopy(self.catalog['skills'][0])
+        extra = copy.deepcopy(self.voice())
         extra.update(id='other-voice', path='skills/other-voice/SKILL.md')
         (self.root / 'skills/other-voice').mkdir()
         content = (self.root / 'skills/character-voice/SKILL.md').read_text('utf-8').replace('name: character-voice','name: other-voice')
@@ -154,7 +158,7 @@ class SkillRegistryTests(unittest.TestCase):
     def test_metadata_change_invalidates_pins_even_with_same_instructions(self):
         registry = SkillRegistry(self.root)
         context = registry.prepare('scene_design', self.inputs())
-        self.catalog['skills'][0]['max_calls_per_run'] = 2
+        self.voice()['max_calls_per_run'] = 2
         self.save()
         with self.assertRaises(SkillError): registry.verify_current(context)
         with self.assertRaises(SkillError):
