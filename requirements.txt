@@ -4,3 +4,4 @@ httpx==0.28.1
 PyJWT[crypto]==2.12.1
 pydantic==2.14.1
 pyinstaller==6.19.0
+Pillow==13.0.0

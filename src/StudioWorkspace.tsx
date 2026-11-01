@@ -38,6 +38,8 @@ import StudioWritingRules from "./StudioWritingRules";
 import StudioBookCopy from "./StudioBookCopy";
 import StudioStoryWorkshop from "./StudioStoryWorkshop";
 import StudioWorld from "./StudioWorld";
+import StudioAtlas from "./StudioAtlas";
+import StudioWorldExchange from "./StudioWorldExchange";
 import { useCompositionGuard } from "./ime";
 import "./studio.css";
 
@@ -50,6 +52,8 @@ type Tab =
   | "book-copy"
   | "workshop"
   | "world"
+  | "atlas"
+  | "world-exchange"
   | "refine"
   | "detection"
   | "evaluation"
@@ -494,6 +498,8 @@ export default function StudioWorkspace({
                 ["book-copy", "书名与简介"],
                 ["workshop", "事件与副本"],
                 ["world", "世界与人物"],
+                ["atlas", "地图与历法"],
+                ["world-exchange", "世界资料交换"],
                 ["refine", "文章精修"],
                 ["detection", "检测报告"],
                 ["evaluation", "对照评估"],
@@ -783,6 +789,21 @@ export default function StudioWorkspace({
               )}
               {tab === "world" && state && (
                 <StudioWorld
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                  onChanged={refresh}
+                />
+              )}
+              {tab === "atlas" && state && (
+                <StudioAtlas
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                />
+              )}
+              {tab === "world-exchange" && state && (
+                <StudioWorldExchange
                   key={project.id}
                   state={state}
                   onBusy={setChildBusy}

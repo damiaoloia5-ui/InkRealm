@@ -13,6 +13,7 @@ httpx==0.28.1
 idna==3.20
 packaging==26.3
 pefile==2024.8.26
+pillow==13.0.0
 pycparser==3.12
 pydantic==2.14.1
 pydantic_core==2.50.1

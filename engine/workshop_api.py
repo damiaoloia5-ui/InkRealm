@@ -6,6 +6,10 @@ from engine.story_workshop import StoryWorkshop, SaveWorkshop, AdoptUnit
 from engine.world_store import WorldStore, SaveWorld, SelectWorld
 from engine.world_contract import WorldView
 from engine.workshop_reconcile import WorkshopReconcile,ReconcileRequest
+from engine.atlas_store import AtlasStore,AtlasSave,raster
+from engine.atlas_contract import AtlasDocument
+from engine.world_exchange import WorldExchange,WorldImport,CommitImport,ImportAction,WorldExport
+from pydantic import Field
 
 
 class UnitPreview(Contract):
@@ -14,9 +18,66 @@ class UnitPreview(Contract):
     replace_existing: bool = False
 
 
+class RasterInput(Contract):
+    content_base64: str = Field(max_length=2800000)
+
+
 def workshop_router(library, runtime, registry):
     router=APIRouter(prefix='/workshop')
     def service():return StoryWorkshop(library(),registry(),runtime())
+    def exchange():return WorldExchange(library(),runtime())
+
+    @router.post('/exchange/preview')
+    def import_preview(project_id: str,request: WorldImport):return exchange().preview(project_id,request.model_dump())
+
+    @router.post('/exchange/import')
+    def import_save(project_id: str,request: CommitImport):return exchange().commit(project_id,request.model_dump())
+
+    @router.get('/exchange/batches')
+    def import_list(project_id: str):return exchange().list(project_id)
+
+    @router.get('/exchange/batches/{key}')
+    def import_read(project_id: str,key: str):return exchange().read(project_id,key)
+
+    @router.post('/exchange/batches/{key}/settings')
+    def import_settings(project_id: str,key: str,request: ImportAction):
+        if not request.confirmed:
+            from engine.library import LibraryError
+            raise LibraryError('请确认生成待审设定版本。')
+        return exchange().apply_settings(project_id,key)
+
+    @router.post('/exchange/batches/{key}/originals')
+    def import_originals(project_id: str,key: str,request: ImportAction):return exchange().import_originals(project_id,key,request.confirmed)
+
+    @router.get('/exchange/batches/{key}/atlas-preview')
+    def import_atlas(project_id: str,key: str):return exchange().atlas_preview(project_id,key)
+
+    @router.post('/exchange/batches/{key}/research')
+    def import_research(project_id: str,key: str,request: ImportAction):return exchange().research(project_id,key,request.model_dump())
+
+    @router.post('/exchange/batches/{key}/withdraw')
+    def import_withdraw(project_id: str,key: str,request: ImportAction):return exchange().withdraw(project_id,key,request.confirmed)
+
+    @router.get('/exchange/batches/{key}/impact')
+    def import_impact(project_id: str,key: str):return exchange().impact(project_id,key)
+
+    @router.post('/exchange/export')
+    def world_export(project_id: str,request: WorldExport):return exchange().export(project_id,request.model_dump())
+    @router.get('/atlas/state')
+    def atlas_state(project_id: str):return AtlasStore(library(),runtime()).state(project_id)
+
+    @router.post('/atlas/image')
+    def atlas_image(project_id: str,request: RasterInput):
+        service()._project(project_id);return raster(request.content_base64)
+
+    @router.post('/atlas/preview')
+    def atlas_preview(project_id: str,request: AtlasDocument):return AtlasStore(library(),runtime()).preview(project_id,request.model_dump())
+
+    @router.post('/atlas/save')
+    def atlas_save(project_id: str,request: AtlasSave):return AtlasStore(library(),runtime()).save(project_id,request.model_dump())
+
+    @router.post('/atlas/export')
+    def atlas_export(project_id: str,request: WorldView):return AtlasStore(library(),runtime()).export(project_id,request.model_dump())
     @router.get('/actual/{unit_id}')
     def actual(project_id: str,unit_id: str):return WorkshopReconcile(library(),runtime()).history(project_id,unit_id)
 
