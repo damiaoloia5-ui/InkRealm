@@ -34,6 +34,7 @@ import StudioResearchPanel from "./StudioResearchPanel";
 import StudioLongformEvaluation from "./StudioLongformEvaluation";
 import WorkspaceBackupPanel from "./WorkspaceBackupPanel";
 import StudioCatalog from "./StudioCatalog";
+import StudioWritingRules from "./StudioWritingRules";
 import { useCompositionGuard } from "./ime";
 import "./studio.css";
 
@@ -42,6 +43,7 @@ type Tab =
   | "run"
   | "memory"
   | "preferences"
+  | "writing-rules"
   | "refine"
   | "detection"
   | "evaluation"
@@ -482,6 +484,7 @@ export default function StudioWorkspace({
                 ["run", "场景生成"],
                 ["memory", "故事记忆"],
                 ["preferences", "写作偏好"],
+                ["writing-rules", "写作规则"],
                 ["refine", "文章精修"],
                 ["detection", "检测报告"],
                 ["evaluation", "对照评估"],
@@ -746,6 +749,9 @@ export default function StudioWorkspace({
                   onBusy={setChildBusy}
                   onChanged={refresh}
                 />
+              )}
+              {tab === "writing-rules" && state && (
+                <StudioWritingRules key={project.id} project={project} onBusy={setChildBusy} />
               )}
               {tab === "refine" && state && (
                 <StudioRefinementPanel

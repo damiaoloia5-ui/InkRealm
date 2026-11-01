@@ -175,6 +175,8 @@ def studio_router(directory, library, policy, background_ticks=None):
     router.include_router(zhuque_router(directory,library,runtime))
     from engine.longform_execution_api import longform_execution_router
     router.include_router(longform_execution_router(library,runtime,policy))
+    from engine.writing_api import writing_router
+    router.include_router(writing_router(library,runtime))
 
     def research(project_id):
         project(project_id)
