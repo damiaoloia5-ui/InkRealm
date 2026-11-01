@@ -24,6 +24,9 @@ import {
 import { api, connect, type Book, type Session } from "./api";
 import Editor from "./Editor";
 import ConnectionPanel from "./ConnectionPanel";
+import StorageGate, { type StorageStatus } from "./StorageGate";
+import StorageShelf from "./StorageShelf";
+import "./storage.css";
 import "./workflow-guide.css";
 
 import SceneHost from "./visual/SceneHost";
@@ -63,6 +66,7 @@ export default function App() {
   const [selected, setSelected] = useState("");
   const [editing, setEditing] = useState<Book>();
   const [connected, setConnected] = useState(false);
+  const [vault, setVault] = useState<StorageStatus>();
   const [dataPath, setDataPath] = useState("");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -105,6 +109,9 @@ export default function App() {
     try {
       const result = await connect(value);
       setDataPath(result.data_directory);
+      setVault(result.status === "locked" ? result : undefined);
+      if (result.status === "locked") return;
+      window.dispatchEvent(new Event("inkrealm-unlocked"));
       await refresh();
       setConnected(true);
       setError("");
@@ -228,6 +235,8 @@ export default function App() {
     </div>
   );
 
+  if (vault) return <StorageGate status={vault} onOpened={() => void boot()} />;
+
   return (
     <div
       ref={root}
@@ -236,6 +245,7 @@ export default function App() {
       data-reading={preferences.reading}
       style={{ "--reading-size": `${preferences.fontSize}px` } as CSSProperties}
     >
+      {connected && <StorageShelf />}
       {studio ? (
         <Suspense
           fallback={
@@ -360,8 +370,8 @@ export default function App() {
             <section className="first-use" aria-label="开始使用墨境">
               <h2>第一次使用，从这里开始</h2>
               <p>
-                ① 建立作品，书名可以先暂定。② 新建一章，自己写或请 AI
-                帮忙。③ 保存草稿，满意后再确认为正式稿。
+                ① 建立作品，书名可以先暂定。② 新建一章，自己写或请 AI 帮忙。③
+                保存草稿，满意后再确认为正式稿。
               </p>
               <p>
                 还没想好情节？可以先写大纲。没有连接 AI 也能正常写作和保存。

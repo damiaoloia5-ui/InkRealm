@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
@@ -41,7 +42,7 @@ function download(name: string, content: BlobPart) {
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
-  a.click();
+  void saveExportFromLink(a).catch(() => {});
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function encoded(file: File, limit: number) {

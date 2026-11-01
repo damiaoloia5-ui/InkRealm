@@ -6,7 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
-import sqlite3
+from engine import database as sqlite3
+from engine.secure_storage import read_file, protect_file
 import uuid
 from engine.preference_schema import PREFERENCE_DDL
 from engine.document_schema import DOCUMENT_DDL, DOCUMENT_BLOB_QUERY
@@ -291,7 +292,7 @@ class Library:
     def read_blob(self, project_id, digest):
         path = self.blob_path(project_id, digest)
         try:
-            data = path.read_bytes()
+            data = read_file(path)
         except OSError as exc:
             raise IntegrityError('正文文件缺失或不可读。') from exc
         if hashlib.sha256(data).hexdigest() != digest:
@@ -308,10 +309,10 @@ class Library:
             return digest
         temporary = target.parent / ('.pending-' + uuid.uuid4().hex)
         with temporary.open('xb') as file:
-            file.write(data)
+            file.write(protect_file(temporary, data))
             file.flush()
             os.fsync(file.fileno())
-        if hashlib.sha256(temporary.read_bytes()).hexdigest() != digest:
+        if hashlib.sha256(read_file(temporary)).hexdigest() != digest:
             raise IntegrityError('临时正文校验失败，未提交版本。')
         # Writers are serialized by BEGIN IMMEDIATE; publish only after the file is durable.
         try:

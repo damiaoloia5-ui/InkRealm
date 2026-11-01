@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
@@ -426,7 +427,7 @@ export default function StudioResearchPanel({
                 const link = document.createElement("a");
                 link.href = url;
                 link.download = `${selected.title.replace(/[<>:"/\\|?*]/g, "_")}-资料原件副本-${selected.snapshot_id.slice(0, 8)}.json`;
-                link.click();
+                void saveExportFromLink(link).catch(() => {});
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               })
             }

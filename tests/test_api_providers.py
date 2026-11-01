@@ -32,7 +32,7 @@ class ApiProviderTests(unittest.TestCase):
     def test_chat_usage_finish_and_role_mapping_for_each_provider(self):
         chunks=[frame({'choices':[{'index':0,'delta':{'content':'正文'},'finish_reason':'stop'}]}),
                 frame({'choices':[],'usage':{'prompt_tokens':9,'completion_tokens':2}}),frame('[DONE]')]
-        for provider in ('openai','gemini','qwen','moonshot','glm'):
+        for provider in ('openai','gemini','qwen','moonshot','glm','doubao','xai'):
             with self.subTest(provider=provider):
                 events,sent=self.collect(provider,chunks)
                 self.assertEqual([e['type'] for e in events],['delta','completed'])
@@ -56,6 +56,14 @@ class ApiProviderTests(unittest.TestCase):
         self.assertNotIn('authorization',sent[0].headers)
         self.assertEqual(sent[0].headers['x-api-key'],'fixture-secret-key')
         self.assertEqual(json.loads(sent[0].content)['system'],'应用规则\n\n作者约束')
+
+    def test_minimax_messages_endpoint_and_native_text_blocks(self):
+        events,sent=self.collect('minimax',[
+            frame({'type':'content_block_delta','delta':{'type':'thinking_delta','thinking':'private'}}),
+            frame({'type':'content_block_delta','delta':{'type':'text_delta','text':'故事'}}),
+            frame({'type':'message_delta','delta':{'stop_reason':'end_turn'}}),frame({'type':'message_stop'})])
+        self.assertEqual(str(sent[0].url),'https://api.minimax.cn/anthropic/v1/messages')
+        self.assertEqual([event['type'] for event in events],['delta','completed'])
 
     def test_no_success_on_missing_terminal_tools_refusal_or_text_after_finish(self):
         cases=[[], [frame('[DONE]')],

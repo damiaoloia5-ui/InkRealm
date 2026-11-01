@@ -27,6 +27,15 @@ CATALOG = {
     'glm': dict(name='智谱 GLM', base='https://open.bigmodel.cn/api/paas/v4', protocol='chat',
         docs='https://docs.bigmodel.cn/cn/api/introduction',
         note='使用模型标准 API 的密钥和额度；个人编程套餐、团队套餐密钥不能混用。', manual=True),
+    'minimax': dict(name='MiniMax', base='https://api.minimax.cn/anthropic/v1', protocol='anthropic',
+        docs='https://platform.minimax.cn/docs/api-reference/text-anthropic-api', manual=True,
+        note='使用开放平台通用 API 密钥与额度。本入口不转接编程套餐；请填写官方支持的文本模型名称。'),
+    'doubao': dict(name='豆包 · 火山方舟', base='https://ark.cn-beijing.volces.com/api/v3', protocol='chat',
+        docs='https://www.volcengine.com/docs/82379/1494384', manual=True,
+        note='使用火山方舟 API 账户额度。填写已开通的模型名称或推理接入点编号；豆包聊天产品与方舟分别管理。'),
+    'xai': dict(name='Grok · xAI', base='https://api.x.ai/v1', protocol='chat',
+        docs='https://docs.x.ai/developers/rest-api-reference/inference/chat-completions',
+        note='使用 xAI API 控制台额度；本入口不读取或转接 X、Grok 网页会员的登录令牌。'),
 }
 
 

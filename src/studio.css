@@ -12,6 +12,7 @@
   justify-content: space-between;
   padding: 22px 32px;
   border-bottom: 1px solid var(--line);
+  background: #101c20e8;
 }
 .studio-wordmark {
   display: flex;
@@ -33,7 +34,7 @@
 }
 .studio-layout {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 210px;
+  grid-template-columns: 224px minmax(0, 1fr) 232px;
   max-width: 1780px;
   margin: auto;
 }
@@ -44,9 +45,11 @@
 }
 .studio-shelf {
   border-right: 1px solid var(--line);
+  background: #101a1c80;
 }
 .studio-history {
   border-left: 1px solid var(--line);
+  background: #101a1c55;
 }
 .studio h2 {
   font-size: 21px;
@@ -65,9 +68,9 @@
   gap: 9px;
 }
 .studio p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.85;
-  opacity: 0.85;
+  color: #b9c6bf;
 }
 .studio small {
   font-size: 11px;
@@ -138,7 +141,7 @@
 }
 .studio label {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
   margin: 12px 0;
 }
@@ -263,8 +266,8 @@
 }
 .studio-paper {
   position: relative;
-  background: #e9e3d3;
-  color: #293930;
+  background: var(--paper);
+  color: var(--paper-ink);
   padding: 34px 44px;
   box-shadow:
     0 24px 60px #0004,
@@ -285,7 +288,7 @@
   border-radius: 0;
   padding: 28px 0;
   background: transparent;
-  color: #25332b;
+  color: var(--paper-ink);
   min-height: 480px;
   font-family: "Noto Serif SC", "Source Han Serif SC", SimSun, serif;
   font-size: var(--reading-size, 18px);
@@ -304,12 +307,44 @@
 }
 .studio-panel {
   max-width: 980px;
+  padding-bottom: 64px;
+}
+.studio-panel > h2 {
+  font-size: 26px;
+  margin: 8px 0 14px;
+  letter-spacing: 0.02em;
+}
+.studio-panel > h3 {
+  margin: 30px 0 14px;
+}
+.studio-panel > p {
+  margin-bottom: 12px;
+  max-width: 74ch;
+}
+.studio-panel > label {
+  margin: 20px 0;
+}
+.studio-panel > details {
+  margin: 18px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff03;
+}
+.studio-panel summary {
+  cursor: pointer;
+  line-height: 1.8;
+}
+.studio-panel details[open] > summary {
+  margin-bottom: 18px;
+  color: var(--green);
 }
 .studio-panel fieldset {
   border: 1px solid var(--line);
-  padding: 18px 22px;
+  padding: 22px 24px;
   margin: 25px 0;
-  border-radius: 5px;
+  border-radius: 12px;
+  background: #ffffff03;
 }
 .studio-panel legend {
   padding: 0 10px;

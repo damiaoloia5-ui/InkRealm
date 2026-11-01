@@ -22,7 +22,8 @@
   --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --reading-size: 18px;
 }
-.app-shell[data-reading="dark"] {
+.app-shell[data-reading="dark"] .paper,
+.app-shell[data-reading="dark"] .studio-paper {
   --paper: #192329;
   --paper-ink: #e6dfd1;
 }

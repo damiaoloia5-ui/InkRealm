@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -122,7 +123,7 @@ export default function LongformChanges({
     );
     link.href = local;
     link.download = name;
-    link.click();
+    void saveExportFromLink(link).catch(() => {});
     setTimeout(() => URL.revokeObjectURL(local), 1000);
   }
   const result = results.find((r) => r.case_id === selected);

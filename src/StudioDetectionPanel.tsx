@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -270,7 +271,7 @@ export default function StudioDetectionPanel({
     const a = document.createElement("a");
     a.href = url;
     a.download = `report-${item.id}.${original.format}`;
-    a.click();
+    void saveExportFromLink(a).catch(() => {});
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
   async function exportEvidence(item: Record) {
@@ -283,7 +284,7 @@ export default function StudioDetectionPanel({
     const a = document.createElement("a");
     a.href = url;
     a.download = `evidence-${item.id}.json`;
-    a.click();
+    void saveExportFromLink(a).catch(() => {});
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
   function result(value: Result) {

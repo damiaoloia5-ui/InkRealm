@@ -374,7 +374,7 @@ export default function StudioWorkspace({
             <span>墨</span>
           </div>
           <h2>我的作品</h2>
-          {status?.state !== "ready" && (
+          {status?.state === "needs_attention" && (
             <>
               <p>{status?.message || "先建立正式作品资料库，再开始创作。"}</p>
               <button
@@ -411,11 +411,24 @@ export default function StudioWorkspace({
               </>
             )}
           />
-          {status?.state === "ready" && (
+          {(status?.state === "ready" ||
+            status?.state === "not_initialized") && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void action(async () => {
+                  if (status?.state === "not_initialized") {
+                    const initialized = await api<WorkspaceStatus>(
+                      "/workspace/initialize",
+                      "POST",
+                      { migrate: false },
+                    );
+                    setStatus(initialized);
+                    if (initialized.state !== "ready")
+                      throw new Error(
+                        "作品资料还没有准备好，请查看页面提示后重试。",
+                      );
+                  }
                   const book = await api<Project>(
                     "/workspace/projects",
                     "POST",

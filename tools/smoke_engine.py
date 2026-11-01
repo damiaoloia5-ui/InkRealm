@@ -34,7 +34,12 @@ def start(directory):
     client = httpx.Client(base_url=handshake['url'], headers={'Authorization': 'Bearer ' + handshake['token']}, timeout=5, trust_env=False)
     for _ in range(40):
         try:
-            if client.get('/health').status_code == 200:
+            health=client.get('/health')
+            if health.status_code == 200:
+                value=health.json()
+                if value.get('status')=='locked':
+                    response=client.post('/storage/unlock',json={'password':'smoke-fixture-password-2026','create':not value['vault_exists']},timeout=30)
+                    assert response.status_code==200,response.text
                 return process, client, round(time.monotonic() - began, 3)
         except httpx.ConnectError:
             pass

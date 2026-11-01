@@ -20,12 +20,18 @@ struct Engine {
     session: Result<Session, String>,
 }
 
+struct DesktopEngine(Mutex<Engine>);
+
 impl Engine {
     fn start() -> Self {
         let directory = match data_directory(std::env::args_os().skip(1)) {
             Ok(path) => path,
             Err(message) => return Self::failed(message),
         };
+        Self::start_in(directory)
+    }
+
+    fn start_in(directory: Option<std::path::PathBuf>) -> Self {
         let mut executable = match std::env::current_exe() {
             Ok(path) => path.with_file_name("inkrealm-engine.exe"),
             Err(_) => return Self::failed("无法定位引擎目录"),
@@ -35,6 +41,13 @@ impl Engine {
                 .join("binaries/inkrealm-engine-x86_64-pc-windows-msvc.exe");
         }
         let mut command = Command::new(executable);
+        if let Ok(path) = std::env::current_exe() {
+            let temp = path.with_file_name("UserData").join("Temp");
+            if std::fs::create_dir_all(&temp).is_err() {
+                return Self::failed("软件文件夹无法写入，请将整个文件夹移到你可写入的位置");
+            }
+            command.env("TEMP", &temp).env("TMP", &temp);
+        }
         if let Some(path) = directory {
             command.arg("--data-dir").arg(path);
         }
@@ -124,7 +137,8 @@ fn data_directory(
     if !path.is_absolute() || args.next().is_some() {
         return Err("工作区需要完整绝对路径，且只能指定一次");
     }
-    if !path.join("formal-library/library.sqlite3").is_file() {
+    if !path.join("formal-library/library.sqlite3").is_file() && !path.join("vault.json").is_file()
+    {
         return Err("指定目录没有已恢复的正式资料库");
     }
     if [
@@ -184,11 +198,78 @@ mod tests {
 }
 
 #[tauri::command]
-fn engine_session(window: tauri::Window, engine: State<'_, Engine>) -> Result<Session, String> {
+fn engine_session(
+    window: tauri::Window,
+    engine: State<'_, DesktopEngine>,
+) -> Result<Session, String> {
     if window.label() != "main" {
         return Err("不允许的窗口".to_string());
     }
-    engine.session.clone()
+    engine
+        .0
+        .lock()
+        .map_err(|_| "暂时无法读取书房状态")?
+        .session
+        .clone()
+}
+
+fn portable_workspace(path: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let base = std::env::current_exe()
+        .map_err(|_| "无法定位软件文件夹")?
+        .with_file_name("UserData")
+        .canonicalize()
+        .map_err(|_| "无法读取资料文件夹")?;
+    let path = path.canonicalize().map_err(|_| "资料文件夹不存在")?;
+    if !path.starts_with(&base) || !path.join("vault.json").is_file() {
+        return Err("只能打开当前软件 UserData 文件夹里的加密书房".into());
+    }
+    data_directory(
+        [
+            std::ffi::OsString::from("--data-dir"),
+            path.clone().into_os_string(),
+        ]
+        .into_iter(),
+    )
+    .map_err(str::to_string)?;
+    if path.join("MIGRATION_INCOMPLETE").exists() {
+        return Err("资料迁移尚未完成".into());
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+fn workspace_choices(window: tauri::Window) -> Result<Vec<String>, String> {
+    if window.label() != "main" {
+        return Err("不允许的窗口".into());
+    }
+    let base = std::env::current_exe()
+        .map_err(|_| "无法定位软件文件夹")?
+        .with_file_name("UserData");
+    let mut paths = vec![base.join("workspace")];
+    if let Ok(entries) = std::fs::read_dir(base.join("Restored")) {
+        paths.extend(entries.filter_map(Result::ok).map(|entry| entry.path()));
+    }
+    Ok(paths
+        .into_iter()
+        .filter_map(|path| portable_workspace(&path).ok())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect())
+}
+
+#[tauri::command]
+async fn open_workspace(
+    window: tauri::Window,
+    engine: State<'_, DesktopEngine>,
+    path: String,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("不允许的窗口".into());
+    }
+    let path = portable_workspace(std::path::Path::new(&path))?;
+    let mut guard = engine.0.lock().map_err(|_| "暂时无法切换书房")?;
+    guard.stop();
+    *guard = Engine::start_in(Some(path));
+    guard.session.clone().map(|_| ())
 }
 
 fn main() {
@@ -200,15 +281,30 @@ fn main() {
             }
         }))
         .setup(|app| {
-            app.manage(Engine::start());
+            app.manage(DesktopEngine(Mutex::new(Engine::start())));
+            let data = std::env::current_exe()?
+                .with_file_name("UserData")
+                .join("WebView");
+            std::fs::create_dir_all(&data)?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .data_directory(data)
+                .incognito(true)
+                .on_download(|_, _| false)
+                .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_session])
+        .invoke_handler(tauri::generate_handler![
+            engine_session,
+            workspace_choices,
+            open_workspace
+        ])
         .build(tauri::generate_context!())
         .expect("InkRealm desktop initialization failed");
     app.run(|app, event| {
         if let tauri::RunEvent::Exit = event {
-            app.state::<Engine>().stop();
+            if let Ok(engine) = app.state::<DesktopEngine>().0.lock() {
+                engine.stop();
+            }
         }
     });
 }

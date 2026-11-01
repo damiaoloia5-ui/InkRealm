@@ -6,7 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
-import sqlite3
+from engine import database as sqlite3
+from engine.secure_storage import read_file, protect_file, inherit_vault
 
 from engine.library import DDL, ACCEPTANCE_DDL, DRAFT_DDL, SCHEMA_VERSION, LibraryError, IntegrityError, SchemaError
 from engine.preference_schema import PREFERENCE_DDL
@@ -163,7 +164,7 @@ def _copy_checked(source, target, expected=None):
 
 def _write(path, data):
     with path.open('xb') as file:
-        file.write(data)
+        file.write(protect_file(path,data) if path.suffix=='.json' else data)
         file.flush()
         os.fsync(file.fileno())
 
@@ -190,6 +191,7 @@ def _new_directory(target, source, *, allow_nested=False):
         raise LibraryError('目标不能覆盖来源或位于正文目录内。')
     # Require an existing parent; mkdir without exist_ok never reuses user data.
     target.mkdir()
+    inherit_vault(source,target)
     return target
 
 
@@ -244,7 +246,7 @@ def _create_backup(source, database, target):
     # There is no garbage collector; new commits cannot invalidate this DB snapshot.
     for relative in sorted(references):
         record = _copy_checked(_safe_file(source, relative), target / relative)
-        if record['sha256'] != relative.rsplit('/', 1)[1]:
+        if hashlib.sha256(read_file(target / relative)).hexdigest() != relative.rsplit('/', 1)[1]:
             raise IntegrityError('来源正文 hash 不符，备份未完成。')
         files[relative] = record
     manifest = {'format_version': FORMAT_VERSION, **info,
@@ -274,7 +276,7 @@ def verify_backup(directory: Path):
     manifest_path = _safe_file(root, 'manifest.json')
     if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
         raise IntegrityError('备份清单过大。')
-    raw = manifest_path.read_bytes()
+    raw = read_file(manifest_path)
     complete = _safe_file(root, 'COMPLETE')
     if complete.stat().st_size != 64 or complete.read_bytes() != hashlib.sha256(raw).hexdigest().encode('ascii'):
         raise IntegrityError('备份清单校验失败。')
@@ -296,7 +298,7 @@ def verify_backup(directory: Path):
         path = _safe_file(root, relative)
         if _file_info(path) != expected:
             raise IntegrityError('备份文件 hash 或长度不符。')
-        if relative.startswith('blobs/') and expected['sha256'] != relative.rsplit('/', 1)[1]:
+        if relative.startswith('blobs/') and hashlib.sha256(read_file(path)).hexdigest() != relative.rsplit('/', 1)[1]:
             raise IntegrityError('正文地址与 hash 不符。')
     actual = set()
     for parent, directories, names in os.walk(root, followlinks=False):
@@ -305,7 +307,7 @@ def verify_backup(directory: Path):
             if path.is_symlink() or path.is_junction():
                 raise IntegrityError('备份包含链接。')
         actual.update((Path(parent) / name).relative_to(root).as_posix() for name in names)
-    if actual != set(files) | {'manifest.json', 'COMPLETE'}:
+    if actual != set(files) | {'manifest.json', 'COMPLETE'} | ({'vault.json'} if (root/'vault.json').is_file() else set()):
         raise IntegrityError('备份包含未列明文件或缺少文件。')
     info, references = _database_info(_safe_file(root, 'library.sqlite3'))
     if set(files) != references | {'library.sqlite3'} or any(manifest.get(key) != value for key, value in info.items()):

@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
@@ -1012,7 +1013,7 @@ export default function StudioStoryWorkshop({
                 const a = document.createElement("a");
                 a.href = url;
                 a.download = "剧情单元数据.json";
-                a.click();
+                void saveExportFromLink(a).catch(() => {});
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               })
             }

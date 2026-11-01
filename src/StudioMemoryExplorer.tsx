@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
@@ -108,7 +109,7 @@ export default function StudioMemoryExplorer({
     const a = document.createElement("a");
     a.href = url;
     a.download = "当前视角关系图.svg";
-    a.click();
+    void saveExportFromLink(a).catch(() => {});
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
@@ -147,10 +148,13 @@ export default function StudioAtlas({
     const a = document.createElement("a");
     a.href = url;
     a.download = "地图与日期.json";
-    a.click();
-    setNotice(
-      "已开始下载“地图与日期.json”。请到系统的下载文件夹查看；这份文件不包含完整作品备份。",
-    );
+    void saveExportFromLink(a)
+      .then(() =>
+        setNotice(
+          "地图与日期已加密保存，可在资料柜查看。这份文件不包含完整作品备份。",
+        ),
+      )
+      .catch((e) => setError(String(e)));
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function exportPng() {
@@ -182,8 +186,8 @@ export default function StudioAtlas({
       const a = document.createElement("a");
       a.href = download;
       a.download = "作者地图.png";
-      a.click();
-      setNotice("已开始下载“作者地图.png”。请到系统的下载文件夹查看图片。");
+      await saveExportFromLink(a);
+      setNotice("作者地图已加密保存，可在资料柜查看图片。");
       setTimeout(() => URL.revokeObjectURL(download), 1000);
     } finally {
       URL.revokeObjectURL(url);

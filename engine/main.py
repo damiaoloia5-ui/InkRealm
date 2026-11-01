@@ -9,14 +9,15 @@ import sys
 import threading
 
 import uvicorn
-from engine.app import create_app
+from engine.secure_app import create_secure_app
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data-dir', type=Path)
     args = parser.parse_args()
-    directory = args.data_dir or Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'InkRealm' / 'prototype-m0'
+    home=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1]
+    directory = args.data_dir or home / 'UserData' / 'workspace'
     from engine.workspace_backup import guard_workspace
     guard_workspace(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -39,7 +40,7 @@ def main():
     sock.bind(('127.0.0.1', 0))
     port = sock.getsockname()[1]
     token = secrets.token_urlsafe(32)
-    server = uvicorn.Server(uvicorn.Config(create_app(directory, token, port),
+    server = uvicorn.Server(uvicorn.Config(create_secure_app(directory, token, port),
                                          log_level='critical', access_log=False))
 
     def watch_parent():

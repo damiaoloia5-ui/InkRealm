@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -113,7 +114,7 @@ export default function LongformPhaseExecutions({
             const link = document.createElement("a");
             link.href = URL.createObjectURL(blob);
             link.download = `longform-phase-calls-${study}.json`;
-            link.click();
+            void saveExportFromLink(link).catch(() => {});
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
           }}
         >

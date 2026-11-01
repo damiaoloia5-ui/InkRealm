@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -78,7 +79,7 @@ function download(name: string, value: unknown) {
   const link = document.createElement("a");
   link.href = url;
   link.download = `${name}.json`;
-  link.click();
+  void saveExportFromLink(link).catch(() => {});
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

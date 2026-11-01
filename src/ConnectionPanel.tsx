@@ -146,7 +146,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         <h2 id="connection-title">连接一个 AI 写作助手</h2>
         <p className="muted">
           先登录账户，再选择 AI、设置使用上限，最后点“测试能否使用”。不连接 AI
-          也可以自己写作。 登录信息由当前 Windows 用户加密保存。
+          也可以自己写作。登录信息与作品资料一同加密保存。
         </p>
         <div className="connection-route">
           <Link size={22} />
@@ -230,9 +230,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="small-rule" />
         <details>
-          <summary>
-            连接其他 AI：DeepSeek、Claude、Gemini、千问、Kimi、GLM、OpenAI
-          </summary>
+          <summary>选择其他 AI（支持多家服务商）</summary>
           <fieldset disabled={running || busy}>
             <label className="field-label">
               第一步：选择服务商

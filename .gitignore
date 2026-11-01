@@ -35,6 +35,7 @@ htmlcov/
 # Runtime data: keep acquired novels and local databases out of source control
 /data/
 /runtime/
+UserData/
 *.sqlite
 *.sqlite3
 *.sqlite-wal

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 import json
 import logging
 import secrets
-import sqlite3
+from engine import database as sqlite3
 import webbrowser
 import uuid
 from pathlib import Path
@@ -104,7 +104,8 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
     store = Store(directory)
     connection_error = None
     try:
-        subscription = connection_manager or ConnectionManager(CredentialVault(directory / 'connection-runtime'),
+        from engine.secure_storage import protector_for
+        subscription = connection_manager or ConnectionManager(CredentialVault(directory / 'connection-runtime', protector=protector_for(directory)),
                                                                f'http://127.0.0.1:{port}/auth/callback', host_id=store.host_id())
     except VaultFailure as exc:
         subscription = None
@@ -178,6 +179,7 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         return JSONResponse({'detail': '作品不存在。'}, status_code=404)
 
     @app.exception_handler(sqlite3.Error)
+    @app.exception_handler(sqlite3.CipherError)
     async def storage_error(_request, _exc):
         return JSONResponse({'detail': '本地写入失败，当前输入未确认保存，请保留窗口或导出。'}, status_code=503)
 

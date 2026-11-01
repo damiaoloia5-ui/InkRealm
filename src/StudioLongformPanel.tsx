@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
@@ -694,9 +695,14 @@ export default function StudioLongformPanel({
                   );
                   link.href = blobUrl;
                   link.download = `精修批次-${result.status}.json`;
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-                  setNotice("已导出工作稿与覆盖报告，未处理范围在报告中保留。");
+                  try {
+                    await saveExportFromLink(link);
+                  } finally {
+                    URL.revokeObjectURL(blobUrl);
+                  }
+                  setNotice(
+                    "工作稿与覆盖报告已加密保存到资料柜，未处理范围在报告中保留。",
+                  );
                 })
               }
             >
@@ -716,7 +722,7 @@ export default function StudioLongformPanel({
                       document.text,
                     );
                   setNotice(
-                    "已导出当前文档工作稿；具体已处理范围请一并保留覆盖报告。",
+                    "正在保存当前文档工作稿，结果请查看右下角提示；具体已处理范围请一并保留覆盖报告。",
                   );
                 })
               }

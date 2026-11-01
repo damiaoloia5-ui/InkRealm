@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "墨境 · InkRealm — V2 / V3 联合验收版",
         "width": 1440,
         "height": 900,

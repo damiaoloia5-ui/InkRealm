@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -173,7 +174,7 @@ export default function StudioLongformPhases({
                 const link = document.createElement("a");
                 link.href = file;
                 link.download = "长篇效果测试-全部阶段.json";
-                link.click();
+                void saveExportFromLink(link).catch(() => {});
                 setTimeout(() => URL.revokeObjectURL(file), 1000);
               }}
             >

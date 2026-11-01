@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type Session = { url: string; token: string };
@@ -60,7 +61,7 @@ export async function connect(pair?: Session) {
   let failure: unknown;
   for (let n = 0; n < 20; n++) {
     try {
-      return await api<{ data_directory: string }>("/health");
+      return await api<import("./StorageGate").StorageStatus>("/health");
     } catch (error) {
       failure = error;
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -145,6 +146,6 @@ export function exportText(name: string, text: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name.replace(/[<>:"/\\|?*]/g, "_") + ".txt";
-  link.click();
+  void saveExportFromLink(link).catch(() => {});
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

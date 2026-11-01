@@ -227,7 +227,7 @@ export default function Editor({
           onClick={() => exportText(book.title + "-草稿", local.current.text)}
         >
           <Download size={16} />
-          导出
+          保存到资料柜
         </button>
         <button
           className="icon-button"
@@ -252,7 +252,7 @@ export default function Editor({
               exportText(book.title + "-恢复副本", local.current.text)
             }
           >
-            导出当前输入
+            将当前输入保存到资料柜
           </button>
         </div>
       )}
@@ -264,7 +264,8 @@ export default function Editor({
               第一章 <span>草稿</span>
             </button>
             <p>
-              原型先验证一章的编辑、保存与回读。多章与正式接受在后续阶段开放。
+              这里适合随手记下一段灵感。要写多章小说、设计剧情或使用
+              AI，请返回书库，打开创作室。
             </p>
             <div className="small-rule" />
             <span className="eyebrow">故事的起点</span>
@@ -304,7 +305,7 @@ export default function Editor({
           />
           <footer>
             <span>{Array.from(text).length.toLocaleString()} 字符</span>
-            <span>原型草稿 · 不进入正式故事记忆</span>
+            <span>随手写 · 与创作室作品分开保存</span>
           </footer>
         </article>
         {!focus && (
@@ -319,7 +320,8 @@ export default function Editor({
               让决定留给你。
             </h3>
             <p className="muted">
-              先试一次本地流式演示，验证输出与手写互不覆盖。这里不会消耗模型用量。
+              播放一段示例，看看文字逐句出现的效果。不会改动左侧手稿，也不会使用
+              AI 额度。
             </p>
             <button
               className="outline full"
@@ -327,7 +329,7 @@ export default function Editor({
               onClick={() => (running ? abort.current?.abort() : void demo())}
             >
               {running ? <Square size={15} /> : <Play size={15} />}
-              {running ? "停止演示" : "运行流式演示"}
+              {running ? "停止示例" : "播放写作示例"}
             </button>
             <span className="candidate-state" role="status">
               {candidateStatus}
@@ -336,8 +338,8 @@ export default function Editor({
               {candidate || "候选文字将出现在这里。\n你的正文始终留在纸面上。"}
             </div>
             <div className="note">
-              这是固定演示片段，不是 AI
-              生成结果。正式生成、审稿与接受事务尚未开放。
+              这里播放的是固定示例。需要 AI 帮你写新内容时，请使用创作室里的“AI
+              帮我写”。
             </div>
           </aside>
         )}

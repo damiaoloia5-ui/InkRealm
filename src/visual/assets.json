@@ -6,13 +6,13 @@
       "origin": "Project source; generated at runtime, no downloaded model or texture",
       "author": "InkRealm project",
       "distribution": "Project implementation; no separate third-party artwork license asserted",
-      "parameters": "Box geometry; 768x1024 canvas cover; at most 3 visible books; system font rendering; demand frames; balanced DPR 1.5 / immersive DPR 2",
+      "parameters": "Centered books with front-only cover, cloth spine, layered page edges; responsive camera; soft shadows; reduced-motion and flat fallbacks",
       "fallback": "DOM flat books and manuscript list",
       "files": [
         {
           "path": "src/LibraryScene.tsx",
           "encoding": "utf8_lf",
-          "sha256": "9d6fa50bd70d06b4eabb0941801a54d7d7ec6a0c2bf6217e5635f40a4a3d9e06"
+          "sha256": "3fff9d2d4b1d4dadf4bfee8a131fa54af001b45628ba80dd036564dec10da65f"
         }
       ]
     },

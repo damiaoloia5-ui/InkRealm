@@ -55,6 +55,7 @@ function cover(title: string, color: string) {
 function Volume({
   book,
   index,
+  count,
   active,
   onSelect,
   reduced,
@@ -62,6 +63,7 @@ function Volume({
 }: {
   book: Book;
   index: number;
+  count: number;
   active: boolean;
   onSelect: () => void;
   reduced: boolean;
@@ -75,7 +77,7 @@ function Volume({
     () => cover(book.title, book.color),
     [book.title, book.color],
   );
-  const x = (index - 1) * 2.15;
+  const x = (index - (count - 1) / 2) * 2.15;
   useEffect(() => () => texture.dispose(), [texture]);
   useEffect(() => {
     const target = group.current;
@@ -129,11 +131,16 @@ function Volume({
       <group ref={lid} position={[-0.86, 0, 0]}>
         <mesh castShadow position={[0.86, 0, 0.15]}>
           <boxGeometry args={[1.72, 2.45, 0.07]} />
-          <meshStandardMaterial
-            map={texture}
-            roughness={0.7}
-            metalness={0.08}
-          />
+          {[0, 1, 2, 3, 4, 5].map((face) => (
+            <meshStandardMaterial
+              key={face}
+              attach={`material-${face}`}
+              map={face === 4 ? texture : undefined}
+              color={face === 4 ? "#ffffff" : book.color}
+              roughness={0.74}
+              metalness={0.06}
+            />
+          ))}
         </mesh>
       </group>
       <mesh castShadow position={[0, 0, -0.18]}>
@@ -144,6 +151,15 @@ function Volume({
         <boxGeometry args={[1.61, 2.34, 0.3]} />
         <meshStandardMaterial color="#e5d9bc" roughness={0.95} />
       </mesh>
+      {Array.from({ length: 14 }, (_, edge) => (
+        <mesh
+          key={`page-${edge}`}
+          position={[0.03, -1.174, -0.135 + edge * 0.02]}
+        >
+          <boxGeometry args={[1.52, 0.004, 0.002]} />
+          <meshStandardMaterial color="#b9ad95" roughness={1} />
+        </mesh>
+      ))}
       <mesh position={[-0.84, 0, -0.02]}>
         <boxGeometry args={[0.09, 2.45, 0.38]} />
         <meshStandardMaterial color={book.color} roughness={0.5} />
@@ -172,6 +188,23 @@ function ContextGuard({ onFailure }: { onFailure: () => void }) {
     canvas.addEventListener("webglcontextlost", lost);
     return () => canvas.removeEventListener("webglcontextlost", lost);
   }, [gl, onFailure]);
+  return null;
+}
+
+function FitBooks({ count }: { count: number }) {
+  const { camera, size, invalidate } = useThree();
+  useEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const halfWidth = (Math.max(1, count) - 1) * 1.075 + 1.25;
+    const aspect = size.width / Math.max(1, size.height);
+    camera.position.z = Math.max(
+      6.8,
+      halfWidth / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect),
+    );
+    camera.lookAt(0, 0.05, 0);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, count, size.width, size.height, invalidate]);
   return null;
 }
 
@@ -204,12 +237,16 @@ export default function LibraryScene({
       }}
     >
       <ContextGuard onFailure={onFailure} />
-      <ambientLight intensity={1.5} />
+      <FitBooks count={Math.min(books.length, 3)} />
+      <ambientLight intensity={0.95} />
       <directionalLight
         position={[-4, 7, 6]}
-        intensity={3}
+        intensity={2.5}
+        color="#fff1da"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={dprCap > 1.5 ? [2048, 2048] : [1024, 1024]}
+        shadow-bias={-0.0002}
+        shadow-normalBias={0.025}
       />
       <pointLight position={[4, 2, 3]} intensity={16} color="#a3d9c7" />
       <Suspense fallback={null}>
@@ -218,6 +255,7 @@ export default function LibraryScene({
             key={book.id}
             book={book}
             index={index}
+            count={Math.min(books.length, 3)}
             active={book.id === selected}
             onSelect={() => onSelect(book.id)}
             reduced={reduced}

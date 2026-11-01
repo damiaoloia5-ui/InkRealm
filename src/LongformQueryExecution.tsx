@@ -1,3 +1,4 @@
+import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -37,7 +38,7 @@ function download(name: string, data: unknown) {
   const a = document.createElement("a");
   a.href = url;
   a.download = name + ".json";
-  a.click();
+  void saveExportFromLink(a).catch(() => {});
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export default function LongformQueryExecution({

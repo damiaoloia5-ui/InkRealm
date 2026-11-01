@@ -62,7 +62,7 @@ class ConnectionManager:
             'eligible': False, 'models': [], 'billing_route': 'chatgpt_plan', 'allocation': 'unknown', 'api_fallback': False}
         result['profiles'] = [self._public(p) for p in state['profiles'].values()]
         result['active_id'] = state['active']
-        result['credential_storage'] = 'windows_user_encrypted'
+        result['credential_storage'] = getattr(self.vault.protector,'storage_kind','windows_user_encrypted')
         if self.pending and not active:
             result['state'] = 'pending'
             result['message'] = '请在系统浏览器完成官方授权；新连接尚未启用。'

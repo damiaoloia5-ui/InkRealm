@@ -6,14 +6,15 @@ import json
 import os
 from pathlib import Path
 import re
-import sqlite3
+from engine import database as sqlite3
+from engine.secure_storage import read_file
 from engine import library_backup as files
 from engine.library import LibraryError, IntegrityError, SchemaError
 from engine.skill_runtime import DDL as RUNTIME_DDL, APP_ID
 from engine.store import PROTOTYPE_DDL
 
 FORMAT='inkrealm-workspace-v1'
-PATTERN=re.compile(r'formal-library/(?:library\.sqlite3|blobs/[0-9a-f]{32}/[0-9a-f]{64}|manifest\.json|COMPLETE)|formal-runtime/skill-runtime\.sqlite3|prototype\.sqlite3')
+PATTERN=re.compile(r'formal-library/(?:library\.sqlite3|blobs/[0-9a-f]{32}/[0-9a-f]{64}|manifest\.json|COMPLETE)|formal-runtime/skill-runtime\.sqlite3|prototype\.sqlite3|exports/[0-9a-f]{32}\.irdata|preferences\.irdata|migration-report\.irdata')
 INCOMPLETE='WORKSPACE_RESTORE_INCOMPLETE'
 
 
@@ -103,7 +104,13 @@ def create_workspace_backup(directory,target):
             files._snapshot_db(source/relative,path)
             info[relative]=_runtime_info(path) if relative.startswith('formal-runtime/') else _prototype_info(path)
         _references(target,'formal-runtime/skill-runtime.sqlite3' in optional)
-        names=_inventory(target)-{'WORKSPACE_BACKUP_INCOMPLETE'}
+        extra=[path for path in (source/'exports').glob('*.irdata')]
+        extra.extend(source/name for name in ('preferences.irdata','migration-report.irdata') if (source/name).is_file())
+        for path in extra:
+            relative=path.relative_to(source).as_posix()
+            if not PATTERN.fullmatch(relative):raise LibraryError('附加资料名称无效，未完成备份。')
+            files._copy_checked(files._safe_file(source,relative),target/relative)
+        names=_inventory(target)-{'WORKSPACE_BACKUP_INCOMPLETE','vault.json'}
         records={name:files._file_info(files._safe_file(target,name)) for name in sorted(names)}
         manifest={'format':FORMAT,'created_at':datetime.now(timezone.utc).isoformat(),'files':records,'databases':info,
                   'credentials_included':False,'restore_requires_new_directory':True}
@@ -120,7 +127,7 @@ def verify_workspace_backup(directory):
     if any((root/name).exists() for name in (INCOMPLETE,'WORKSPACE_BACKUP_INCOMPLETE')):raise IntegrityError('完整工作区备份未完成。')
     path=files._safe_file(root,'workspace-manifest.json')
     if path.stat().st_size>files.MAX_MANIFEST_BYTES:raise IntegrityError('完整备份清单过大。')
-    raw=path.read_bytes();complete=files._safe_file(root,'WORKSPACE_COMPLETE')
+    raw=read_file(path);complete=files._safe_file(root,'WORKSPACE_COMPLETE')
     if complete.stat().st_size!=64 or complete.read_bytes()!=hashlib.sha256(raw).hexdigest().encode('ascii'):raise IntegrityError('完整备份清单指纹不匹配。')
     try:manifest=json.loads(raw,object_pairs_hook=files._json_unique)
     except (ValueError,UnicodeError) as exc:raise IntegrityError('完整备份清单格式无效。') from exc
@@ -130,7 +137,7 @@ def verify_workspace_backup(directory):
     for name,expected in records.items():
         if not PATTERN.fullmatch(name) or not isinstance(expected,dict) or set(expected)!={'sha256','size'} or type(expected['size']) is not int or expected['size']<0 or not isinstance(expected['sha256'],str) or not re.fullmatch('[0-9a-f]{64}',expected['sha256']):raise IntegrityError('完整备份含未支持文件或路径。')
         if files._file_info(files._safe_file(root,name))!=expected:raise IntegrityError('完整备份文件内容已变化。')
-    if _inventory(root)!=set(records)|{'workspace-manifest.json','WORKSPACE_COMPLETE'}:raise IntegrityError('完整备份含多余或缺失文件。')
+    if _inventory(root)!=set(records)|{'workspace-manifest.json','WORKSPACE_COMPLETE'}|({'vault.json'} if (root/'vault.json').is_file() else set()):raise IntegrityError('完整备份含多余或缺失文件。')
     files.verify_backup(root/'formal-library')
     info={}
     for name,inspect in (('formal-runtime/skill-runtime.sqlite3',_runtime_info),('prototype.sqlite3',_prototype_info)):
