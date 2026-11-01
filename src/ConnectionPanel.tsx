@@ -3,6 +3,14 @@ import { ArrowUpRight, Check, Link, Play, Square, X } from "lucide-react";
 import { api, stream, type Connection } from "./api";
 import PlainError from "./PlainError";
 
+type Provider = {
+  id: string;
+  name: string;
+  docs: string;
+  note: string;
+  manual: boolean;
+};
+
 export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
   const [connection, setConnection] = useState<Connection>();
   const [error, setError] = useState("");
@@ -19,11 +27,24 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
   const [apiLabel, setApiLabel] = useState("DeepSeek API");
   const [apiConfirmed, setApiConfirmed] = useState(false);
   const [apiRequest, setApiRequest] = useState(() => crypto.randomUUID());
-  const isApi = connection?.billing_route === "deepseek_api";
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [providerId, setProviderId] = useState("deepseek");
+  const [manualModel, setManualModel] = useState("");
+  const selectedProvider = providers.find(
+    (provider) => provider.id === providerId,
+  );
+  const isApi = connection?.auth_mode === "api_key";
   const controller = useRef<AbortController | null>(null);
   const activeAccount = useRef<string | undefined>(undefined);
   useEffect(() => {
     let disposed = false;
+    void api<Provider[]>("/connection/providers")
+      .then((value) => {
+        if (!disposed) setProviders(value);
+      })
+      .catch((e) => {
+        if (!disposed) setError(String(e));
+      });
     const refresh = () =>
       api<Connection>("/connection")
         .then((value) => {
@@ -33,7 +54,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
               setModel("");
               setUsage(false);
               setBudgetMode(
-                value.billing_route === "deepseek_api" ? "api" : "subscription",
+                value.auth_mode === "api_key" ? "api" : "subscription",
               );
               setOutput("");
               setStatus("未测试");
@@ -61,9 +82,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
       if (activeAccount.current !== current.active_id) {
         activeAccount.current = current.active_id;
         setUsage(false);
-        setBudgetMode(
-          current.billing_route === "deepseek_api" ? "api" : "subscription",
-        );
+        setBudgetMode(current.auth_mode === "api_key" ? "api" : "subscription");
         setOutput("");
         setStatus("未测试");
       }
@@ -132,10 +151,15 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         <div className="connection-route">
           <Link size={22} />
           <div>
-            <strong>{isApi ? "DeepSeek API 连接" : "ChatGPT 套餐连接"}</strong>
+            <strong>
+              {isApi
+                ? `${connection?.provider_name ?? "服务商"} 连接`
+                : "ChatGPT 套餐连接"}
+            </strong>
             <span>
               {isApi
-                ? "按使用量单独收费，通过官方服务连接"
+                ? (connection?.billing_note ??
+                  "使用服务商的 API 额度，以官方账单为准")
                 : "通过官方页面登录，收费方式不会自动切换"}
             </span>
           </div>
@@ -206,8 +230,47 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="small-rule" />
         <details>
-          <summary>使用 DeepSeek（需要服务商提供的密钥，单独计费）</summary>
+          <summary>
+            连接其他 AI：DeepSeek、Claude、Gemini、千问、Kimi、GLM、OpenAI
+          </summary>
           <fieldset disabled={running || busy}>
+            <label className="field-label">
+              第一步：选择服务商
+              <select
+                aria-label="AI 服务商"
+                value={providerId}
+                onChange={(e) => {
+                  setProviderId(e.target.value);
+                  setApiLabel(
+                    providers.find((item) => item.id === e.target.value)
+                      ?.name ?? e.target.value,
+                  );
+                  setApiKey("");
+                  setManualModel("");
+                  setApiConfirmed(false);
+                  setApiRequest(crypto.randomUUID());
+                }}
+              >
+                {providers.map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {selectedProvider && (
+              <div className="provider-explainer">
+                <strong>这次使用哪种额度</strong>
+                <p>{selectedProvider.note}</p>
+                <a
+                  href={selectedProvider.docs}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  查看官方开通说明 ↗
+                </a>
+              </div>
+            )}
             <label className="field-label">
               连接名称
               <input
@@ -222,7 +285,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
               />
             </label>
             <label className="field-label">
-              API 密钥
+              第二步：粘贴服务商提供的密钥
               <input
                 aria-label="API 密钥"
                 type="password"
@@ -236,6 +299,28 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
                 }}
               />
             </label>
+            {providerId !== "deepseek" && (
+              <label className="field-label">
+                {selectedProvider?.manual
+                  ? "第三步：填写官方控制台中的文本模型名称"
+                  : "模型名称（可不填，保存后自动读取）"}
+                <input
+                  aria-label="官方模型名称"
+                  value={manualModel}
+                  maxLength={200}
+                  autoComplete="off"
+                  placeholder="复制服务商页面上的模型名称"
+                  onChange={(e) => {
+                    setManualModel(e.target.value);
+                    setApiConfirmed(false);
+                    setApiRequest(crypto.randomUUID());
+                  }}
+                />
+                <span className="muted">
+                  填写后仍需点击“测试能否使用”，才能确认账户支持该模型。
+                </span>
+              </label>
+            )}
             <label className="check-row">
               <input
                 type="checkbox"
@@ -243,18 +328,25 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
                 onChange={(e) => setApiConfirmed(e.target.checked)}
               />
               <span>
-                我确认添加独立计费的 DeepSeek API 连接；后续仍需设置调用预算。
+                我已了解上面的额度说明，同意添加此服务商连接；保存密钥不会发送正文。
               </span>
             </label>
             <button
               className="outline full"
-              disabled={!apiConfirmed || !apiKey || !apiLabel.trim()}
+              disabled={
+                !apiConfirmed ||
+                !apiKey ||
+                !apiLabel.trim() ||
+                (!!selectedProvider?.manual && !manualModel.trim())
+              }
               onClick={() => {
                 void action("/connection/api", {
                   api_key: apiKey,
                   label: apiLabel,
                   request_id: apiRequest,
                   confirmed: apiConfirmed,
+                  provider_id: providerId,
+                  model: manualModel.trim(),
                 }).then((saved) => {
                   if (saved) {
                     setApiKey("");
@@ -264,7 +356,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
                 });
               }}
             >
-              加密保存 API 连接
+              保存连接，继续设置使用上限
             </button>
           </fieldset>
         </details>
@@ -304,7 +396,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           />
           <span>
             {isApi
-              ? "我理解 API 请求会使用独立付费额度，实际费用以 DeepSeek 官方记录为准。"
+              ? "我同意使用此服务商的 API 额度进行测试，实际费用以官方记录为准。"
               : "我理解这次短请求可能使用套餐内用量或 credits；实际归属以官方记录为准。"}
           </span>
         </label>

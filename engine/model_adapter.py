@@ -242,6 +242,13 @@ class ModelCall:
                 raise AuthFailure('API 输入估算未覆盖完整请求，未预留或派发。')
             self.adapter=DeepSeekTextAdapter(transport=adapter.transport,timeout_seconds=adapter.timeout_seconds,max_output_chars=adapter.max_output_chars)
             self.request=DeepSeekRequest.from_text(self.request,output_limit)
+        elif current.get('auth_mode')=='api_key':
+            from engine.api_text_adapter import ApiTextAdapter, ApiTextRequest
+            if not isinstance(adapter, SubscriptionTextAdapter):raise AuthFailure('连接缺少匹配的文本适配器。')
+            if type(estimated_input_tokens) is not int or estimated_input_tokens<len(self.request.encoded.encode('utf-8')):
+                raise AuthFailure('输入估算未覆盖完整请求，未发送。')
+            self.adapter=ApiTextAdapter(current['provider_id'],transport=adapter.transport,timeout_seconds=adapter.timeout_seconds,max_output_chars=adapter.max_output_chars)
+            self.request=ApiTextRequest.from_text(self.request,output_limit,current['provider_id'])
         elif getattr(adapter,'adapter_profile','chatgpt-subscription-text-v1')!='chatgpt-subscription-text-v1':
             raise AuthFailure('连接与请求适配器不匹配，未派发。')
         self.adapter_profile=getattr(self.adapter,'adapter_profile','chatgpt-subscription-text-v1')

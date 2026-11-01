@@ -64,6 +64,8 @@ class ApiConnectionInput(BaseModel):
     label: str = Field(min_length=1,max_length=80)
     request_id: str = Field(min_length=36,max_length=36)
     confirmed: bool = False
+    provider_id: str = Field(default='deepseek', max_length=40)
+    model: str = Field(default='', max_length=200)
 
 
 class InterruptedInput(BaseModel):
@@ -178,6 +180,11 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
     @app.exception_handler(sqlite3.Error)
     async def storage_error(_request, _exc):
         return JSONResponse({'detail': '本地写入失败，当前输入未确认保存，请保留窗口或导出。'}, status_code=503)
+
+    @app.get('/connection/providers')
+    def providers():
+        from engine.provider_catalog import catalog
+        return catalog()
 
     @app.get('/health')
     def health():

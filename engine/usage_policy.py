@@ -6,6 +6,7 @@ import time
 import uuid
 
 from engine.subscription import AuthFailure
+from engine.provider_catalog import is_api_profile
 
 
 class UsagePolicy:
@@ -24,7 +25,7 @@ class UsagePolicy:
             raise AuthFailure('请明确确认套餐请求可能使用 credits。')
         with self.vault.transaction() as (state, save):
             profile = self.connections._profile(state)
-            is_api=profile.get('billing_route')=='deepseek_api'
+            is_api=is_api_profile(profile)
             if is_api!=(mode=='api'):raise AuthFailure('用量策略与当前连接的计费方式不一致。')
             if is_api and acknowledge_api is not True:raise AuthFailure('请明确确认 API 请求会使用独立付费额度。')
             if self.connections._busy(state, profile['id']):
@@ -76,7 +77,7 @@ class UsagePolicy:
                     return {k: call[k] for k in ('id', 'state')}
             if budget['mode'] == 'strict_plan_only':
                 raise AuthFailure('尚无可验证的 credits 禁用保障，严格仅套餐模式暂停派发。')
-            is_api=profile.get('billing_route')=='deepseek_api'
+            is_api=is_api_profile(profile)
             if budget['paused'] or not budget.get('acknowledge_api' if is_api else 'acknowledge_credits'):
                 raise AuthFailure('此连接预算已暂停。')
             credential = profile.get('credential')
@@ -112,7 +113,7 @@ class UsagePolicy:
             profile = self.connections._profile(state, call['connection_id'])
             budget = state['budgets'][call['budget_id']]
             credential = profile.get('credential')
-            is_api=profile.get('billing_route')=='deepseek_api'
+            is_api=is_api_profile(profile)
             if (state['active'] != profile['id'] or profile['revision'] != call['connection_revision'] or
                     profile['state'] != 'authorized' or not credential or
                     (not is_api and (credential['expires_at']<=time.time() or 'chatgpt.tokens.use.direct' not in credential['scopes'])) or

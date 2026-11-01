@@ -25,6 +25,9 @@ export type Connection = {
   active_id?: string;
   billing_route?: string;
   adapter_profile?: string;
+  auth_mode?: string;
+  provider_name?: string;
+  billing_note?: string;
   profiles?: { id: string; label: string; state: string }[];
   usage_policy?: {
     configured: boolean;
