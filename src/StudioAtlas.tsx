@@ -40,6 +40,7 @@ export default function StudioAtlas({
   const [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false),
     [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
     [preview, setPreview] = useState<Preview>(),
     [note, setNote] = useState(""),
     [confirmed, setConfirmed] = useState(false);
@@ -146,6 +147,9 @@ export default function StudioAtlas({
     a.href = url;
     a.download = "地图与历法.json";
     a.click();
+    setNotice(
+      "已开始下载“地图与历法.json”。请到系统的下载文件夹查看；这份文件不包含完整作品备份。",
+    );
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function exportPng() {
@@ -178,6 +182,7 @@ export default function StudioAtlas({
       a.href = download;
       a.download = "作者地图.png";
       a.click();
+      setNotice("已开始下载“作者地图.png”。请到系统的下载文件夹查看图片。");
       setTimeout(() => URL.revokeObjectURL(download), 1000);
     } finally {
       URL.revokeObjectURL(url);
@@ -190,6 +195,7 @@ export default function StudioAtlas({
         图钉移动只改变布局。地理距离、旅行时间和故事日期分别记录，不以像素或章序推算。
       </p>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       <label>
         检索地点／势力／人物
         <input
@@ -477,6 +483,7 @@ export default function StudioAtlas({
           <button disabled={locked} onClick={() => void act(exportPng)}>
             导出当前作者地图 PNG
           </button>
+          {notice && <p role="status">{notice}</p>}
           <h4>图钉与地点层级</h4>
           {entities
             .filter(

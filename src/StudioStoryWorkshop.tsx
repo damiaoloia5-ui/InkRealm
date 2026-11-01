@@ -224,15 +224,19 @@ export default function StudioStoryWorkshop({
     );
     setTask(b.inputs.task);
     setBasis(b);
-    setOutput({
-      basis_hash: b.basis_hash,
-      candidates: [b.inputs.current_unit ?? unit ?? blankUnit()],
-      differences: [],
-      impacts: [],
-      warnings: [],
-      no_solution: "",
-    });
-    setIndex(0);
+    setOutput(
+      output && !b.inputs.current_unit
+        ? { ...output, basis_hash: b.basis_hash }
+        : {
+            basis_hash: b.basis_hash,
+            candidates: [b.inputs.current_unit ?? unit ?? blankUnit()],
+            differences: [],
+            impacts: [],
+            warnings: [],
+            no_solution: "",
+          },
+    );
+    if (!output || b.inputs.current_unit) setIndex(0);
     setSaved(undefined);
     setRun(undefined);
     setDirty(true);
@@ -265,6 +269,9 @@ export default function StudioStoryWorkshop({
     setBasis(undefined);
     setPrepared(undefined);
     setPreview(undefined);
+    setNotice(
+      "保护或修改范围已调整。请在保存按钮旁更新故事资料，再保存这份方案；已填写的内容会保留。",
+    );
   }
   return (
     <section className="studio-panel" {...ime.handlers}>
@@ -717,6 +724,7 @@ export default function StudioStoryWorkshop({
                 <label key={key}>
                   {label}
                   <textarea
+                    aria-label={label}
                     value={unit[key as keyof typeof unitLabels]}
                     readOnly={busy}
                     onChange={(e) => editUnit({ [key]: e.target.value })}
@@ -724,6 +732,7 @@ export default function StudioStoryWorkshop({
                   <span>
                     <input
                       type="checkbox"
+                      aria-label={`保护${label}，不让 AI 改动`}
                       checked={task.locked_fields.includes(key)}
                       disabled={locked}
                       onChange={() => toggle("locked_fields", key)}
@@ -731,6 +740,7 @@ export default function StudioStoryWorkshop({
                     锁定{" "}
                     <input
                       type="checkbox"
+                      aria-label={`允许 AI 修改${label}`}
                       checked={task.editable_fields.includes(key)}
                       disabled={locked}
                       onChange={() => toggle("editable_fields", key)}
@@ -743,6 +753,7 @@ export default function StudioStoryWorkshop({
                 <label key={key}>
                   {label}（每行一项）
                   <textarea
+                    aria-label={label}
                     value={unit[key as keyof typeof listLabels].join("\n")}
                     readOnly={busy}
                     onChange={(e) =>
@@ -751,6 +762,7 @@ export default function StudioStoryWorkshop({
                   />
                   <input
                     type="checkbox"
+                    aria-label={`保护${label}，不让 AI 改动`}
                     checked={task.locked_fields.includes(key)}
                     disabled={locked}
                     onChange={() => toggle("locked_fields", key)}
@@ -758,6 +770,7 @@ export default function StudioStoryWorkshop({
                   锁定{" "}
                   <input
                     type="checkbox"
+                    aria-label={`允许 AI 修改${label}`}
                     checked={task.editable_fields.includes(key)}
                     disabled={locked}
                     onChange={() => toggle("editable_fields", key)}
@@ -896,6 +909,16 @@ export default function StudioStoryWorkshop({
               }}
             />
           </label>
+          {!basis && (
+            <div role="status">
+              <p>
+                你调整了设计要求。保存前需要更新故事资料，已填写的方案会保留。
+              </p>
+              <button disabled={locked} onClick={() => void act(prepareLocal)}>
+                更新故事资料，继续保存
+              </button>
+            </div>
+          )}
           <button
             disabled={locked || !basis || !note.trim()}
             onClick={() =>

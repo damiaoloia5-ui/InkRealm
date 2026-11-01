@@ -369,7 +369,11 @@ export default function StudioWorld({
               onClick={() => setIndex(i)}
             >
               {c.name || "未命名"} ·{" "}
-              {c.status === "author_confirmed" ? "作者待确认采用" : "候选"}
+              {c.status === "author_confirmed"
+                ? !dirty && saved?.id === world?.version_id
+                  ? "已采用设定"
+                  : "待采用设定"
+                : "待考虑"}
             </button>
           ))}
         <button
