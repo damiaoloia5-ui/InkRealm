@@ -51,7 +51,7 @@ from engine.longform_refinement import LongformRefinement, ApplyBatchModel
 from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.memory_explorer import MemoryExplorer, ExploreRequest
 from engine.foreshadowing import ForeshadowingStore, SaveForeshadowing
-from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource
+from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource, ImportResearchFile
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 from engine.longform_trials import LongformTrials, PhaseOutcome
 from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
@@ -330,6 +330,14 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.post('/research/opennovel/capture')
     def research_capture(project_id: str, request: CaptureSource):
         return research(project_id).capture(project_id,request.model_dump())
+
+    @router.post('/research/files')
+    def research_file(project_id: str, request: ImportResearchFile):
+        return research(project_id).import_file(project_id, request.model_dump())
+
+    @router.post('/research/files/preview')
+    def research_file_preview(project_id: str, request: ImportResearchFile):
+        return research(project_id).preview_file(project_id, request.model_dump())
 
     @router.get('/research/snapshots')
     def research_list(project_id: str, offset: int = 0, limit: int = 50):

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import StudioResearchSchedule from "./StudioResearchSchedule";
 import StudioResearchCases from "./StudioResearchCases";
 import StudioResearchAnalysis from "./StudioResearchAnalysis";
 import StudioHotspots from "./StudioHotspots";
+import StudioResearchFiles from "./StudioResearchFiles";
 
 type Book = {
   id: string;
@@ -67,6 +68,15 @@ export default function StudioResearchPanel({
   const [reason, setReason] = useState("");
   const [withdrawConfirmed, setWithdrawConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [fileLocked, setFileLocked] = useState(false);
+  const fileBusy = useCallback(
+    (value: boolean) => {
+      setFileLocked(value);
+      setBusy(value);
+      onBusy(value);
+    },
+    [onBusy],
+  );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const requests = useRef(new Map<string, string>());
@@ -133,6 +143,15 @@ export default function StudioResearchPanel({
       </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      <StudioResearchFiles
+        base={base}
+        disabled={busy && !fileLocked}
+        onBusy={fileBusy}
+        onImported={async (id) => {
+          setList(await api<Listing>(`${base}/snapshots`));
+          await open(id);
+        }}
+      />
       <fieldset disabled={busy}>
         <legend>取得固定资料</legend>
         <label>

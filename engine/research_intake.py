@@ -1,5 +1,6 @@
 """Local reference snapshots, isolated from the author's manuscript and memory."""
 from dataclasses import asdict
+import base64
 from datetime import datetime
 import json
 from typing import Annotated
@@ -29,6 +30,20 @@ class WithdrawSource(Contract):
     request_id: Id
     reason: Annotated[str, Field(min_length=1, max_length=4000)]
     confirmed: bool
+
+
+class ImportResearchFile(Contract):
+    request_id: Id
+    filename: Annotated[str, Field(min_length=1, max_length=256)]
+    content_base64: Annotated[str, Field(min_length=1, max_length=22369624)]
+    title: Annotated[str, Field(min_length=1, max_length=4000)]
+    author: Annotated[str, Field(max_length=4000)] = ''
+    source_key: Annotated[str, Field(max_length=256)] = ''
+    encoding: Annotated[str, Field(max_length=20)] = 'utf-8-sig'
+    analysis_allowed: bool = False
+    remote_processing_allowed: bool = False
+    confirmed: bool = False
+    expected_snapshot: Annotated[str, Field(pattern=r'^[0-9a-f]{64}$')] | None = None
 
 
 def restored(snapshot):
@@ -83,6 +98,39 @@ class ResearchIntake:
         except SourceError as exc:raise LibraryError(str(exc)) from exc
         with self.runtime._transaction() as db:
             return self._save_snapshot(db,project,payload,snapshot)
+
+    def import_file(self, project, request):
+        from integrations.research_files import snapshot as file_snapshot
+        req = ImportResearchFile.model_validate(request); self._project(project)
+        if not req.confirmed: raise LibraryError('请核对文件、作品身份和处理范围后确认导入。')
+        try: data = base64.b64decode(req.content_base64, validate=True)
+        except ValueError as exc: raise LibraryError('文件编码无效。') from exc
+        # Receipt contains a file digest, not a duplicate of the entire upload.
+        payload = req.model_dump(exclude={'content_base64'}) | {'file_digest': digest(req.content_base64)}
+        with self.runtime._transaction() as db:
+            old = self._receipt(db, project, payload)
+            if old: return old
+        try:
+            saved = file_snapshot(data, req.filename, **req.model_dump(exclude={'request_id', 'filename', 'content_base64', 'confirmed', 'expected_snapshot'}))
+        except (ValueError, TypeError, KeyError, RecursionError) as exc:
+            raise LibraryError('文件未导入：' + str(exc)) from exc
+        if req.expected_snapshot and saved['manifest']['snapshot_id'] != req.expected_snapshot:
+            raise RevisionConflict('文件或导入选项与预览不一致，请重新预览。')
+        with self.runtime._transaction() as db:
+            return self._save_snapshot(db, project, payload, saved)
+
+    def preview_file(self, project, request):
+        from integrations.research_files import snapshot as file_snapshot
+        req = ImportResearchFile.model_validate(request); self._project(project)
+        try:
+            data = base64.b64decode(req.content_base64, validate=True)
+            saved = file_snapshot(data, req.filename, **req.model_dump(exclude={'request_id', 'filename', 'content_base64', 'confirmed', 'expected_snapshot'}))
+        except (ValueError, TypeError, KeyError, RecursionError) as exc:
+            raise LibraryError('无法预览：' + str(exc)) from exc
+        return {'manifest': saved['manifest'], 'coverage': saved['coverage'],
+            'warning': saved['provenance'].get('warning', '请核对清单声明的范围和来源。'),
+            'missing': saved['provenance'].get('missing', []),
+            'first_excerpt': json.loads(saved['raw']['chapters'][0]['paragraphs'])[0][:1500]}
 
     def _save_snapshot(self,db,project,payload,snapshot):
         """Internal transaction hook: snapshot receipt and worker checkpoint commit together."""
