@@ -149,7 +149,10 @@ class DeepSeekConnectionTests(unittest.TestCase):
     def test_skill_execution_retains_semantic_request_and_wire_evidence_with_task_output_cap(self):
         from tests.test_skill_execution import SkillExecutionTests
         from engine.skill_prompt import build_skill_request
-        f=SkillExecutionTests();f.setUp();self.addCleanup(f.doCleanups)
+        f=SkillExecutionTests();f._setupAsyncioRunner()
+        self.addCleanup(f._tearDownAsyncioRunner)
+        self.addCleanup(lambda:self.assertTrue(f.doCleanups(),'skill fixture cleanup failed'))
+        f.setUp()
         self.ready();self.policy.configure(3,100000,'api',False,True);f.policy=self.policy
         profile=f.runtime.authorize(f.registry,project_id='project',task_types=['review'],models=[MODEL],
             skill_keys=[f.key],max_calls=3,max_input_tokens=100000,confirmed=True)

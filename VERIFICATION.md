@@ -1,5 +1,11 @@
 # 设计包交付检查
 
+## 完整代码排查后集中修复（2026-11-01）
+
+- 按作者要求暂停页面验收，先完成代码基线：791 项后端、前端 lint/typecheck/build、Python 静态/依赖、Rust fmt/Clippy/test、设计/资源契约、完整桌面构建与 14 项打包引擎检查。
+- 补充检查发现两处输入法状态边界、规划页浮动候选保护缺口及两处异步测试夹具清理遗漏，收齐后集中修复。修复后 791 项后端（690.007 秒）、8 项输入法、11 项相关后端及清理追踪通过，隐式清理从 7 次降至 0 次；前端与桌面重建、打包引擎复验通过。
+- 新包独立保存在 `artifacts/InkRealm-v1-code-audit-20261101/`；详细范围、hash、第三方弃用提示和验证边界见[代码排查记录](docs/83-code-audit-before-desktop.md)。代码通过后才恢复原生验收，输入法单元测试不代替真实窗口复验。
+
 ## 原生备份恢复、缩放与输入法边界（2026-11-01）
 
 - 主窗口启用缩放快捷键；lint、前端 typecheck/build、Rust release 与 NSIS 重建通过，日志 `.cache/v1-desktop-zoom.log`。新包及逐文件 hash 位于 `artifacts/InkRealm-v1-evaluation-20261101/`，保留旧包。后端无变更，本轮未重复全量 unittest。

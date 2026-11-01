@@ -34,6 +34,7 @@ import StudioResearchPanel from "./StudioResearchPanel";
 import StudioLongformEvaluation from "./StudioLongformEvaluation";
 import WorkspaceBackupPanel from "./WorkspaceBackupPanel";
 import StudioCatalog from "./StudioCatalog";
+import { useCompositionGuard } from "./ime";
 import "./studio.css";
 
 type Tab =
@@ -72,7 +73,8 @@ export default function StudioWorkspace({
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [childBusy, setChildBusy] = useState(false);
-  const [composing, setComposing] = useState(false);
+  const ime = useCompositionGuard();
+  const { composing } = ime;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -556,8 +558,7 @@ export default function StudioWorkspace({
                         value={text}
                         readOnly={!draft}
                         onChange={(e) => setText(e.target.value)}
-                        onCompositionStart={() => setComposing(true)}
-                        onCompositionEnd={() => setComposing(false)}
+                        {...ime.handlers}
                         spellCheck={false}
                         placeholder="先建立作者草稿，或到场景生成中准备初稿。"
                       />

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import StudioCatalog from "./StudioCatalog";
+import { useCompositionGuard } from "./ime";
 import PlanningLongform, { PlanningImpact } from "./PlanningLongform";
 import {
   emptyDirection,
@@ -40,7 +41,8 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
   const [content, setContent] = useState<PlanContent>();
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(true);
-  const [composing, setComposing] = useState(false);
+  const ime = useCompositionGuard();
+  const { composing } = ime;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<"structure" | "read">("structure");
@@ -304,8 +306,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
     <section
       className="planning-workspace"
       data-paused={reduced || hidden}
-      onCompositionStart={() => setComposing(true)}
-      onCompositionEnd={() => setComposing(false)}
+      {...ime.handlers}
     >
       <header className="planning-header">
         <button className="quiet" disabled={dirty || locked} onClick={onBack}>

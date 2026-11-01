@@ -8,7 +8,10 @@ from tests.test_research_intake import uid
 class LongformSelectorTests(unittest.TestCase):
     def setUp(self):
         from tests.test_longform_execution import LongformExecutionTests
-        self.f=LongformExecutionTests();self.f.setUp();self.addCleanup(self.f.doCleanups)
+        self.f=LongformExecutionTests();self.f._setupAsyncioRunner()
+        self.addCleanup(self.f._tearDownAsyncioRunner)
+        self.addCleanup(lambda:self.assertTrue(self.f.doCleanups(),'longform fixture cleanup failed'))
+        self.f.setUp()
         self.f.freeze();self.service=LongformSelectors(self.f.service)
         self.request={'query_id':self.f.query['id'],'memory_project_id':self.f.p,'policy':'author_audit',
             'entity_ids':[self.f.f.f.hero['id']],'character_id':None,'story_axis':'main','story_at':2,
