@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
@@ -155,7 +156,7 @@ export default function StudioResearchPanel({
       <p>
         从 OpenNovel 本地书库保存参考作品。原文留在独立资料区，供后续研究使用。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <StudioResearchFiles
         base={base}
@@ -246,7 +247,7 @@ export default function StudioResearchPanel({
               同时允许后续模型分析使用远端服务
             </label>
             <p>
-              两项均未勾选时只归档。保存快照不会调用模型；以后调用仍受账户和预算控制。
+              两项均未勾选时只归档。保存原件副本不会调用模型；以后调用仍受账户和预算控制。
             </p>
             <label>
               <input
@@ -277,13 +278,13 @@ export default function StudioResearchPanel({
                   requests.current.delete(JSON.stringify(payload));
                   setNotice(
                     result.reused
-                      ? "相同内容的固定快照已存在，已打开。"
-                      : "固定快照已保存，可在重启后继续查看。",
+                      ? "相同内容的固定原件副本已存在，已打开。"
+                      : "固定原件副本已保存，可在重启后继续查看。",
                   );
                 })
               }
             >
-              保存资料快照
+              保存资料原件副本
             </button>
           </>
         )}
@@ -317,7 +318,7 @@ export default function StudioResearchPanel({
       {list.items.map((s) => (
         <div key={s.id} className="studio-card">
           <button disabled={busy} onClick={() => void act(() => open(s.id))}>
-            {s.title} · {s.withdrawn ? "已撤回" : "查看快照"} ·{" "}
+            {s.title} · {s.withdrawn ? "已撤回" : "查看原件副本"} ·{" "}
             {s.snapshot_id.slice(0, 8)}
           </button>
           <p>
@@ -347,9 +348,9 @@ export default function StudioResearchPanel({
       )}
       {selected && (
         <fieldset disabled={busy}>
-          <legend>{selected.title} · 固定快照</legend>
+          <legend>{selected.title} · 固定原件副本</legend>
           {selected.evaluation_reserved && (
-            <p>这部作品已固定用于长稿验收，不能再用于日常研究调参。</p>
+            <p>这部作品已固定用于长篇效果测试，不能再用于日常研究调参。</p>
           )}
           <p>
             来源目录尚未证明完整，不能据此声称已取得全书。正文缺失处不补写。
@@ -360,7 +361,7 @@ export default function StudioResearchPanel({
               : `本地研究：${selected.analysis_allowed ? "允许" : "未允许"}；远端处理：${selected.remote_processing_allowed ? "允许" : "未允许"}。`}
           </p>
           <details>
-            <summary>完整快照指纹</summary>
+            <summary>原件校验信息（排查时使用）</summary>
             <p style={{ overflowWrap: "anywhere" }}>{selected.snapshot_id}</p>
           </details>
           <label>
@@ -381,7 +382,7 @@ export default function StudioResearchPanel({
             </select>
           </label>
           <button disabled={!chapter} onClick={() => void act(() => read(0))}>
-            读取快照正文
+            读取原件副本正文
           </button>
           {page && (
             <>
@@ -424,7 +425,7 @@ export default function StudioResearchPanel({
                 );
                 const link = document.createElement("a");
                 link.href = url;
-                link.download = `${selected.title.replace(/[<>:"/\\|?*]/g, "_")}-资料快照-${selected.snapshot_id.slice(0, 8)}.json`;
+                link.download = `${selected.title.replace(/[<>:"/\\|?*]/g, "_")}-资料原件副本-${selected.snapshot_id.slice(0, 8)}.json`;
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               })
@@ -452,7 +453,7 @@ export default function StudioResearchPanel({
                   checked={withdrawConfirmed}
                   onChange={(e) => setWithdrawConfirmed(e.target.checked)}
                 />
-                确认停用这份快照的后续分析
+                确认停用这份原件副本的后续分析
               </label>
               <button
                 disabled={!reason.trim() || !withdrawConfirmed}
@@ -504,7 +505,7 @@ export default function StudioResearchPanel({
       />
       {outlineSelection && (
         <p>
-          写法提炼已绑定拆书检查点。
+          写法提炼已关联拆书检查点。
           <button disabled={busy} onClick={() => setOutlineSelection(null)}>
             改用上方手选原文
           </button>

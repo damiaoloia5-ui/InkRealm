@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, stream } from "./api";
 import { command, defaultBudget, uid } from "./studio";
@@ -172,7 +173,7 @@ export default function StudioPreferenceComparison({
   return (
     <section className="studio-review" aria-label={`${owner}对照`}>
       <h3>{pair ? `匿名阅读${label}对照` : `同场景${owner}对照`}</h3>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && !pair && <p role="status">{notice}</p>}
       {pair ? (
         <fieldset disabled={busy} onChange={() => setConfirmed(false)}>
@@ -375,7 +376,7 @@ export default function StudioPreferenceComparison({
                       {entry.outcome
                         ? stateNames[entry.outcome.status]
                         : entry.call_id
-                          ? "已绑定调用，结果待保存"
+                          ? "已关联调用，结果待保存"
                           : "尚未调用"}{" "}
                       · 实际输入用量：{entry.actual_input_tokens ?? "未知"}
                     </p>

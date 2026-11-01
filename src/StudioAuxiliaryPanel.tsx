@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import StudioResearchChoice, {
@@ -121,7 +122,7 @@ export default function StudioAuxiliaryPanel({
           ? "从脑洞生成规划候选"
           : "从当前已接受章节增量提取记忆"}
       </summary>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <legend>
@@ -437,12 +438,12 @@ export default function StudioAuxiliaryPanel({
                 await onChanged();
                 setConfirmed(false);
                 setNotice(
-                  "所选记忆已接受。请继续完成来源审查、重放与记忆发布。",
+                  "已保存选中的记忆。请继续对照原文、检查事件前后是否一致，再确认使用。",
                 );
               })
             }
           >
-            接受所选记忆差量
+            保存选中的记忆
           </button>
         </>
       )}

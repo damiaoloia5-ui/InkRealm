@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
 import { defaultBudget, studioBase, uid, type StudioState } from "./studio";
 import { useCompositionGuard } from "./ime";
+import PlainError from "./PlainError";
 
 type Kind = "title" | "synopsis";
 type CopyTask = {
@@ -78,8 +79,8 @@ const initial: CopyTask = {
 };
 const originLabels: Record<string, string> = {
   author: "作者手写",
-  model: "模型候选",
-  author_edited_model: "作者修改的模型候选",
+  model: "AI 建议稿",
+  author_edited_model: "作者修改的 AI 建议稿",
 };
 
 export default function StudioBookCopy({
@@ -250,9 +251,7 @@ export default function StudioBookCopy({
       <p>
         从故事本身寻找矛盾和情绪。先核对材料，再生成或手写；选用文案不会重写正文。
       </p>
-      {error && (
-        <p role="alert">{error} 未保存输入保留；请求失败可原样重试。</p>
-      )}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       {dirty && <p>有未保存输入。保存文案候选或放弃本次输入后可切换页面。</p>}
       {listing && (
@@ -305,6 +304,7 @@ export default function StudioBookCopy({
           自己的故事构想或核心矛盾
           <textarea
             value={task.story_brief}
+            placeholder="例如：女儿想离乡追梦，母亲希望她留下。一次共同旅行，让她们重新理解彼此。"
             maxLength={2000}
             onChange={(e) => editTask({ story_brief: e.target.value })}
           />
@@ -374,65 +374,71 @@ export default function StudioBookCopy({
             <option value="first">第一人称</option>
           </select>
         </label>
-        <label>
-          文案长度上限（含标点和空白）
-          <input
-            type="number"
-            min={10}
-            max={task.kind === "title" ? 100 : 2000}
-            value={task.max_characters}
-            onChange={(e) =>
-              editTask({ max_characters: Number(e.target.value) })
-            }
-          />
-        </label>
-        <label>
-          候选数量
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={task.count}
-            onChange={(e) => editTask({ count: Number(e.target.value) })}
-          />
-        </label>
-        {ruleVersion && (
+        <details>
+          <summary>更多生成设置（可以保持默认）</summary>
           <label>
+            文案长度上限（含标点和空白）
             <input
-              type="checkbox"
-              disabled={locked}
-              checked={task.rules_version_id === ruleVersion.id}
+              type="number"
+              min={10}
+              max={task.kind === "title" ? 100 : 2000}
+              value={task.max_characters}
               onChange={(e) =>
-                editTask({
-                  rules_version_id: e.target.checked ? ruleVersion.id : null,
-                  ...(e.target.checked
-                    ? { narrative_person: ruleVersion.person }
-                    : {}),
-                })
+                editTask({ max_characters: Number(e.target.value) })
               }
             />
-            使用作品规则版本 {ruleVersion.revision}
           </label>
-        )}
-        <button
-          disabled={locked}
-          onClick={() =>
-            void act(async () => {
-              const value = await api<Basis>(
-                `${base}/book-copy/basis`,
-                "POST",
-                task,
-              );
-              setBasis(value);
-              setNotice("故事依据已固定，可阅读原文、手写文案或准备模型输入。");
-            })
-          }
-        >
-          核对故事依据
-        </button>
+          <label>
+            候选数量
+            <input
+              type="number"
+              min={1}
+              max={10}
+              value={task.count}
+              onChange={(e) => editTask({ count: Number(e.target.value) })}
+            />
+          </label>
+          {ruleVersion && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={task.rules_version_id === ruleVersion.id}
+                onChange={(e) =>
+                  editTask({
+                    rules_version_id: e.target.checked ? ruleVersion.id : null,
+                    ...(e.target.checked
+                      ? { narrative_person: ruleVersion.person }
+                      : {}),
+                  })
+                }
+              />
+              使用作品规则版本 {ruleVersion.revision}
+            </label>
+          )}
+        </details>
+        <details>
+          <summary>查看参考的故事资料（可选）</summary>
+          <button
+            disabled={locked}
+            onClick={() =>
+              void act(async () => {
+                const value = await api<Basis>(
+                  `${base}/book-copy/basis`,
+                  "POST",
+                  task,
+                );
+                setBasis(value);
+                setNotice("已整理参考资料，可以自己写，也可以请 AI 生成。");
+              })
+            }
+          >
+            读取参考资料
+          </button>
+        </details>
       </fieldset>
       {basis && (
-        <details open>
+        <details>
           <summary>本次故事依据</summary>
           {basis.inputs.sources.map((source) => (
             <article key={source.id}>
@@ -457,9 +463,9 @@ export default function StudioBookCopy({
         </details>
       )}
       <details>
-        <summary>生成{label}候选</summary>
+        <summary>让 AI 帮我写{label}</summary>
         <label>
-          模型
+          使用哪个 AI
           <select
             value={model}
             disabled={locked}
@@ -469,7 +475,7 @@ export default function StudioBookCopy({
               setProfile("");
             }}
           >
-            <option value="">先连接模型</option>
+            <option value="">请先到首页“AI 设置”连接服务</option>
             {models.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name || m.id}
@@ -482,35 +488,32 @@ export default function StudioBookCopy({
             type="checkbox"
             checked={consent}
             disabled={locked}
-            onChange={(e) => setConsent(e.target.checked)}
+            onChange={(e) => {
+              setConsent(e.target.checked);
+              if (!e.target.checked) setPrepared(undefined);
+            }}
           />
-          允许本作品进行此项实验，最多两次调用、100,000 输入预算
+          同意将本次故事资料发给所选 AI。最多生成两次，累计输入不超过 100,000 个
+          AI 计费单位（不是字数），费用以服务商账单为准。
         </label>
         <button
           disabled={locked || !consent || !model}
           onClick={() =>
             void act(async () => {
-              const p = await api<{ profile_id: string }>(
-                `${base}/experiments`,
-                "POST",
-                {
-                  model,
-                  task_types: [task.kind + "_generate"],
-                  max_calls: 2,
-                  max_input_tokens: 100000,
-                  confirmed: true,
-                },
-              );
-              setProfile(p.profile_id);
-            })
-          }
-        >
-          授权本项实验
-        </button>
-        <button
-          disabled={locked || !model}
-          onClick={() =>
-            void act(async () => {
+              if (!profile) {
+                const p = await api<{ profile_id: string }>(
+                  `${base}/experiments`,
+                  "POST",
+                  {
+                    model,
+                    task_types: [task.kind + "_generate"],
+                    max_calls: 2,
+                    max_input_tokens: 100000,
+                    confirmed: true,
+                  },
+                );
+                setProfile(p.profile_id);
+              }
               const body = {
                 stage: "book_copy",
                 copy_task: task,
@@ -524,14 +527,16 @@ export default function StudioBookCopy({
               setPrepared({ scope_hash: value.scope_hash, body });
               setBasis(value.scope.basis);
               runKey.current = uid();
-              setNotice("输入已准备，尚未开始调用。");
+              setNotice(
+                "已准备好。展开参考资料检查内容，确认后点“确认开始生成”；目前尚未调用 AI。",
+              );
             })
           }
         >
-          准备生成输入
+          准备好，查看要发送的内容
         </button>
         <button
-          disabled={locked || !prepared || !profile}
+          disabled={locked || !prepared || !profile || !consent}
           onClick={() =>
             void act(async () => {
               if (!prepared) return;
@@ -565,22 +570,41 @@ export default function StudioBookCopy({
           确认开始生成
         </button>
         <button disabled={!busy} onClick={() => abort.current?.abort()}>
-          停止本项调用
+          停止生成
         </button>
-        <label>
-          恢复已有运行
-          <input
-            value={restoreId}
-            disabled={locked}
-            onChange={(e) => setRestoreId(e.target.value)}
-          />
-        </label>
-        <button
-          disabled={locked || dirty || !restoreId}
-          onClick={() => void act(() => restore(restoreId))}
-        >
-          读取已保存运行
-        </button>
+        <details>
+          <summary>找回中断的生成（可选）</summary>
+          <label>
+            生成记录编号
+            <input
+              value={restoreId}
+              disabled={locked}
+              onChange={(e) => setRestoreId(e.target.value)}
+            />
+          </label>
+          <button
+            disabled={locked || dirty || !restoreId}
+            onClick={() => void act(() => restore(restoreId))}
+          >
+            读取已保存运行
+          </button>
+        </details>
+        {profile && (
+          <details>
+            <summary>本轮两次额度用完了？</summary>
+            <p>要再生成一轮，请重新确认资料发送和费用，再准备本轮输入。</p>
+            <button
+              disabled={locked}
+              onClick={() => {
+                setProfile("");
+                setPrepared(undefined);
+                setConsent(false);
+              }}
+            >
+              开始新一轮，重新确认
+            </button>
+          </details>
+        )}
       </details>
       {result?.proposal && (
         <div>
@@ -625,36 +649,41 @@ export default function StudioBookCopy({
         </div>
       )}
       <button
-        disabled={locked || !basis || !task.story_brief.trim()}
-        onClick={() => {
-          if (!basis) return;
-          const source = basis.inputs.sources.find(
-            (s) => s.id === "author-brief",
-          );
-          if (!source) return;
-          setDraft({
-            id: "author_" + uid(),
-            content: "",
-            conflict: "",
-            emotion: task.emotion,
-            rationale: "",
-            narrative_person: task.narrative_person,
-            evidence: [
-              {
-                source_id: source.id,
-                start: 0,
-                end: Array.from(source.text).length,
-                quote: source.text,
-              },
-            ],
-            questions: [],
-          });
-          setDraftOrigin({ parent_id: null, call_id: null });
-          setDirty(true);
-          pendingSave.current = undefined;
-        }}
+        disabled={locked || !task.story_brief.trim()}
+        onClick={() =>
+          void act(async () => {
+            const currentBasis =
+              basis ??
+              (await api<Basis>(`${base}/book-copy/basis`, "POST", task));
+            setBasis(currentBasis);
+            const source = currentBasis.inputs.sources.find(
+              (s) => s.id === "author-brief",
+            );
+            if (!source) return;
+            setDraft({
+              id: "author_" + uid(),
+              content: "",
+              conflict: "",
+              emotion: task.emotion,
+              rationale: "",
+              narrative_person: task.narrative_person,
+              evidence: [
+                {
+                  source_id: source.id,
+                  start: 0,
+                  end: Array.from(source.text).length,
+                  quote: source.text,
+                },
+              ],
+              questions: [],
+            });
+            setDraftOrigin({ parent_id: null, call_id: null });
+            setDirty(true);
+            pendingSave.current = undefined;
+          })
+        }
       >
-        基于自己的构想手写文案
+        自己写{label}
       </button>
       {draft && basis && (
         <fieldset disabled={busy}>

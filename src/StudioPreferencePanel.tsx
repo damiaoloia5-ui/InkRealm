@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useState } from "react";
 import {
   command,
@@ -49,7 +50,7 @@ export default function StudioPreferencePanel({
       <p>
         一次修改默认只影响当前稿件。需要沿用时，记录来源、提出偏好，再明确确认使用范围。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <legend>从当前正式稿提出偏好</legend>

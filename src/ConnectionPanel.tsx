@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Link, Play, Square, X } from "lucide-react";
 import { api, stream, type Connection } from "./api";
+import PlainError from "./PlainError";
 
 export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
   const [connection, setConnection] = useState<Connection>();
@@ -90,7 +91,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           if (event.type === "delta") setOutput((v) => v + (event.text ?? ""));
           if (event.type === "completed")
             setStatus(
-              `已收到完整终态 · ${event.request_id ?? "未返回请求 ID"} · 用量 ${JSON.stringify(event.usage ?? "未知")}`,
+              "连接测试成功，已收到 AI 的完整回复。实际用量请查看服务商记录。",
             );
           if (event.type === "failed" || event.type === "incomplete")
             setStatus(event.message ?? "未完成");
@@ -122,11 +123,11 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         >
           <X size={20} />
         </button>
-        <span className="eyebrow">模型连接</span>
-        <h2 id="connection-title">选择你的模型连接。</h2>
+        <span className="eyebrow">AI 设置</span>
+        <h2 id="connection-title">连接一个 AI 写作助手</h2>
         <p className="muted">
-          ChatGPT 使用官方授权，也可单独添加 DeepSeek API。凭据由当前 Windows
-          用户加密保存，连接后先确认预算并运行短测试。
+          先登录账户，再选择 AI、设置使用上限，最后点“测试能否使用”。不连接 AI
+          也可以自己写作。 登录信息由当前 Windows 用户加密保存。
         </p>
         <div className="connection-route">
           <Link size={22} />
@@ -134,22 +135,22 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
             <strong>{isApi ? "DeepSeek API 连接" : "ChatGPT 套餐连接"}</strong>
             <span>
               {isApi
-                ? "独立 API 计费 · 官方端点"
-                : "官方 OAuth · 无 API 自动替代"}
+                ? "按使用量单独收费，通过官方服务连接"
+                : "通过官方页面登录，收费方式不会自动切换"}
             </span>
           </div>
           <span className="pill">
-            {connection?.eligible ? (isApi ? "密钥已保存" : "已授权") : "待验证"}
+            {connection?.eligible
+              ? isApi
+                ? "密钥已保存"
+                : "已授权"
+              : "待验证"}
           </span>
         </div>
         <p className="connection-message" role="status">
           {connection?.message ?? "正在读取连接状态"}
         </p>
-        {error && (
-          <p role="alert" className="error-text">
-            {error}
-          </p>
-        )}
+        {error && <PlainError error={error} />}
         {!!connection?.profiles?.length && (
           <label className="field-label">
             已保存的账户
@@ -180,7 +181,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
             disabled={running || busy}
             onClick={() => void action("/connection/login")}
           >
-            Continue with ChatGPT <ArrowUpRight size={17} />
+            登录 ChatGPT 账户 <ArrowUpRight size={17} />
           </button>
           {connection?.state !== "disconnected" && (
             <button
@@ -205,7 +206,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="small-rule" />
         <details>
-          <summary>添加 DeepSeek API 连接</summary>
+          <summary>使用 DeepSeek（需要服务商提供的密钥，单独计费）</summary>
           <fieldset disabled={running || busy}>
             <label className="field-label">
               连接名称
@@ -269,17 +270,17 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         </details>
         <div className="small-rule" />
         <div className="button-row">
-          <strong>最小请求验证</strong>
+          <strong>检查 AI 能否正常使用</strong>
           <button
             className="quiet"
             disabled={!connection?.eligible || busy || running}
             onClick={() => void action("/connection/models")}
           >
-            查询可用模型
+            读取可用 AI
           </button>
         </div>
         <label className="field-label" htmlFor="model">
-          账户返回的模型
+          选择要使用的 AI
         </label>
         <select
           id="model"
@@ -287,7 +288,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           onChange={(e) => setModel(e.target.value)}
           disabled={running}
         >
-          <option value="">先授权并查询模型</option>
+          <option value="">请先登录账户，再读取可用 AI</option>
           {connection?.models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -309,7 +310,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         </label>
         <div className="small-rule" />
         <label className="field-label">
-          本轮调用上限
+          这轮最多使用几次 AI
           <input
             aria-label="本轮调用上限"
             type="number"
@@ -321,7 +322,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           />
         </label>
         <label className="field-label">
-          本轮输入预算（估算 token）
+          这轮发送内容的上限（AI 计费单位，并非字数）
           <input
             aria-label="本轮输入预算"
             type="number"
@@ -333,7 +334,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           />
         </label>
         <label className="field-label">
-          用量策略
+          允许的收费方式
           <select
             aria-label="用量策略"
             value={budgetMode}
@@ -345,10 +346,10 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 <option value="subscription">
-                  订阅连接 · 可能使用 credits
+                  使用订阅账户，可能消耗账户积分
                 </option>
                 <option value="strict_plan_only">
-                  严格仅套餐 · 暂不支持派发
+                  只用套餐内额度（目前无法保证，选择后会暂停生成）
                 </option>
               </>
             )}
@@ -373,8 +374,8 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           }
         >
           {connection?.usage_policy?.configured
-            ? "开始新的本地预算"
-            : "设置本地预算"}
+            ? "重新开始一轮使用额度"
+            : "保存使用上限"}
         </button>
         <p className="note">
           {connection?.usage_policy?.configured
@@ -425,7 +426,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
           onClick={() => (running ? controller.current?.abort() : void probe())}
         >
           {running ? <Square size={16} /> : <Play size={16} />}
-          {running ? "停止读取" : "发送固定短测试"}
+          {running ? "停止测试" : "测试能否使用"}
         </button>
         <div className="probe-output">
           {output || "只发送固定句子：只回复“墨境连接测试完成。”"}

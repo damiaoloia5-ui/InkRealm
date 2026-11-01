@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import type { PlanListing } from "./planning";
@@ -206,7 +207,7 @@ export default function StudioRunPanel({
         <p>
           先准备固定的章纲、记忆与预算，再明确开始。中断后从记录恢复，不自动重发。
         </p>
-        {error && <p role="alert">{error}</p>}
+        {error && <PlainError error={error} />}
         {notice && <p role="status">{notice}</p>}
         <fieldset disabled={busy} className="studio-form-grid">
           <legend>连接与本次实验</legend>
@@ -727,7 +728,7 @@ export default function StudioRunPanel({
         )}
         {output && (
           <details>
-            <summary>本次流输出记录</summary>
+            <summary>查看生成过程（可选）</summary>
             <pre>{output}</pre>
           </details>
         )}
@@ -775,8 +776,11 @@ export default function StudioRunPanel({
               }}
             />
             <span>
-              {issue.code}
-              <pre>{JSON.stringify(issue, null, 2)}</pre>
+              {issue.description || "这处内容需要核对，请展开查看原因"}
+              <details>
+                <summary>查看检查详情</summary>
+                <pre>{JSON.stringify(issue, null, 2)}</pre>
+              </details>
             </span>
           </label>
         ))}

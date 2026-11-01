@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -95,7 +96,7 @@ export default function StudioLongformPhases({
   return (
     <details>
       <summary>改稿、生成与全部阶段用量</summary>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <legend>长稿阶段记录</legend>
@@ -121,7 +122,7 @@ export default function StudioLongformPhases({
               {report.critical_violations} 项。
             </p>
             {!report.frozen_thresholds && (
-              <p>这份旧计划未保存指标门槛快照，不能补盖为事前冻结。</p>
+              <p>这份旧计划未保存指标门槛原件副本，不能补盖为事前固定。</p>
             )}
             {Object.entries(report.by_phase_costs).map(([phase, cost]) => (
               <p key={phase}>
@@ -171,7 +172,7 @@ export default function StudioLongformPhases({
                 );
                 const link = document.createElement("a");
                 link.href = file;
-                link.download = "长稿验收-全部阶段.json";
+                link.download = "长篇效果测试-全部阶段.json";
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(file), 1000);
               }}

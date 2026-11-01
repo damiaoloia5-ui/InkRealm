@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -114,7 +115,7 @@ export default function DetectionLedger({
     try {
       await task();
     } catch (e) {
-      setError(String(e) + "；如回执丢失，请原样重试或刷新核对。");
+      setError(String(e) + "；如操作记录丢失，请原样重试或刷新核对。");
     } finally {
       setBusy(false);
     }
@@ -129,7 +130,7 @@ export default function DetectionLedger({
       <p>
         先登记计划和尝试，再导入结果。本页只记账，不上传正文，不自动调用检测服务。费用按分填写，未知请留空。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={disabled || busy}>
         <legend>固定新计划</legend>
@@ -332,14 +333,14 @@ export default function DetectionLedger({
                 }}
               >
                 <option value="failed">失败</option>
-                <option value="completed">完成并绑定报告</option>
+                <option value="completed">完成并关联报告</option>
                 <option value="cancelled">取消</option>
                 <option value="unknown">结果未知</option>
               </select>
             </label>
             {status === "completed" && (
               <label>
-                绑定本次报告（可多选）
+                关联本次报告（可多选）
                 <select
                   multiple
                   value={reportIds}

@@ -42,26 +42,12 @@ import StudioAtlas from "./StudioAtlas";
 import StudioWorldExchange from "./StudioWorldExchange";
 import type { WorkshopSeed } from "./workshop";
 import { useCompositionGuard } from "./ime";
+import WorkflowGuide, {
+  workspaceTools,
+  type StudioTab as Tab,
+} from "./WorkflowGuide";
 import "./studio.css";
 
-type Tab =
-  | "write"
-  | "run"
-  | "memory"
-  | "preferences"
-  | "writing-rules"
-  | "book-copy"
-  | "workshop"
-  | "world"
-  | "atlas"
-  | "world-exchange"
-  | "refine"
-  | "detection"
-  | "evaluation"
-  | "longform"
-  | "research"
-  | "backup"
-  | "longform-evaluation";
 export default function StudioWorkspace({
   onBack,
   reduced,
@@ -495,38 +481,36 @@ export default function StudioWorkspace({
           )}
         </aside>
         <main className="studio-main">
-          <nav className="studio-tabs" aria-label="创作工作区">
-            {(
-              [
-                ["write", "正文"],
-                ["run", "场景生成"],
-                ["memory", "故事记忆"],
-                ["preferences", "写作偏好"],
-                ["writing-rules", "写作规则"],
-                ["book-copy", "书名与简介"],
-                ["workshop", "事件与副本"],
-                ["world", "世界与人物"],
-                ["atlas", "地图与历法"],
-                ["world-exchange", "世界资料交换"],
-                ["refine", "文章精修"],
-                ["detection", "检测报告"],
-                ["evaluation", "对照评估"],
-                ["longform", "多章精修"],
-                ["research", "作品资料"],
-                ["longform-evaluation", "长稿验收"],
-                ["backup", "整库备份"],
-              ] as [Tab, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                aria-current={tab === key ? "page" : undefined}
-                disabled={locked || (!project && key !== "backup")}
-                onClick={() => setTab(key)}
+          <nav className="studio-tool-groups" aria-label="创作工具">
+            {workspaceTools.map((group) => (
+              <details
+                key={group.label}
+                open={group.tools.some(([key]) => key === tab)}
               >
-                {label}
-              </button>
+                <summary>{group.label}</summary>
+                <div className="studio-tabs">
+                  {group.tools.map(([key, label]) => (
+                    <button
+                      key={key}
+                      aria-current={tab === key ? "page" : undefined}
+                      disabled={locked || (!project && key !== "backup")}
+                      onClick={() => setTab(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </details>
             ))}
           </nav>
+          {(project || tab === "backup") && (
+            <WorkflowGuide key={tab} page={tab} />
+          )}
+          {locked && (
+            <p className="workflow-guide-tip" role="status">
+              暂时不能切换页面：请先完成中文输入、保存当前修改，或等待正在进行的操作结束。
+            </p>
+          )}
           {tab === "backup" ? (
             <WorkspaceBackupPanel onBusy={setChildBusy} />
           ) : !project ? (
@@ -537,7 +521,13 @@ export default function StudioWorkspace({
                 <br />
                 写成可抵达的地方。
               </h1>
-              <p>选择一部作品。原稿、候选与正式稿，都在这里留下各自的来路。</p>
+              <p>
+                第一次使用：在左侧输入书名，点“建立作品”。已有作品直接点书名打开。
+              </p>
+              <p>
+                建好后点“新建章节”就能自己写；也可以先去“设计剧情”理清思路。暂时不需要连接
+                AI。
+              </p>
             </div>
           ) : (
             <>
@@ -548,9 +538,9 @@ export default function StudioWorkspace({
                 </div>
                 <span className="studio-watermark">
                   {state?.readiness.memory_ready
-                    ? "记忆已发布"
+                    ? "故事记忆可用"
                     : state?.readiness.epoch
-                      ? "记忆待更新"
+                      ? "故事记忆需更新"
                       : "新作品"}
                 </span>
               </div>
@@ -562,7 +552,7 @@ export default function StudioWorkspace({
                       onClick={() => void action(createDraft)}
                     >
                       <Feather size={15} />
-                      编辑正式稿的副本
+                      开始写／修改这一章
                     </button>
                     <button
                       disabled={!draft || busy || composing}
@@ -611,7 +601,7 @@ export default function StudioWorkspace({
                         onChange={(e) => setText(e.target.value)}
                         {...ime.handlers}
                         spellCheck={false}
-                        placeholder="先建立作者草稿，或到场景生成中准备初稿。"
+                        placeholder="点“开始写／修改这一章”就能输入，也可以去“AI 帮我写”准备初稿。"
                       />
                       {draft?.base_conflict && (
                         <p role="alert">
@@ -888,7 +878,7 @@ export default function StudioWorkspace({
             <Layers size={17} />
             版本与恢复
           </h2>
-          <p>每次接受都有回执。候选不会替换正式稿。</p>
+          <p>每次接受都有操作记录。候选不会替换正式稿。</p>
           {lastAcceptance?.operation === "accept" && (
             <details>
               <summary>撤回最近一次接受</summary>
@@ -988,7 +978,7 @@ export default function StudioWorkspace({
               >
                 草稿 · 序号 {value.ack_seq}
                 <small>
-                  {value.base_conflict ? "基准有变化" : "保留的编辑快照"}
+                  {value.base_conflict ? "原稿已有新版本" : "已保留的草稿"}
                 </small>
               </button>
             ))}

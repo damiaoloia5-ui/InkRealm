@@ -146,7 +146,7 @@ export default function StudioWritingRules({
     setBaseline(JSON.stringify(packet.profile));
     pending.current = undefined;
     setNotice(
-      `规则版本 ${saved.revision} 已保存。新任务使用新版本，已有任务保留原快照。`,
+      `第 ${saved.revision} 版写作要求已保存。新任务使用新要求，已有任务仍使用创建时的要求。`,
     );
   }
   return (

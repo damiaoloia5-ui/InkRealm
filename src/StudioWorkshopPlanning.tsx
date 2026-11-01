@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -69,7 +70,7 @@ export default function StudioWorkshopPlanning({
       <p>
         可跨章关联、改接其他章纲，或撤回选中的未写部分。这里只调整计划，既有章纲文字和正文均保留。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <button
         disabled={locked}

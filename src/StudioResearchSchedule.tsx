@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -116,7 +117,7 @@ export default function StudioResearchSchedule({
       <p>
         此处配置资料收集，模型分析须另行启用并确认预算。书单与范围随本次任务固定，修改计划用于以后到期的任务；关闭收集开关也会暂停后续自动分析。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || disabled || !plan}>
         <legend>每周资料收集计划</legend>
@@ -311,7 +312,8 @@ export default function StudioResearchSchedule({
             </summary>
             <p>
               来源已读 {run.input_bytes} 字节，新增或改稿 {run.new_chapters}{" "}
-              章，书数预算外 {run.unselected_books} 本；分析进度见下方“定期模型分析”。
+              章，书数预算外 {run.unselected_books}{" "}
+              本；分析进度见下方“定期模型分析”。
             </p>
             {run.reason && <p>{run.reason}</p>}
             {run.items.map((item, i) => (
@@ -322,7 +324,7 @@ export default function StudioResearchSchedule({
                 </p>
                 {item.snapshot_id && (
                   <p>
-                    已保存快照 {item.snapshot_id.slice(0, 8)}；新增或改稿{" "}
+                    已保存原件副本 {item.snapshot_id.slice(0, 8)}；新增或改稿{" "}
                     {item.new_chapters} 章，正文未变 {item.reused_chapters} 章。
                   </p>
                 )}

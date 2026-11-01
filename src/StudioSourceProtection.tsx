@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useState } from "react";
 import { api } from "./api";
 
@@ -54,7 +55,7 @@ export default function StudioSourceProtection({
       <p>
         先选来源版本，再选中必须保留的引文、事实或措辞。保护范围会随批次固定，手改和模型修订都须遵守。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <fieldset disabled={busy || sources.length === 0}>
         <legend>原文保护范围</legend>
         <label>

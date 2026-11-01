@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { phaseNames } from "./LongformPhaseBinding";
@@ -57,9 +58,10 @@ export default function LongformPhaseExecutions({
       <summary>首建、重建和试写的实际调用</summary>
       <fieldset disabled={busy || disabled}>
         <p>
-          先冻结执行配置，再进入独立测试作品的“记忆提取”或“场景生成”，选择对应阶段。记忆接受、重建发布和正文接受仍由作者检查。
+          先固定执行配置，再进入独立测试作品的“记忆提取”或“AI
+          帮我写”，选择对应阶段。记忆接受、重建发布和正文接受仍由作者检查。
         </p>
-        {error && <p role="alert">{error}</p>}
+        {error && <PlainError error={error} />}
         {!report ? (
           <p>正在读取阶段配置。</p>
         ) : !report.configuration ? (
@@ -70,7 +72,7 @@ export default function LongformPhaseExecutions({
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
-              确认冻结当前技能、模型和适配配置，不覆盖已有阶段
+              确认固定当前技能、模型和适配配置，不覆盖已有阶段
             </label>
             <button
               disabled={!confirmed}
@@ -84,12 +86,12 @@ export default function LongformPhaseExecutions({
                 })
               }
             >
-              冻结阶段执行配置
+              固定阶段执行配置
             </button>
           </>
         ) : (
           <p>
-            阶段配置已冻结 · 模型 {report.configuration.model} · 指纹{" "}
+            阶段配置已固定 · 模型 {report.configuration.model} · 指纹{" "}
             {report.configuration.hash.slice(0, 16)}
           </p>
         )}

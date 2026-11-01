@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -107,7 +108,7 @@ export default function StudioEvaluationBinding({
       <p>
         只关联当前这一步。模型和授权采用评估计划的固定配置；派发后不能换稿重抽。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <label>
         生成所属评估
         <select

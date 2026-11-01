@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type ChapterState, type StudioState } from "./studio";
@@ -216,7 +217,7 @@ export default function StudioForeshadowing({
       <p>
         计划与正文分别记录。回收状态由作者核对；引用失效后需重新复核，不会自动改写正文。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || editing}>
         <legend>查找伏笔</legend>

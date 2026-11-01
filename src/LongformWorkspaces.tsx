@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -97,7 +98,7 @@ export default function LongformWorkspaces({
       <p>
         将固定原文复制到一个新的测试作品。复制原文不会调用模型，也不会改变原作；副本随后用于建记忆、改稿和试写。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <legend>选择固定来源</legend>
@@ -175,7 +176,7 @@ export default function LongformWorkspaces({
             </button>
           )}
           <p>
-            完成后重新打开正式创作室，在作品列表选择“{workspace.plan.title}
+            完成后重新打开创作室，在作品列表选择“{workspace.plan.title}
             ”进行后续操作。
           </p>
         </article>

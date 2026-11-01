@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useState } from "react";
 import { api } from "./api";
 import { nodeId, type LongformOutline, type PlanContent } from "./planning";
@@ -358,7 +359,7 @@ export function PlanningImpact({
       >
         检查规划影响
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {!disabled && result?.key === key && (
         <>
           <p>{result.value.note}</p>

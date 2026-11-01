@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
 import { defaultBudget, uid } from "./studio";
@@ -306,7 +307,7 @@ export default function StudioSourceOutlines({
       } finally {
         abort.current = null;
       }
-      if (!callId) throw new Error("没有取得运行回执，未启动下一单元。");
+      if (!callId) throw new Error("没有取得运行操作记录，未启动下一单元。");
       current = await recover(callId, current);
     }
     edit(current, unitId || current.tasks[0].id);
@@ -335,7 +336,7 @@ export default function StudioSourceOutlines({
       <p>
         先逐段拆解，再逐层汇总。每次最多处理所授权的调用数；重开应用后可续做。研究候选不会成为自己的小说事实。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || disabled}>
         <legend>建立固定范围任务</legend>
@@ -508,7 +509,7 @@ export default function StudioSourceOutlines({
           {job.changed_source_chapters.length > 0 && (
             <p role="alert">
               来源已有新版：{job.changed_source_chapters.join("、")}
-              。旧结果保留回看；请打开新快照建立任务，再比较可复用片段。
+              。旧结果仍可查看；请打开新版资料建立任务，再比较哪些分析结果可以继续使用。
             </p>
           )}
           <fieldset disabled={busy || disabled || dirty}>
@@ -556,7 +557,7 @@ export default function StudioSourceOutlines({
                       可复用 {reusePlan.reusable_units.length} 段；新增章{" "}
                       {reusePlan.added_chapters.length}；改写章{" "}
                       {reusePlan.changed_chapters.length}；重排／改名{" "}
-                      {reusePlan.reordered_or_renamed.length}；新快照未含{" "}
+                      {reusePlan.reordered_or_renamed.length}；新版资料缺少{" "}
                       {reusePlan.not_available_in_new_snapshot.length} 章。
                     </p>
                     <p>{reusePlan.explanation}</p>
@@ -1149,7 +1150,7 @@ export default function StudioSourceOutlines({
                 })
               }
             >
-              导出结构数据
+              导出可再次导入的文件
             </button>
           </fieldset>
         </>

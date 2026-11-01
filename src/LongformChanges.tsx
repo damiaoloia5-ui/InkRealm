@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -129,9 +130,9 @@ export default function LongformChanges({
     <details className="studio-panel">
       <summary>应用固定改稿并记录实际影响</summary>
       <p>
-        在独立案例作品完成来源审查和记忆发布后，再执行此步。只接受冻结的一处修改；原作与其他案例不变。影响范围来自已登记依赖，遗漏的语义关系仍需独立回读。
+        在独立案例作品完成来源审查和记忆发布后，再执行此步。只接受固定的一处修改；原作与其他案例不变。影响范围来自已登记依赖，遗漏的语义关系仍需独立回读。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <button onClick={() => void act(async () => {})}>

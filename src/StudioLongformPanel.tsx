@@ -217,7 +217,7 @@ export default function StudioLongformPanel({
   return (
     <section
       className="studio-panel"
-      aria-label="多章精修"
+      aria-label="批量润色"
       onCompositionStart={() => setComposing(true)}
       onCompositionEnd={() => setComposing(false)}
     >
@@ -531,7 +531,7 @@ export default function StudioLongformPanel({
                     onApplied={async () => {
                       await openBatch(batch.id, detail.id);
                       setNotice(
-                        "模型候选已存入工作分支，请回读当前块与风险说明。",
+                        "AI 建议稿已存入工作分支，请回读当前块与风险说明。",
                       );
                     }}
                   />

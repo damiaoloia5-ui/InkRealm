@@ -1,0 +1,116 @@
+.workflow-guide {
+  margin: 16px 0 24px;
+  padding: 18px 20px;
+  border: 1px solid #bca57442;
+  border-radius: 8px;
+  background: #bca57409;
+  color: var(--text, #ddd9ce);
+}
+.workflow-guide-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.workflow-guide-heading p {
+  margin: 0;
+  line-height: 1.8;
+}
+.workflow-guide-heading button {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  font-size: 13px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #bca57455;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.workflow-guide ol {
+  margin: 16px 0;
+  padding-left: 24px;
+  display: grid;
+  gap: 10px;
+  line-height: 1.8;
+}
+.workflow-guide li::marker {
+  color: #d8c596;
+  font-weight: 600;
+}
+.workflow-guide-tip {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #c2c8c2;
+  margin: 10px 0 0;
+}
+.studio-tool-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+.studio-tool-groups > details {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.studio-tool-groups summary {
+  cursor: pointer;
+  padding: 12px 8px;
+  color: #e6d6b1;
+  border-bottom: 1px solid #bca57433;
+}
+.studio-tool-groups .studio-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border: 0;
+  padding: 6px 0;
+}
+.studio-tool-groups .studio-tabs button {
+  padding: 9px 10px;
+  text-align: left;
+}
+.first-use {
+  padding: 20px 24px;
+  border: 1px solid #bca57440;
+  border-radius: 8px;
+  margin: 12px 0 32px;
+  background: #bca57408;
+}
+.first-use h2 {
+  font-size: 20px;
+  margin: 0 0 10px;
+}
+.first-use p {
+  line-height: 1.8;
+  margin: 8px 0;
+}
+.first-use .guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.plain-error {
+  border-left: 3px solid #d88a79;
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: #d88a790a;
+}
+.plain-error p {
+  margin: 0 0 8px;
+  line-height: 1.7;
+}
+.plain-error details {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .studio-tool-groups > details {
+    flex-basis: 160px;
+  }
+  .workflow-guide {
+    padding: 14px;
+  }
+}

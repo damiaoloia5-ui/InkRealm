@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -67,9 +68,9 @@ export default function StudioWorkshopImport({
     <details {...ime.handlers}>
       <summary>导入自己的副本设计包</summary>
       <p>
-        仅支持墨境带校验的方案包。实体引用需重新绑定，未确认的关联阻止采用；不会继承旧作品的接受状态或模型授权。
+        仅支持墨境带校验的方案包。人物或事物引用需重新关联，未确认的关联阻止采用；不会继承旧作品的接受状态或模型授权。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <label>
         来源身份
         <input
@@ -147,7 +148,7 @@ export default function StudioWorkshopImport({
           {preview.unmapped_entities.length > 0 && (
             <>
               <label>
-                查找本作对应实体
+                查找本作对应人物或事物
                 <input
                   readOnly={busy}
                   value={search}
@@ -165,11 +166,11 @@ export default function StudioWorkshopImport({
                   })
                 }
               >
-                查找实体
+                查找人物或事物
               </button>
               {preview.unmapped_entities.map((id) => (
                 <label key={id}>
-                  来源实体 {id.slice(0, 12)}
+                  来源人物或事物 {id.slice(0, 12)}
                   <select
                     disabled={locked}
                     value={source.entity_mapping[id] ?? ""}
@@ -185,7 +186,7 @@ export default function StudioWorkshopImport({
                       setConfirmed(false);
                     }}
                   >
-                    <option value="">保持未绑定</option>
+                    <option value="">保持未关联</option>
                     {entities.map((e) => (
                       <option key={e.id} value={e.id}>
                         {e.name}
@@ -194,7 +195,7 @@ export default function StudioWorkshopImport({
                   </select>
                 </label>
               ))}
-              <p>更改映射后重新检查；未绑定也可保存为待解决草案。</p>
+              <p>更改映射后重新检查；未关联也可保存为待解决草案。</p>
             </>
           )}
           <label>

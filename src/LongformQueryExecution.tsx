@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -102,18 +103,18 @@ export default function LongformQueryExecution({
     <details className="studio-panel">
       <summary>运行固定长稿查询</summary>
       <p>
-        使用已重建并确认的记忆。程序核对完整已接受章节与固定原稿、查询位置和实际输入；标准答案不会发送。上下文的实体、时间和人物视角仍须独立核对。
+        使用已重建并确认的记忆。程序核对完整已接受章节与固定原稿、查询位置和实际输入；标准答案不会发送。上下文的人物或事物、时间和人物视角仍须独立核对。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {busy && (
         <p role="status">
           正在处理，请等待；关闭页面后可刷新运行记录，不会自动重发。
         </p>
       )}
       <fieldset disabled={busy}>
-        <legend>冻结计划前取得配置指纹</legend>
+        <legend>固定计划前取得配置指纹</legend>
         <label>
-          验收模型标识
+          验收模型编号
           <input
             value={model}
             onChange={(e) => {
@@ -154,7 +155,7 @@ export default function LongformQueryExecution({
           <>
             <p>
               将下面指纹填入新计划的
-              model_configuration_hash；已冻结计划不能覆盖修改。
+              model_configuration_hash；已固定计划不能覆盖修改。
             </p>
             <pre>{String(config.model_configuration_hash)}</pre>
             <button onClick={() => download("长稿查询配置", config)}>

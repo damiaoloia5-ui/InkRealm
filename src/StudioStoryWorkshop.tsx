@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
 import { studioBase, uid, defaultBudget, type StudioState } from "./studio";
@@ -137,6 +138,7 @@ export default function StudioStoryWorkshop({
         planningBusy ||
         importBusy ||
         dirty ||
+        (Boolean(output) && !basis) ||
         ime.composing,
     );
     return () => onBusy(false);
@@ -146,6 +148,8 @@ export default function StudioStoryWorkshop({
     planningBusy,
     importBusy,
     dirty,
+    output,
+    basis,
     ime.composing,
     onBusy,
   ]);
@@ -270,16 +274,16 @@ export default function StudioStoryWorkshop({
     setPrepared(undefined);
     setPreview(undefined);
     setNotice(
-      "保护或修改范围已调整。请在保存按钮旁更新故事资料，再保存这份方案；已填写的内容会保留。",
+      "保护或修改范围已调整。点击“检查资料并保存方案”即可一起完成更新与保存，已填写的内容会保留。",
     );
   }
   return (
     <section className="studio-panel" {...ime.handlers}>
-      <h2>事件与剧情单元</h2>
+      <h2>设计一段剧情</h2>
       <p>
         先设计，再纳入规划。候选与计划不会提前改变正文、人物认知或资源。日常、关系和休整也可以成为完整单元。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <div className="studio-grid">
         <label>
@@ -298,6 +302,7 @@ export default function StudioStoryWorkshop({
           希望发生的变化
           <textarea
             value={task.goal}
+            placeholder="例如：让母女在旅途中发生争执，再通过归还旧照片理解彼此。"
             readOnly={busy}
             onChange={(e) => editTask({ goal: e.target.value })}
           />
@@ -310,66 +315,73 @@ export default function StudioStoryWorkshop({
             onChange={(e) => editTask({ audience: e.target.value })}
           />
         </label>
-        <label>
-          叙述章位
-          <input
-            type="number"
-            min={1}
-            value={task.story_position}
-            disabled={locked}
-            onChange={(e) =>
-              editTask({ story_position: Number(e.target.value) })
-            }
-          />
-        </label>
-        <label>
-          方向数量
-          <input
-            type="number"
-            min={1}
-            max={5}
-            value={task.candidate_count}
-            disabled={locked || task.operation !== "directions"}
-            onChange={(e) =>
-              editTask({ candidate_count: Number(e.target.value) })
-            }
-          />
-        </label>
-        <label>
-          本地灵感种子
-          <input
-            type="number"
-            min={0}
-            value={task.seed}
-            disabled={locked}
-            onChange={(e) => editTask({ seed: Number(e.target.value) })}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={task.allow_assumptions}
-            disabled={locked}
-            onChange={(e) => editTask({ allow_assumptions: e.target.checked })}
-          />
-          允许列明新设假定
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!task.writing_rules_id}
-            disabled={locked || !rules}
-            onChange={(e) =>
-              editTask({ writing_rules_id: e.target.checked ? rules : null })
-            }
-          />
-          使用当前写作规则
-        </label>
       </div>
+      <details>
+        <summary>更多设计要求（可以保持默认）</summary>
+        <div className="studio-grid">
+          <label>
+            在第几章出现
+            <input
+              type="number"
+              min={1}
+              value={task.story_position}
+              disabled={locked}
+              onChange={(e) =>
+                editTask({ story_position: Number(e.target.value) })
+              }
+            />
+          </label>
+          <label>
+            方向数量
+            <input
+              type="number"
+              min={1}
+              max={5}
+              value={task.candidate_count}
+              disabled={locked || task.operation !== "directions"}
+              onChange={(e) =>
+                editTask({ candidate_count: Number(e.target.value) })
+              }
+            />
+          </label>
+          <label>
+            换一组灵感（可选编号）
+            <input
+              type="number"
+              min={0}
+              value={task.seed}
+              disabled={locked}
+              onChange={(e) => editTask({ seed: Number(e.target.value) })}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={task.allow_assumptions}
+              disabled={locked}
+              onChange={(e) =>
+                editTask({ allow_assumptions: e.target.checked })
+              }
+            />
+            允许提出新的设定建议（会单独列出，等我确认）
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!task.writing_rules_id}
+              disabled={locked || !rules}
+              onChange={(e) =>
+                editTask({ writing_rules_id: e.target.checked ? rules : null })
+              }
+            />
+            使用当前写作规则
+          </label>
+        </div>
+      </details>
       <details>
         <summary>当前人物与时间依据</summary>
         <p>
-          故事时间与章位分开选择。只用于作者规划；人物正文会重新构建受限上下文。
+          可以补充涉及的人物、发生时间和所在章节。这里帮助你设计故事；写正文时仍会检查角色当时知道哪些事。
         </p>
         <label>
           查找人物或事物
@@ -472,7 +484,7 @@ export default function StudioStoryWorkshop({
         onChange={(choice) => editTask({ research_choice: choice })}
       />
       <label>
-        语义保护要求（每行一项，需作者复核）
+        不希望改动的内容（每行一项）
         <textarea
           value={task.semantic_locks.join("\n")}
           readOnly={busy}
@@ -485,10 +497,10 @@ export default function StudioStoryWorkshop({
         disabled={locked || !task.goal.trim()}
         onClick={() => void act(prepareLocal)}
       >
-        准备手写／编辑方案
+        自己填写剧情方案
       </button>
       <details>
-        <summary>模型生成与恢复</summary>
+        <summary>让 AI 帮我设计</summary>
         <label>
           模型
           <select
@@ -691,9 +703,15 @@ export default function StudioStoryWorkshop({
             </button>
           ))}
           {[...output.differences, ...output.impacts, ...output.warnings].map(
-            (v, i) => (
-              <p key={i}>{v}</p>
-            ),
+            (v, i) =>
+              /^来源内容 SHA256[:：]/i.test(v) ? (
+                <details key={i}>
+                  <summary>查看来源文件校验记录（排查时使用）</summary>
+                  <p style={{ overflowWrap: "anywhere" }}>{v}</p>
+                </details>
+              ) : (
+                <p key={i}>{v}</p>
+              ),
           )}
           {output.no_solution && <p>无可行方案：{output.no_solution}</p>}
           {unit && (
@@ -745,7 +763,7 @@ export default function StudioStoryWorkshop({
                       disabled={locked}
                       onChange={() => toggle("editable_fields", key)}
                     />
-                    局部重抽范围
+                    只修改这里
                   </span>
                 </label>
               ))}
@@ -775,7 +793,7 @@ export default function StudioStoryWorkshop({
                     disabled={locked}
                     onChange={() => toggle("editable_fields", key)}
                   />
-                  局部重抽范围
+                  只修改这里
                 </label>
               ))}
               <label>
@@ -795,7 +813,7 @@ export default function StudioStoryWorkshop({
                 <fieldset key={change.id}>
                   <legend>预期 {i + 1}</legend>
                   <details>
-                    <summary>关联本作已有实体</summary>
+                    <summary>关联本作已有人物或事物</summary>
                     {entities.map((e) => (
                       <label key={e.id}>
                         <input
@@ -824,7 +842,7 @@ export default function StudioStoryWorkshop({
                       </label>
                     ))}
                     {entities.length === 0 && (
-                      <p>先在“当前人物与时间依据”查找实体。</p>
+                      <p>先在“当前人物与时间依据”查找人物或事物。</p>
                     )}
                   </details>
                   {(
@@ -899,7 +917,7 @@ export default function StudioStoryWorkshop({
             </label>
           )}
           <label>
-            保存或审阅说明
+            保存说明（可选；采用到大纲前请补充审阅意见）
             <textarea
               value={note}
               readOnly={busy}
@@ -912,23 +930,26 @@ export default function StudioStoryWorkshop({
           {!basis && (
             <div role="status">
               <p>
-                你调整了设计要求。保存前需要更新故事资料，已填写的方案会保留。
+                你调整了设计要求。点击下方保存时会一起检查最新资料，已填写的方案会保留。
               </p>
-              <button disabled={locked} onClick={() => void act(prepareLocal)}>
-                更新故事资料，继续保存
-              </button>
             </div>
           )}
           <button
-            disabled={locked || !basis || !note.trim()}
+            disabled={locked}
             onClick={() =>
               void act(async () => {
-                if (!basis) return;
+                const currentBasis =
+                  basis ??
+                  (await api<WorkshopBasis>(`${base}/workshop/basis`, "POST", {
+                    ...task,
+                    semantic_locks: task.semantic_locks.filter((s) => s.trim()),
+                  }));
                 const packet = {
-                  task,
-                  basis_hash: basis.basis_hash,
+                  task: currentBasis.inputs.task,
+                  basis_hash: currentBasis.basis_hash,
                   output: {
                     ...output,
+                    basis_hash: currentBasis.basis_hash,
                     candidates: output.candidates.map((u) =>
                       Object.fromEntries(
                         Object.entries(u).map(([k, v]) => [
@@ -940,8 +961,8 @@ export default function StudioStoryWorkshop({
                       ),
                     ),
                   },
-                  call_id: run?.proposal ? run.call.id : null,
-                  note,
+                  call_id: basis && run?.proposal ? run.call.id : null,
+                  note: note.trim() || "作者保存剧情方案",
                 };
                 const v = await api<WorkshopVersion>(
                   `${base}/workshop`,
@@ -949,13 +970,19 @@ export default function StudioStoryWorkshop({
                   { ...packet, request_id: requestId(JSON.stringify(packet)) },
                 );
                 setSaved(v);
+                setBasis(currentBasis);
+                setTask(currentBasis.inputs.task);
+                setOutput(v.output);
+                if (!basis) setRun(undefined);
                 setDirty(false);
                 await refresh();
-                setNotice("已保存候选。尚未采用到规划。");
+                setNotice(
+                  "方案已保存。下一步可检查对后文的影响，满意后加入大纲。",
+                );
               })
             }
           >
-            保存候选版本
+            {basis ? "保存方案" : "检查资料并保存方案"}
           </button>
           <button
             disabled={locked || !saved || dirty}
@@ -990,7 +1017,7 @@ export default function StudioStoryWorkshop({
               })
             }
           >
-            导出结构数据
+            导出可再次导入的文件
           </button>
           {saved && unit && (
             <>
@@ -1032,7 +1059,7 @@ export default function StudioStoryWorkshop({
                 准备有限后果预演
               </button>
               <p>
-                缩放篇幅：在局部重抽范围中选择“篇幅与节奏”和需要调整的因果字段，在目标中写明压缩或展开要求。
+                缩放篇幅：在只修改这里中选择“篇幅与节奏”和需要调整的因果字段，在目标中写明压缩或展开要求。
               </p>
               {output.possible_steps?.map((step, i) => (
                 <p key={i}>
@@ -1040,7 +1067,7 @@ export default function StudioStoryWorkshop({
                 </p>
               ))}
               <label>
-                关联已有章纲标识（逗号分隔；留空追加近期章纲）
+                关联已有章纲编号（逗号分隔；留空追加近期章纲）
                 <input
                   value={chapterIds}
                   readOnly={busy}

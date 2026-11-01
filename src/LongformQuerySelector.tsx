@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -128,7 +129,7 @@ export default function LongformQuerySelector({
         </select>
       </label>
       {loading && <p role="status">正在核对原稿与可用记忆作品。</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {options && (
         <>
           <p>
@@ -200,7 +201,7 @@ export default function LongformQuerySelector({
                   </select>
                 </label>
               ) : (
-                <div role="group" aria-label="查询涉及的实体">
+                <div role="group" aria-label="查询涉及的人物或事物">
                   {options.entities.map((e) => (
                     <label key={e.id}>
                       <input

@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -106,7 +107,7 @@ export function StudioHotspotChoice({
       <p>
         最多三条，仅在题材和年代匹配时参考；不加入本书事实或人物所知。作者核对声明不等于独立事实核查。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <button onClick={() => onChange(null)}>本场不使用热点素材</button>
       <button onClick={() => void refresh()}>刷新热点素材</button>
       {listing.items.map((item) => (
@@ -230,7 +231,7 @@ export default function StudioHotspots({
       <p>
         保存你提供的链接、摘录和核实说明；应用不会自动访问链接或宣称已经查证。未核实、过期、撤回或年代不匹配的素材不能用于生成。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset
         disabled={disabled}

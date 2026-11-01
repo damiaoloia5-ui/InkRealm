@@ -55,9 +55,9 @@ export default function LongformPhaseBinding({
   if (!options.length) return error ? <p role="alert">{error}</p> : null;
   return (
     <fieldset disabled={disabled}>
-      <legend>归入长稿验收阶段（可选）</legend>
+      <legend>归入长篇效果测试阶段（可选）</legend>
       <p>
-        仅测试副本提供此入口。先在长稿验收页冻结阶段配置；发送前绑定，失败与中断也占用共享预算。
+        仅测试副本提供此入口。先在长篇效果测试页固定阶段配置；发送前关联，失败与中断也占用共享预算。
       </p>
       <label>
         本次调用所属阶段
@@ -89,7 +89,7 @@ export default function LongformPhaseBinding({
               disabled={!o.configuration_frozen}
             >
               {o.title} · {phaseNames[o.phase]} · {o.case_id.slice(0, 12)}
-              {!o.configuration_frozen ? "（尚未冻结配置）" : ""}
+              {!o.configuration_frozen ? "（尚未固定配置）" : ""}
             </option>
           ))}
         </select>
@@ -97,7 +97,7 @@ export default function LongformPhaseBinding({
       {selected && (
         <p>
           固定模型：{selected.model}
-          。更换测试阶段会建立新的调用标识，已有结果保留。
+          。更换测试阶段会建立新的调用编号，已有结果保留。
         </p>
       )}
     </fieldset>

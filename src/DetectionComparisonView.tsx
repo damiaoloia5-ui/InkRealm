@@ -39,7 +39,7 @@ export default function DetectionComparisonView({
       <h3>所选报告比较</h3>
       <p>{value.note}</p>
       <p>
-        选择了 {value.selected_count} 份记录；未绑定 {value.unlinked_ids.length}{" "}
+        选择了 {value.selected_count} 份记录；未关联 {value.unlinked_ids.length}{" "}
         份。
       </p>
       {value.groups.map((group, index) => (

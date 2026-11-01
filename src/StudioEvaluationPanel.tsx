@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
@@ -167,12 +168,12 @@ export default function StudioEvaluationPanel({
   ));
   const sampleSource = report?.plan.samples.find((s) => s.id === sample);
   return (
-    <section className="studio-panel" aria-label="对照评估">
+    <section className="studio-panel" aria-label="比较修改效果">
       <h2>原稿与候选对照</h2>
       <p>
         固定样本后再记录尝试，失败也保留。读者可以保留原稿，或判定两者都不好。此页不自动生成正文，也不自动启用写作技能。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {pair ? (
         <fieldset disabled={busy} onChange={() => setConfirmed(false)}>
           <legend>匿名阅读</legend>
@@ -291,7 +292,7 @@ export default function StudioEvaluationPanel({
                   value={profile}
                   onChange={(e) => setProfile(e.target.value)}
                 >
-                  <option value="">请先在场景生成页建立实验配置</option>
+                  <option value="">请先在AI 帮我写页建立实验配置</option>
                   {profiles
                     .filter((p) => p.active)
                     .map((p) => (

@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import { defaultBudget, studioBase, uid, type StudioState } from "./studio";
@@ -274,7 +275,7 @@ export default function StudioLongformModel({
       <p>
         依次诊断、选择问题、选择补丁、复核原意。候选写入工作分支后，仍需回读；调用中断可从历史恢复。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={disabled || busy}>
         <label>

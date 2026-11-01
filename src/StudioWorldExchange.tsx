@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
@@ -157,12 +158,12 @@ export default function StudioWorldExchange({
         支持世界工坊数据版本 2
         和墨境可编辑资料包。先检查原件、重名、缺口与冲突，再分别处理设定、正文或研究材料。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <legend>选择资料</legend>
         <label>
-          来源身份（同一份资料更新时保持一致）
+          给来源起个名字（再次导入同一份资料时用原来的名字）
           <input
             value={source.source_namespace}
             maxLength={200}
@@ -172,7 +173,7 @@ export default function StudioWorldExchange({
           />
         </label>
         <label>
-          资料用途
+          这份资料用来做什么
           <select
             value={source.purpose}
             onChange={(e) =>
@@ -187,7 +188,7 @@ export default function StudioWorldExchange({
           </select>
         </label>
         <label>
-          JSON 存档（最多八 MB）
+          选择设定文件（.json，最多 8 MB）
           <input
             type="file"
             accept=".json"
@@ -307,7 +308,7 @@ export default function StudioWorldExchange({
           {(preview.unknown_fields.length > 0 ||
             preview.unknown_root_fields.length > 0) && (
             <div>
-              存在未转换字段，将保留在原始快照中。
+              有部分内容暂时无法导入，原件副本仍会完整保留。
               <details>
                 <summary>查看未转换字段</summary>
                 <pre>
@@ -361,7 +362,7 @@ export default function StudioWorldExchange({
                   setBatch(v);
                   setConfirmed(false);
                   setBatches(await api(path + "/exchange/batches"));
-                  setNotice("原始快照已保存，请选择后续处理。");
+                  setNotice("原件副本已保存，请选择接下来如何使用这份资料。");
                 })
               }
             >
@@ -508,16 +509,16 @@ export default function StudioWorldExchange({
                   document: atlasPreview.document,
                   expected_revision: atlasPreview.revision,
                   preview_hash: atlasPreview.preview_hash,
-                  note: "已核对世界资料导入地图与历法",
+                  note: "已核对世界资料导入地图与日期",
                   confirmed,
                 });
                 setAtlasPreview(undefined);
                 setConfirmed(false);
-                setNotice("地图与历法已保存，请到相应页面编辑。");
+                setNotice("地图与日期已保存，请到相应页面编辑。");
               })
             }
           >
-            确认合并地图与历法
+            确认合并地图与日期
           </button>
         </section>
       )}

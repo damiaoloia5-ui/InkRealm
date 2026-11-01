@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import { defaultBudget, uid } from "./studio";
@@ -202,7 +203,7 @@ export default function StudioResearchCases({
       <p>
         先在上方读取资料原文。分析只使用当前显示的原文范围；作者回读后可将所选观察保存为案例版本。案例不能替代故事事实，也不代表已证明的阅读效果。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || disabled}>
         <legend>选段分析</legend>
@@ -327,7 +328,9 @@ export default function StudioResearchCases({
           准备选段研究
         </button>
         {prepared?.key === key && (
-          <p>保守估算输入 {prepared.estimated}，已固定所选快照与原文范围。</p>
+          <p>
+            保守估算输入 {prepared.estimated}，已固定所选原件副本与原文范围。
+          </p>
         )}
         <button
           disabled={!profile || prepared?.key !== key}
@@ -372,7 +375,7 @@ export default function StudioResearchCases({
         <legend>恢复与回读案例</legend>
         {result?.research_source && (
           <p>
-            结果来源快照：{result.research_source.snapshot_id.slice(0, 8)}
+            结果来源原件副本：{result.research_source.snapshot_id.slice(0, 8)}
             ；研究问题：{result.research_source.question}
           </p>
         )}

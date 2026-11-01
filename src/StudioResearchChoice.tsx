@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 export type ResearchChoice = {
@@ -75,7 +76,7 @@ export default function StudioResearchChoice({
       <p>
         仅选与本场有关的方法和反例，最多三条。外部人物、引文和情节不是本书事实；当前任务固定所选版本。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <button
         onClick={() => {
           onChange(null);

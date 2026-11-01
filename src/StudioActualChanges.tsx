@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { hash, uid } from "./studio";
@@ -114,7 +115,7 @@ export default function StudioActualChanges({
   return (
     <section className="studio-panel" {...ime.handlers}>
       <h3>正文实际变化对照</h3>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <button
         disabled={locked || dirty}
         onClick={() =>

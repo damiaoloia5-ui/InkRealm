@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -92,7 +93,7 @@ export default function StudioResearchFiles({
       <p>
         先预览，再保存固定资料。普通文件的原作总章数保持未知；同名文件不会自动合并。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || disabled}>
         <legend>选择资料与研究范围</legend>
@@ -148,7 +149,7 @@ export default function StudioResearchFiles({
           />
         </label>
         <label>
-          连续导入标识（可留空）
+          连续导入编号（可留空）
           <input
             value={sourceKey}
             maxLength={256}
@@ -159,7 +160,7 @@ export default function StudioResearchFiles({
           />
         </label>
         <p>
-          同一本资料更新时可重复使用自己指定的唯一标识。不同作品请使用不同标识；交接包使用清单身份。
+          同一本资料更新时可重复使用自己指定的唯一编号。不同作品请使用不同编号；交接包使用清单身份。
         </p>
         <label>
           TXT 编码
@@ -254,7 +255,7 @@ export default function StudioResearchFiles({
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
-              已核对分章、作品身份与处理范围，保存此快照
+              已核对分章、作品身份与处理范围，保存此原件副本
             </label>
             <button
               disabled={!confirmed}

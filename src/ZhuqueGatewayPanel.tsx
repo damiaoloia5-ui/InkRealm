@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -165,7 +166,7 @@ export default function ZhuqueGatewayPanel({
         需要已开通朱雀的腾讯云网关和密钥。以下操作会把你确认的选区上传到该网关，并产生检测费用；网页与
         API 结果分别记录。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <button disabled={busy} onClick={() => void act(refresh)}>
         刷新检测调用记录

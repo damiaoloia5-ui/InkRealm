@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
@@ -133,59 +134,66 @@ function TimeEditor({
     <fieldset>
       <legend>故事时间</legend>
       <label>
-        原始表达
+        用自己的话描述时间
         <input
           value={value.label}
+          placeholder="例如：入学那年夏天；时间还没想好也可以"
           readOnly={disabled}
           onChange={(e) => onChange({ ...value, label: e.target.value })}
         />
       </label>
-      <label>
-        时间轴（留空表示未知）
-        <input
-          value={value.axis ?? ""}
-          readOnly={disabled}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              axis: e.target.value || null,
-              start: e.target.value ? (value.start ?? 0) : null,
-              end: null,
-            })
-          }
-        />
-      </label>
-      {value.axis && (
-        <>
-          <label>
-            起点
-            <input
-              type="number"
-              min={0}
-              value={value.start ?? 0}
-              disabled={disabled}
-              onChange={(e) =>
-                onChange({ ...value, start: Number(e.target.value) })
-              }
-            />
-          </label>
-          <label>
-            终点（不含；空为开放）
-            <input
-              type="number"
-              min={0}
-              value={value.end ?? ""}
-              disabled={disabled}
-              onChange={(e) =>
-                onChange({
-                  ...value,
-                  end: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-            />
-          </label>
-        </>
-      )}
+      <details>
+        <summary>精确记录时间（可选）</summary>
+        <p>
+          需要比较事件先后时再填写。同一条时间线应使用相同单位，例如都按故事开始后的天数记录。
+        </p>
+        <label>
+          时间线名称（留空表示未知）
+          <input
+            value={value.axis ?? ""}
+            readOnly={disabled}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                axis: e.target.value || null,
+                start: e.target.value ? (value.start ?? 0) : null,
+                end: null,
+              })
+            }
+          />
+        </label>
+        {value.axis && (
+          <>
+            <label>
+              从什么时间开始
+              <input
+                type="number"
+                min={0}
+                value={value.start ?? 0}
+                disabled={disabled}
+                onChange={(e) =>
+                  onChange({ ...value, start: Number(e.target.value) })
+                }
+              />
+            </label>
+            <label>
+              到什么时间结束（不包含这个时间；未结束可留空）
+              <input
+                type="number"
+                min={0}
+                value={value.end ?? ""}
+                disabled={disabled}
+                onChange={(e) =>
+                  onChange({
+                    ...value,
+                    end: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+            </label>
+          </>
+        )}
+      </details>
     </fieldset>
   );
 }
@@ -343,9 +351,9 @@ export default function StudioWorld({
     <section className="studio-panel" {...ime.handlers}>
       <h2>世界与人物资料</h2>
       <p>
-        沿用正式记忆的人物、地点标识。作者设定、外部候选和已接受正文分开显示；保存资料不代表故事已经发生。
+        沿用正式记忆的人物、地点编号。作者设定、外部候选和已接受正文分开显示；保存资料不代表故事已经发生。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <label>
         搜索当前资料
@@ -384,9 +392,9 @@ export default function StudioWorld({
         </button>
       </div>
       <details>
-        <summary>关联现有实体</summary>
+        <summary>关联现有人物或事物</summary>
         <label>
-          查找正式记忆实体
+          查找故事中已有的人物或事物
           <input
             value={entitySearch}
             readOnly={busy}
@@ -462,7 +470,7 @@ export default function StudioWorld({
               })
             }
           >
-            查看同一实体的关系与正文时间线
+            查看同一人物或事物的关系与正文时间线
           </button>
           {card.related_entity_ids.length > 0 && (
             <details>
@@ -471,7 +479,7 @@ export default function StudioWorld({
                 const n = document.cards.findIndex((c) => c.entity_id === id);
                 return n < 0 ? (
                   <p key={id}>
-                    关联正式实体 {id.slice(0, 8)}，可在记忆页查询。
+                    关联正式人物或事物 {id.slice(0, 8)}，可在记忆页查询。
                   </p>
                 ) : (
                   <button
@@ -494,7 +502,7 @@ export default function StudioWorld({
             />
           </label>
           <label>
-            实体类型
+            资料类型
             <select
               value={card.entity_type}
               disabled={locked}
@@ -565,7 +573,7 @@ export default function StudioWorld({
             disabled={busy}
           />
           <label>
-            叙述章位
+            在第几章出现
             <input
               type="number"
               min={1}
@@ -915,7 +923,7 @@ export default function StudioWorld({
       {preview && (
         <div>
           <p>{preview.boundary}</p>
-          <p>新增稳定实体 {preview.new_entities.length} 个。</p>
+          <p>将新增 {preview.new_entities.length} 份人物或事物资料。</p>
           {preview.blockers.map((s, i) => (
             <p key={i}>{s}</p>
           ))}
@@ -1038,7 +1046,7 @@ export default function StudioWorld({
           />
         </label>
         <label>
-          叙述章位
+          在第几章出现
           <input
             type="number"
             min={1}

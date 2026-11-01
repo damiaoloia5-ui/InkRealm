@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, type Chapter, type StudioState } from "./studio";
@@ -191,7 +192,7 @@ export default function StudioMemoryExplorer({
       <p>
         先选本章及中心人物。作者视角查看登记的关系；人物视角仅查看他已获知的内容。未连线不等于没有关系。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <fieldset disabled={busy}>
         <label>
           检索人物或事物
@@ -340,7 +341,7 @@ export default function StudioMemoryExplorer({
               : "作者登记的关系"}
           </h3>
           <p>
-            {report.historical ? "历史快照" : "当前快照"} · 正文修订{" "}
+            {report.historical ? "历史原件副本" : "当前原件副本"} · 正文修订{" "}
             {report.request.query.base_revision} / 记忆修订{" "}
             {report.request.query.memory_revision} · 记忆状态{" "}
             {report.snapshot.status} · 更新批次 {report.snapshot.epoch}

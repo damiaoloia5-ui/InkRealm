@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -115,7 +116,7 @@ export default function LongformCaseMemory({
       <p>
         每个案例使用自己的测试作品，避免互相污染。基线作品须已发布记忆，完整原文须匹配固定来源，受影响及对照标注须指向该基线的有效记录。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <label>
@@ -127,7 +128,7 @@ export default function LongformCaseMemory({
               change();
             }}
           >
-            <option value="">选择冻结案例</option>
+            <option value="">选择固定测试案例</option>
             {listing?.cases.map((item) => (
               <option key={item.id} value={item.id}>
                 {categories[item.category] ?? item.category} ·{" "}

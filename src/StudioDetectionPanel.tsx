@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { hash, studioBase, uid, type StudioState } from "./studio";
@@ -51,10 +52,10 @@ type Record = {
 };
 type Preview = { preview_hash: string; record: { preview: Result } };
 const statusNames: { [key: string]: string } = {
-  unlinked: "尚未绑定",
+  unlinked: "尚未关联",
   stale: "历史版本，不适用于当前稿",
   unsupported: "字段不支持",
-  linked_preview: "已绑定所选版本",
+  linked_preview: "已关联所选版本",
 };
 const goalNames: { [key: string]: string } = {
   not_evaluated: "未判定",
@@ -360,7 +361,7 @@ export default function StudioDetectionPanel({
         onBusy={setBusy}
         onArchived={reports}
       />
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy || ledgerBusy} onChange={changed}>
         <legend>导入资料</legend>
@@ -455,7 +456,7 @@ export default function StudioDetectionPanel({
           </label>
         </details>
         <label>
-          绑定稿件版本
+          关联稿件版本
           <select
             value={selected}
             onChange={(e) => {
@@ -475,7 +476,7 @@ export default function StudioDetectionPanel({
                 });
             }}
           >
-            <option value="">暂不绑定，仅保存原件</option>
+            <option value="">暂不关联，仅保存原件</option>
             {sources.map((s) => (
               <option key={s.version_id} value={s.version_id}>
                 {s.title} · {s.version_id.slice(0, 8)}
@@ -503,7 +504,7 @@ export default function StudioDetectionPanel({
             disabled={legacy}
             onChange={(e) => setMapping(e.target.checked)}
           />
-          核对指标与文本绑定（关闭时仅归档）
+          核对指标与文本关联（关闭时仅归档）
         </label>
         {mapping && !legacy && (
           <>
@@ -779,9 +780,9 @@ export default function StudioDetectionPanel({
           <details>
             <summary>查看归属与保存时的判定</summary>
             <p>
-              文档：{item.document_id ?? "未绑定"}
+              文档：{item.document_id ?? "未关联"}
               <br />
-              版本：{item.version_id ?? "未绑定"}
+              版本：{item.version_id ?? "未关联"}
             </p>
             <p>原件 SHA-256：{item.report_hash}</p>
             {item.payload.mapping && (

@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
 import StudioEvaluationBinding, {
@@ -264,7 +265,7 @@ export default function StudioRefinementPanel({
       <p>
         保留原件。先看诊断，再选择问题与补丁组，最后回读所选版本的原意和接缝。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <details>
         <summary>粘贴并保留原稿</summary>

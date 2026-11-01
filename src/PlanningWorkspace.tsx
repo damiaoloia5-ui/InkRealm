@@ -15,6 +15,7 @@ import {
 import { api } from "./api";
 import StudioCatalog from "./StudioCatalog";
 import { useCompositionGuard } from "./ime";
+import WorkflowGuide from "./WorkflowGuide";
 import PlanningLongform, { PlanningImpact } from "./PlanningLongform";
 import {
   emptyDirection,
@@ -423,6 +424,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
           </aside>
           {content && project ? (
             <main className="planning-canvas">
+              <WorkflowGuide page="planning" />
               <div className="planning-canvas-heading">
                 <div>
                   <span className="eyebrow">{project.title}</span>
@@ -933,7 +935,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                         <p>{binding.unit.carry_in}</p>
                         <p>{binding.unit.carry_out}</p>
                         <p>
-                          副本完整结构与变体在正式创作室的“事件与副本”中编辑。已有正文不会随规划修改。
+                          副本完整结构与变体在创作室的“设计剧情”中编辑。已有正文不会随规划修改。
                         </p>
                       </details>
                     ))}

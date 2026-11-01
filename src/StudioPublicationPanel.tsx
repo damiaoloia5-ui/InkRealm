@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -73,7 +74,7 @@ export default function StudioPublicationPanel({
       <summary>默认配置发布与撤回</summary>
       <fieldset disabled={busy} onChange={() => setConfirmed(false)}>
         <legend>阅读证据与发布范围</legend>
-        {error && <p role="alert">{error}</p>}
+        {error && <PlainError error={error} />}
         {status && (
           <>
             <p>
@@ -228,7 +229,7 @@ export function DefaultReleaseSelector({
   return (
     <fieldset disabled={disabled}>
       <legend>使用已评默认配置</legend>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {!options.length ? (
         <p>当前步骤没有适用的已评默认发布，可继续使用明确授权的实验配置。</p>
       ) : (

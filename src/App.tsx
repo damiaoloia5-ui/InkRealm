@@ -24,6 +24,7 @@ import {
 import { api, connect, type Book, type Session } from "./api";
 import Editor from "./Editor";
 import ConnectionPanel from "./ConnectionPanel";
+import "./workflow-guide.css";
 
 import SceneHost from "./visual/SceneHost";
 import VisualSettings from "./visual/VisualSettings";
@@ -300,7 +301,7 @@ export default function App() {
                 onClick={() => setStudio(true)}
               >
                 <BookOpen size={16} />
-                正式创作室
+                打开创作室
               </button>
               <button
                 className="quiet planning-entry"
@@ -308,7 +309,7 @@ export default function App() {
                 onClick={() => setPlanning(true)}
               >
                 <Feather size={16} />
-                灵感与规划
+                写大纲
               </button>
               <button
                 className={`quiet ${reduced ? "active" : ""}`}
@@ -323,7 +324,7 @@ export default function App() {
                 onClick={() => setConnection(true)}
               >
                 <Link size={16} />
-                模型连接
+                AI 设置
               </button>
               <button
                 className="quiet"
@@ -350,12 +351,45 @@ export default function App() {
               <button
                 className="primary create-top"
                 disabled={!connected}
-                onClick={() => setCreate(true)}
+                onClick={() => setStudio(true)}
               >
                 <Plus size={17} />
-                开启新故事
+                开始写小说
               </button>
             </div>
+            <section className="first-use" aria-label="开始使用墨境">
+              <h2>第一次使用，从这里开始</h2>
+              <p>
+                ① 建立作品，书名可以先暂定。② 新建一章，自己写或请 AI
+                帮忙。③ 保存草稿，满意后再确认为正式稿。
+              </p>
+              <p>
+                还没想好情节？可以先写大纲。没有连接 AI 也能正常写作和保存。
+              </p>
+              <div className="guide-actions">
+                <button
+                  className="primary"
+                  disabled={!connected}
+                  onClick={() => setStudio(true)}
+                >
+                  建立或继续我的小说
+                </button>
+                <button
+                  className="quiet"
+                  disabled={!connected}
+                  onClick={() => setPlanning(true)}
+                >
+                  先理一理大纲
+                </button>
+                <button
+                  className="quiet"
+                  disabled={!connected}
+                  onClick={() => setConnection(true)}
+                >
+                  设置 AI 助手
+                </button>
+              </div>
+            </section>
             {error && (
               <div role="alert" className="error-banner">
                 {error}{" "}
@@ -374,7 +408,7 @@ export default function App() {
               <div className="orbital orbital-two" />
               <div className="shelf-topline">
                 <span>
-                  {books.length ? "你的作品" : "封面陈列示意 · 尚无作品"}
+                  {books.length ? "随手写手稿" : "随手写手稿 · 封面示意"}
                 </span>
                 <button
                   className="quiet"
@@ -440,7 +474,7 @@ export default function App() {
             <section className="manuscripts reveal">
               <div className="section-heading">
                 <h2>
-                  我的手稿{" "}
+                  随手写手稿{" "}
                   <span>{books.length.toString().padStart(2, "0")}</span>
                 </h2>
                 <label className="search">
@@ -504,10 +538,10 @@ export default function App() {
             <footer className="library-footer">
               <span>
                 <i className={connected ? "good" : ""} />
-                {connected ? "本地引擎已连接" : "本地引擎未连接"}
+                {connected ? "已就绪，可以写作" : "正在连接本机写作服务"}
               </span>
               <span title={dataPath}>
-                M0 原型 · 独立草稿库 · 模型资格待验证
+                随手写与创作室分开保存；长篇小说请进入创作室
               </span>
               <span>让想象，有处可栖。</span>
             </footer>

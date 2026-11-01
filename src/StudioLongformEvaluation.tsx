@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { studioBase, type StudioState } from "./studio";
@@ -155,11 +156,11 @@ export default function StudioLongformEvaluation({
   }
   return (
     <section className="studio-panel">
-      <h2>长稿验收</h2>
+      <h2>长篇效果测试</h2>
       <p>
         先固定作品、问题、独立标注、配置和预算，再记录全部结果。原文从“作品资料”取得，答案标注单独保留。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       {report && (
         <LongformWorkspaces
@@ -212,7 +213,7 @@ export default function StudioLongformEvaluation({
       <fieldset disabled={busy}>
         <legend>固定验收计划</legend>
         <label>
-          导入长稿验收计划
+          导入长篇效果测试计划
           <input
             type="file"
             accept=".json,application/json"
@@ -242,7 +243,7 @@ export default function StudioLongformEvaluation({
             <p>
               {plan.evidence_kind === "controlled_fixture"
                 ? "受控测试材料：不能作为真实长稿通过证据。"
-                : "自有或授权实稿：冻结前须满足全部数据条件。"}
+                : "自有或授权实稿：固定前须满足全部数据条件。"}
             </p>
             {Object.entries(preview.sources).map(([id, source]) => (
               <p key={id}>
@@ -265,7 +266,7 @@ export default function StudioLongformEvaluation({
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
-              确认冻结配置和标注，所选作品不再用于日常研究调参
+              确认固定配置和标注，所选作品不再用于日常研究调参
             </label>
             <button
               disabled={
@@ -285,7 +286,7 @@ export default function StudioLongformEvaluation({
                 })
               }
             >
-              冻结长稿验收计划
+              固定长篇效果测试计划
             </button>
           </>
         )}
@@ -372,7 +373,7 @@ export default function StudioLongformEvaluation({
             onClick={() =>
               void act(async () =>
                 download(
-                  "长稿验收任务-不含答案",
+                  "长篇效果测试任务-不含答案",
                   await api(`${base}/${report.id}/tasks/${query}`),
                 ),
               )
@@ -384,7 +385,7 @@ export default function StudioLongformEvaluation({
             onClick={() =>
               void act(async () =>
                 download(
-                  "长稿验收-人工标注",
+                  "长篇效果测试-人工标注",
                   await api(`${base}/${report.id}/labels`),
                 ),
               )
@@ -392,7 +393,7 @@ export default function StudioLongformEvaluation({
           >
             导出人工核对标注
           </button>
-          <button onClick={() => download("长稿验收-结果报告", report)}>
+          <button onClick={() => download("长篇效果测试-结果报告", report)}>
             导出验收报告
           </button>
           <label>

@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -106,7 +107,7 @@ export default function StudioResearchAnalysis({
       <p>
         对最近一轮已收集资料选取开头片段，生成候选案例，不代表读完全文。计划更改用于下一轮；当前轮固定预算，未知调用不会自动重发。结果仍需在案例库中由作者回读接受。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       {plan && (
         <fieldset disabled={disabled} className="studio-form-grid">
@@ -168,7 +169,7 @@ export default function StudioResearchAnalysis({
               })
             }
           >
-            绑定当前账户并刷新授权
+            关联当前账户并刷新授权
           </button>
           <p>
             固定账户：{plan.connection_id} · 连接版本 {plan.connection_revision}

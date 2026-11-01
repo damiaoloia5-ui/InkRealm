@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
@@ -133,7 +134,7 @@ export default function StudioEvaluationDetection({
         <p>
           先在检测报告页分别建立两份完整稿件的检测计划，再到这里配对；两侧均未登记尝试时才可关联。服务、指标目标与预算必须一致。
         </p>
-        {error && <p role="alert">{error}</p>}
+        {error && <PlainError error={error} />}
         <label>
           检测对照对应候选
           <select
@@ -270,7 +271,9 @@ export default function StudioEvaluationDetection({
                               {r.metric === "ai" ? "AI 指标" : "疑似指标"}：
                               {r.value == null ? "未取得" : String(r.value)}{" "}
                               {r.unit === "percent"
-                                ? typeof r.value === "number" ? "%" : "（百分比原文）"
+                                ? typeof r.value === "number"
+                                  ? "%"
+                                  : "（百分比原文）"
                                 : r.unit === "probability"
                                   ? "（概率原值）"
                                   : r.unit}

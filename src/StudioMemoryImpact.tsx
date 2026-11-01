@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { studioBase, type ChapterState, type StudioState } from "./studio";
@@ -161,7 +162,7 @@ export default function StudioMemoryImpact({
       <p>
         从具体原文或记忆记录出发，查看后续依赖。此操作仅分析，不修改正文或记忆。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       <fieldset disabled={busy}>
         <label>
           影响起点
@@ -173,7 +174,7 @@ export default function StudioMemoryImpact({
         {mode === "records" ? (
           <>
             <label>
-              搜索记忆名称或标识
+              搜索记忆名称或编号
               <input value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
             <button onClick={() => void act(() => search())}>

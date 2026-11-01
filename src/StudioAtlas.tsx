@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
@@ -145,10 +146,10 @@ export default function StudioAtlas({
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "地图与历法.json";
+    a.download = "地图与日期.json";
     a.click();
     setNotice(
-      "已开始下载“地图与历法.json”。请到系统的下载文件夹查看；这份文件不包含完整作品备份。",
+      "已开始下载“地图与日期.json”。请到系统的下载文件夹查看；这份文件不包含完整作品备份。",
     );
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -190,11 +191,11 @@ export default function StudioAtlas({
   }
   return (
     <section className="studio-panel" {...ime.handlers}>
-      <h2>地图、路线与历法</h2>
+      <h2>地图、路线与日期</h2>
       <p>
         图钉移动只改变布局。地理距离、旅行时间和故事日期分别记录，不以像素或章序推算。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <label>
         检索地点／势力／人物
@@ -215,7 +216,7 @@ export default function StudioAtlas({
           })
         }
       >
-        查找实体
+        查找人物或事物
       </button>
       <h3>地图</h3>
       {doc.maps.map((m, i) => (
@@ -274,7 +275,7 @@ export default function StudioAtlas({
               setMapIndex(0);
             }}
           >
-            移除此地图视图（保留实体；有子地图时先调整层级）
+            移除此地图视图（保留人物或事物；有子地图时先调整层级）
           </button>
           <label>
             地图名称
@@ -1199,7 +1200,7 @@ export default function StudioAtlas({
             </label>
           )}
           <label>
-            叙述章位
+            在第几章出现
             <input
               type="number"
               min={1}

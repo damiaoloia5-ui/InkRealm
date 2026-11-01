@@ -1,3 +1,4 @@
+import PlainError from "./PlainError";
 import { useEffect, useState } from "react";
 import StudioAuxiliaryPanel from "./StudioAuxiliaryPanel";
 import StudioMemoryImpact from "./StudioMemoryImpact";
@@ -123,7 +124,7 @@ export default function StudioMemoryPanel({
         记忆状态：{state.readiness.status} · 第 {epoch}{" "}
         次更新。正文与记忆分别保存；需要完成来源审查后发布。
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
       <fieldset disabled={busy}>
         <legend>登记人物与事物</legend>
@@ -174,21 +175,21 @@ export default function StudioMemoryPanel({
                 setEntityName("");
                 setReplay(undefined);
                 await onChanged();
-                setNotice("实体已登记；尚未替它添加任何事实或人物所知。");
+                setNotice("人物或事物已登记；尚未替它添加任何事实或人物所知。");
               })
             }
           >
-            确认登记实体
+            确认登记人物或事物
           </button>
         </div>
         <details>
-          <summary>结构化事实、事件与人物认知差量</summary>
+          <summary>高级录入：导入记忆数据（通常无需使用）</summary>
           <p>
             用于审查已有提取结果或手动录入。每项来源必须指向已接受章节，模型推断保持
             proposed。
           </p>
           <label>
-            记忆记录数组
+            记忆数据（供高级导入使用）
             <textarea
               value={records}
               onChange={(e) => setRecords(e.target.value)}
@@ -221,11 +222,11 @@ export default function StudioMemoryPanel({
                 setDeltaConfirmed(false);
                 setReplay(undefined);
                 await onChanged();
-                setNotice("所选记忆差量已提交，需重新审查当前水位。");
+                setNotice("记忆修改已保存，请重新检查最新正文与记忆是否一致。");
               })
             }
           >
-            提交已确认差量
+            保存已确认的记忆修改
           </button>
         </details>
       </fieldset>
@@ -321,7 +322,7 @@ export default function StudioMemoryPanel({
               />
             </label>
             <label>
-              替代旧审查回执（首次留空）
+              替代旧审查操作记录（首次留空）
               <input
                 value={supersedes}
                 onChange={(e) => setSupersedes(e.target.value)}
@@ -357,7 +358,9 @@ export default function StudioMemoryPanel({
                   setSupersedes(receipt.request.request_id);
                   setConfirmed(false);
                   await onChanged();
-                  setNotice("审查回执已保存；完整覆盖和事件重放仍需检查。");
+                  setNotice(
+                    "核对结果已保存。接下来检查是否漏看了正文，以及事件前后是否一致。",
+                  );
                 })
               }
             >
@@ -379,7 +382,7 @@ export default function StudioMemoryPanel({
             )
           }
         >
-          检查审查覆盖
+          检查有没有漏看的正文
         </button>
         <button
           disabled={busy || !epoch}
@@ -392,15 +395,15 @@ export default function StudioMemoryPanel({
             })
           }
         >
-          重放结构化事件
+          检查事件前后是否一致
         </button>
       </div>
       {report && (
         <div className="studio-review">
           <h3>
             {report.coverage_complete
-              ? "选区覆盖完整"
-              : "还有未覆盖的章节或选区"}
+              ? "所有需要核对的正文都已检查"
+              : "还有章节或段落没有核对"}
           </h3>
           {report.chapters.map((c, i) => (
             <p key={i}>
@@ -423,7 +426,9 @@ export default function StudioMemoryPanel({
       {replay && (
         <div className="studio-review">
           <h3>
-            {replay.publishable ? "结构检查允许作者发布" : "还有阻断问题"}
+            {replay.publishable
+              ? "检查通过，可以确认使用这些记忆"
+              : "还有问题需要处理，请展开下方检查详情"}
           </h3>
           <pre>
             {JSON.stringify(
@@ -450,7 +455,7 @@ export default function StudioMemoryPanel({
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
-            确认当前审查和重放结果，发布这一记忆水位
+            我已核对正文和事件检查结果，确认使用这份故事记忆
           </label>
           <button
             disabled={busy || !replay.publishable || !confirmed || !note.trim()}
@@ -468,11 +473,11 @@ export default function StudioMemoryPanel({
                 await onChanged();
                 setReplay(undefined);
                 setConfirmed(false);
-                setNotice("当前记忆水位已发布。");
+                setNotice("故事记忆已更新，后续写作可以使用。");
               })
             }
           >
-            发布记忆水位
+            确认使用这份故事记忆
           </button>
         </div>
       )}
