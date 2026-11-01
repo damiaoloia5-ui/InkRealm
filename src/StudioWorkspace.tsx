@@ -76,6 +76,7 @@ export default function StudioWorkspace({
   const ime = useCompositionGuard();
   const { composing } = ime;
   const [error, setError] = useState("");
+  const [closeNotice, setCloseNotice] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [note, setNote] = useState("");
@@ -142,7 +143,9 @@ export default function StudioWorkspace({
         .onCloseRequested((event) => {
           if (closeGuard.current) {
             event.preventDefault();
-            setError("请先保存当前输入并结束运行，再关闭窗口。");
+            setCloseNotice(
+              "已拦截关闭。请完成输入并保存、结束运行后再关闭窗口。",
+            );
           }
         })
         .then((fn) => {
@@ -160,6 +163,7 @@ export default function StudioWorkspace({
     setBusy(true);
     setError("");
     setNotice("");
+    setCloseNotice("");
     try {
       await task();
     } catch (e) {
@@ -249,6 +253,7 @@ export default function StudioWorkspace({
     saving.current = true;
     setBusy(true);
     setError("");
+    setCloseNotice("");
     try {
       const packet = pending.current ?? {
         content: text,
@@ -268,7 +273,22 @@ export default function StudioWorkspace({
           composition_pending: false,
         },
       );
-      setDraft(result.state);
+      // A successful PUT has committed and verified the blob. Its state omits
+      // the listing-only recoverable flag; retain that fact in the local list.
+      const savedDraft = { ...result.state, recoverable: true };
+      setDraft(savedDraft);
+      setDetails((current) =>
+        current
+          ? {
+              ...current,
+              drafts: current.drafts.some((item) => item.id === result.state.id)
+                ? current.drafts.map((item) =>
+                    item.id === savedDraft.id ? savedDraft : item,
+                  )
+                : [...current.drafts, savedDraft],
+            }
+          : current,
+      );
       setBaseline(packet.content);
       pending.current = null;
       setNotice(`已持久保存 · 编辑序号 ${result.state.ack_seq}`);
@@ -332,6 +352,11 @@ export default function StudioWorkspace({
       {error && (
         <p className="studio-alert" role="alert">
           {error}
+        </p>
+      )}
+      {closeNotice && (
+        <p className="studio-alert" role="status">
+          {closeNotice}
         </p>
       )}
       <div className="studio-layout">

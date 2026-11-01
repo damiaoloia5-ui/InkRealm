@@ -1,4 +1,10 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 type Key = {
   key: string;
@@ -52,13 +58,58 @@ export class CompositionTracker {
 
 export function useCompositionGuard() {
   const tracker = useRef(new CompositionTracker());
+  const inputTarget = useRef<HTMLElement | null>(null);
+  const refocusedEscape = useRef(false);
   const [composing, setComposing] = useState(false);
+  useEffect(() => {
+    // A disabled button can blur the input without cancelling the native IME.
+    // Keep that click from suspending a floating candidate in another control.
+    const preserveFocus = (event: PointerEvent) => {
+      if (
+        tracker.current.pending &&
+        event.target instanceof Element &&
+        event.target.closest(":disabled")
+      )
+        event.preventDefault();
+    };
+    const cancel = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (event.type === "keyup" && refocusedEscape.current) {
+        refocusedEscape.current = false;
+        return;
+      }
+      const target = inputTarget.current;
+      if (
+        tracker.current.pending &&
+        target?.isConnected &&
+        document.activeElement !== target
+      ) {
+        // Escape delivered to body did not cancel the IME's suspended buffer.
+        // Refocus it and retain protection until a subsequent Escape/commit.
+        target.focus({ preventScroll: true });
+        refocusedEscape.current = event.type === "keydown";
+        return;
+      }
+      tracker.current.end();
+      setComposing(false);
+    };
+    window.addEventListener("pointerdown", preserveFocus, true);
+    window.addEventListener("keydown", cancel);
+    window.addEventListener("keyup", cancel);
+    return () => {
+      window.removeEventListener("pointerdown", preserveFocus, true);
+      window.removeEventListener("keydown", cancel);
+      window.removeEventListener("keyup", cancel);
+    };
+  }, []);
   const sync = () => setComposing(tracker.current.pending);
   return {
     composing,
     isComposing: () => tracker.current.pending,
     handlers: {
-      onCompositionStart: () => {
+      onCompositionStart: (e: FormEvent<HTMLElement>) => {
+        if (isTextInput(e.target))
+          inputTarget.current = e.target as HTMLElement;
         tracker.current.start();
         sync();
       },
@@ -68,11 +119,14 @@ export function useCompositionGuard() {
       },
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
         if (!isTextInput(e.target)) return;
+        inputTarget.current = e.target as HTMLElement;
         tracker.current.down(e);
         sync();
       },
       onKeyUp: (e: KeyboardEvent<HTMLElement>) => {
         if (!isTextInput(e.target)) return;
+        inputTarget.current = e.target as HTMLElement;
+        if (e.key === "Escape" && refocusedEscape.current) return;
         tracker.current.up(e);
         sync();
       },

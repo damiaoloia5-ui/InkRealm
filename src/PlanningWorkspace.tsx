@@ -107,7 +107,9 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
         .onCloseRequested((event) => {
           if (closeProtection.current) {
             event.preventDefault();
-            setError("请先保存候选或放弃本次修改，再关闭墨境。");
+            setNotice(
+              "已拦截关闭。请完成输入，保存候选或放弃本次修改后再关闭墨境。",
+            );
           }
         })
         .then((off) => {
@@ -432,6 +434,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                   <button
                     className={view === "structure" ? "selected" : ""}
                     onClick={() => setView("structure")}
+                    disabled={locked}
                   >
                     <Layers size={16} />
                     结构
@@ -439,6 +442,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                   <button
                     className={view === "read" ? "selected" : ""}
                     onClick={() => setView("read")}
+                    disabled={locked}
                   >
                     <BookOpen size={16} />
                     连读
@@ -698,7 +702,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                       按卷或事件弧筛选
                       <select
                         value={chapterFilter}
-                        disabled={busy}
+                        disabled={locked}
                         onChange={(e) => {
                           setChapterFilter(e.target.value);
                           setChapterPage(0);
@@ -724,7 +728,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                         min={1}
                         max={100}
                         value={chapterPage + 1}
-                        disabled={busy}
+                        disabled={locked}
                         onChange={(e) =>
                           setChapterPage(
                             Math.max(
@@ -974,13 +978,11 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
             {listing?.versions.length ? (
               <StudioCatalog
                 key={project?.id}
-                items={[...listing.versions]
-                  .reverse()
-                  .map((item, index) => ({
-                    ...item,
-                    title: `版本 ${listing.versions.length - index}`,
-                    position: listing.versions.length - index,
-                  }))}
+                items={[...listing.versions].reverse().map((item, index) => ({
+                  ...item,
+                  title: `版本 ${listing.versions.length - index}`,
+                  position: listing.versions.length - index,
+                }))}
                 selectedId={version?.id}
                 label="规划版本目录"
                 disabled={dirty || locked}
