@@ -26,6 +26,7 @@ import Editor from "./Editor";
 import ConnectionPanel from "./ConnectionPanel";
 import StorageGate, { type StorageStatus } from "./StorageGate";
 import StorageShelf from "./StorageShelf";
+import AccountPanel from "./AccountPanel";
 import "./storage.css";
 import "./workflow-guide.css";
 
@@ -246,6 +247,7 @@ export default function App() {
       style={{ "--reading-size": `${preferences.fontSize}px` } as CSSProperties}
     >
       {connected && <StorageShelf />}
+      {connected && <AccountPanel />}
       {studio ? (
         <Suspense
           fallback={

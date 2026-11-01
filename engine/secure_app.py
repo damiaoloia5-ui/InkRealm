@@ -67,7 +67,7 @@ def create_secure_app(directory, token, port):
         result.headers['Referrer-Policy']='no-referrer'
         return result
 
-    app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_methods=['GET','POST','PUT'],allow_headers=['Authorization','Content-Type'])
+    app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_methods=['GET','POST','PUT','DELETE'],allow_headers=['Authorization','Content-Type'])
 
     @app.exception_handler(VaultFailure)
     async def vault_error(_request,exc):return JSONResponse({'detail':str(exc)},409)

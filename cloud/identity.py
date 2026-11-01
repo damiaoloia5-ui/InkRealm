@@ -97,6 +97,13 @@ class Identity:
             if user:
                 self._mail_action(db, user, 'reset')
 
+    def resend_verification(self, email):
+        email = email_address(email)
+        self.limit('verify-mail:'+email, 3)
+        with self.store.transaction() as db:
+            user = db.execute('SELECT * FROM accounts WHERE email=? AND verified=0 AND disabled=0', (email,)).fetchone()
+            if user: self._mail_action(db, user, 'verify')
+
     def consume_action(self, token, purpose, password=None):
         if purpose not in ('verify','reset') or not isinstance(token,str) or len(token)>256:
             raise IdentityError('验证链接无效或已过期。')

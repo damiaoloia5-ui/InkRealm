@@ -8,7 +8,7 @@ from cloud.identity import Identity
 
 def main():
     parser=argparse.ArgumentParser(description='墨境云服务管理')
-    parser.add_argument('command',choices=['serve','bootstrap-admin','backup'])
+    parser.add_argument('command',choices=['serve','bootstrap-admin','backup','send-mail'])
     parser.add_argument('--host',default='127.0.0.1')
     parser.add_argument('--port',type=int,default=14800)
     args=parser.parse_args()
@@ -20,6 +20,9 @@ def main():
                     proxy_headers=True,forwarded_allow_ips='127.0.0.1')
     elif args.command=='backup':
         print(CloudStore(settings).backup().name)
+    elif args.command=='send-mail':
+        from cloud.mail import MailSettings, send_pending
+        print(send_pending(CloudStore(settings),MailSettings.from_environment()))
     else:
         email=input('管理员邮箱：').strip()
         password=getpass.getpass('管理员密码（至少 12 字符）：')

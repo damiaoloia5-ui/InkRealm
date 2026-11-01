@@ -122,6 +122,10 @@ def create_app(settings: Settings, *, clock=None):
     @app.exception_handler(StoreError)
     async def storage_error(_request,_exc):return JSONResponse({'detail':'服务资料暂时不可用，请稍后再试。'},503)
 
+    from sqlcipher3 import dbapi2 as sql
+    app.add_exception_handler(sql.Error, storage_error)
+    app.add_exception_handler(OSError, storage_error)
+
     @app.get('/health')
     def health():
         with store.transaction():pass
@@ -135,6 +139,11 @@ def create_app(settings: Settings, *, clock=None):
     @app.post('/v1/accounts/verify')
     def verify(payload:Action):
         identity.consume_action(payload.token,'verify');return {'verified':True}
+
+    @app.post('/v1/accounts/resend-verification',status_code=202)
+    def resend(payload:Email):
+        identity.resend_verification(payload.email)
+        return {'message':'若账号符合条件，将发送新的验证邮件。'}
 
     @app.post('/v1/accounts/login')
     def login(payload:Login):return identity.login(payload.email,payload.password)
@@ -164,6 +173,27 @@ def create_app(settings: Settings, *, clock=None):
             rows=db.execute('SELECT id,expires,revoked FROM sessions WHERE user_id=? ORDER BY expires DESC LIMIT 100',
                             (user['id'],)).fetchall()
             return {'items':[dict(row)|{'current':row['id']==current['id']} for row in rows]}
+
+    @app.post('/v1/me/logout')
+    def logout(authorization:str|None=Header(default=None)):
+        with store.transaction() as db:
+            user,session=identity.current(db,bearer(authorization))
+            db.execute('UPDATE sessions SET revoked=1 WHERE id=?',(session['id'],))
+            store.audit(db,user['id'],'session.revoked',session['id'])
+        return {'revoked':True}
+
+    @app.post('/v1/me/deletion')
+    def delete_account(payload:ConfirmPassword,authorization:str|None=Header(default=None)):
+        from cloud.erasure import write_record, purge
+        token=bearer(authorization);identity.limit('delete:'+token,5,300)
+        with store.transaction() as db:
+            user,_session=identity.current(db,token)
+            if not password_matches(payload.password,user['password_hash']):raise IdentityError('密码不正确。')
+            if json.loads(user['roles']):raise HTTPException(409,'管理账号请先完成职责交接并移除管理角色。')
+            # The durable tombstone is written before deleting rows. Restart replays it after a crash.
+            receipt=write_record(store,user['id'])
+            purge(db,user['id'])
+        return {'deleted':True,'receipt':receipt,'local_books_untouched':True}
 
     @app.delete('/v1/me/sessions/{session_id}')
     def revoke(session_id:str=PathParam(pattern=r'^[0-9a-f]{32}$'),authorization:str|None=Header(default=None)):
@@ -240,5 +270,6 @@ def create_app(settings: Settings, *, clock=None):
         return {'id':path.stem,'encrypted':True}
 
     app.mount('/admin',StaticFiles(directory=Path(__file__).resolve().parents[1]/'admin',html=True),name='admin')
+    app.mount('/account',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'account',html=True),name='account')
 
     return app

@@ -68,6 +68,9 @@ class CloudStore:
                 raise StoreError('云服务数据库版本不兼容，未改写。')
             self._verify(db)
 
+        from cloud.erasure import replay
+        replay(self)
+
     def _connect(self, path):
         safe_path(path)
         db = sql.connect(str(path), isolation_level=None, timeout=10)
@@ -153,6 +156,8 @@ class CloudStore:
                 target.execute('UPDATE sessions SET revoked=1')
                 target.execute('UPDATE actions SET used=1')
                 target.execute("UPDATE outbox SET state='cancelled'")
+                from cloud.erasure import copy_and_purge
+                copy_and_purge(self, destination, target)
                 target.commit()
             finally:
                 target.close()

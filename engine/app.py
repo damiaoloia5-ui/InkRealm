@@ -147,8 +147,10 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         return response
 
     app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
-                       allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Authorization', 'Content-Type'])
+                       allow_methods=['GET', 'POST', 'PUT', 'DELETE'], allow_headers=['Authorization', 'Content-Type'])
     app.include_router(workspace_router(directory, usage_policy, background_ticks))
+    from engine.cloud_bridge import cloud_router
+    app.include_router(cloud_router(directory))
 
     @app.exception_handler(SkillError)
     async def skill_error(_request, exc):
