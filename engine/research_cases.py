@@ -1,7 +1,7 @@
 """Source-bound case extraction and author-reviewed immutable knowledge releases."""
 import json
 from typing import Annotated
-from pydantic import Field
+from pydantic import Field, model_serializer
 from engine.memory_contract import Contract, Id, Text
 from engine.research_contract import Hash, Key, ResearchInput
 from engine.research_intake import ResearchIntake
@@ -19,10 +19,23 @@ class ResearchSelection(Contract):
     end: Annotated[int,Field(ge=1)]
 
 
+class OutlineReference(Contract):
+    job_id: Id
+    checkpoint_id: Id
+    node_ids: Annotated[list[Key],Field(min_length=1,max_length=8)]
+
+
 class CaseTask(Contract):
     snapshot_id: Hash
     question: Text
     ranges: Annotated[list[ResearchSelection],Field(min_length=1,max_length=8)]
+    outline_reference: OutlineReference | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible(self, handler):
+        result=handler(self)
+        if self.outline_reference is None:result.pop('outline_reference',None)
+        return result
 
 
 class AcceptCases(Contract):
@@ -51,7 +64,17 @@ class ResearchCases:
             text=texts.get(item.chapter_id)
             if not text or not 0<=item.start<item.end<=len(text.text):raise LibraryError('研究选区超出已取得章节。')
             excerpts.append({'chapter_id':item.chapter_id,'chapter_hash':digest(text.text),'start':item.start,'text':text.text[item.start:item.end]})
-        inputs=ResearchInput(snapshot_id=req.snapshot_id,question=req.question,excerpts=excerpts).model_dump()
+        outline_context=None
+        if req.outline_reference:
+            state,point=self._outline_reference(project_id,req.outline_reference)
+            if state['request']['snapshot_id']!=req.snapshot_id:raise LibraryError('所选拆解与研究正文不属于同一快照。')
+            nodes=[n for n in point['output']['nodes'] if n['id'] in req.outline_reference.node_ids]
+            for node in nodes:
+                for e in node['evidence']:
+                    if not any(r.chapter_id==e['chapter_id'] and r.start<=e['start']<e['end']<=r.end for r in req.ranges):
+                        raise LibraryError('研究选区须覆盖所选拆解项的全部原文依据。')
+            outline_context=canonical({'checkpoint_id':point['id'],'nodes':nodes,'boundary':'原作研究候选，不是本作事实；写法机制仍须原文核对与列出反例。'})
+        inputs=ResearchInput(snapshot_id=req.snapshot_id,question=req.question,excerpts=excerpts,outline_context=outline_context).model_dump()
         inputs['author_constraints']=[]
         context=self.registry.prepare('corpus_research',inputs);request=build_skill_request(self.registry,context,model)
         checked=ContextBudget.model_validate(budget);estimate=len(request.encoded.encode('utf-8'))
@@ -59,6 +82,16 @@ class ResearchCases:
         return SceneRunScope(canonical({'kind':'corpus_research_v1','project_id':project_id,'task_type':'corpus_research',
             'options':{'task':req.model_dump(),'model':model,'budget':checked.model_dump()},'inputs':inputs,
             'source_snapshot_id':manifest.snapshot_id,'estimated_input_tokens':estimate,'request_hash':request.fingerprint}))
+
+    def _outline_reference(self,project,reference):
+        from engine.source_outlines import SourceOutlines
+        service=SourceOutlines(self.intake.library,self.registry,self.runtime)
+        state=service.state(project,reference.job_id);point=service.checkpoint(project,reference.job_id,reference.checkpoint_id)
+        unit=next(t for t in state['tasks'] if t['id']==point['unit_id'])
+        if not unit['current'] or unit['checkpoint_id']!=point['id']:raise RevisionConflict('案例依赖的拆解已更新或待复查。')
+        if len(reference.node_ids)!=len(set(reference.node_ids)) or set(reference.node_ids)-{n['id'] for n in point['output']['nodes']}:
+            raise LibraryError('所选拆解项重复或不存在。')
+        return state,point
 
     def recheck(self,scope):
         r=scope.record
@@ -120,7 +153,8 @@ class ResearchCases:
             selected=[cases[key] for key in req.selected_ids]
             self.runtime._event(db,'research_case_release',req.request_id,{'project_id':project,'request':payload,
                 'snapshot_id':scope['options']['task']['snapshot_id'],'cases':selected,'content_hash':digest(canonical(selected)),
-                'call_id':req.call_id,'request_hash':scope['request_hash'],'semantic_status':'author_reviewed_not_effect_validated'})
+                'call_id':req.call_id,'request_hash':scope['request_hash'],'semantic_status':'author_reviewed_not_effect_validated',
+                **({'outline_reference':scope['options']['task']['outline_reference']} if scope['options']['task'].get('outline_reference') else {})})
         return {'id':req.request_id}
 
     def read(self,project,key):
@@ -133,6 +167,12 @@ class ResearchCases:
             if not reason:
                 try:self.intake._require_analysis(db,project,value['snapshot_id'])
                 except LibraryError as exc:reason=str(exc)
+            if not reason:
+                changed=self.intake.changed_chapters(db,project,value['snapshot_id'],{e['chapter_id'] for c in value['cases'] for e in c['evidence']})
+                if changed:reason='来源章文、章序或标题已更新，案例保留历史但须重新提炼核对：'+', '.join(sorted(changed))
+        if not reason and value.get('outline_reference'):
+            try:self._outline_reference(project,OutlineReference.model_validate(value['outline_reference']))
+            except LibraryError as exc:reason=str(exc)
         return {**value,'id':key,'active':reason is None,'inactive_reason':reason}
 
     def list(self,project,offset=0,limit=20):

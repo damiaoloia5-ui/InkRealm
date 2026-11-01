@@ -37,6 +37,14 @@ class SaveOutline(Contract):
     output: OutlineOutput
     note: Text
     confirmed: bool = False
+    reused_from: dict[str, str] | None = None
+
+
+class ReuseOutline(Contract):
+    request_id: Id
+    source_job_id: Id
+    plan_hash: Hash
+    confirmed: bool = False
 
 
 class OutlineStatus(Contract):
@@ -144,6 +152,7 @@ class SourceOutlines:
     def state(self, project, key):
         with self.runtime._transaction() as db:
             job = self._job(db, project, key)
+            changed_source = set(self.intake.changed_chapters(db, project, job['request']['snapshot_id'], job['request']['chapter_ids']))
             control = self._event(db, 'source_outline_control', key) or {'status': 'active', 'revision': 0}
             rows = db.execute("SELECT detail FROM lifecycle_events WHERE kind='source_outline_checkpoint' AND json_extract(detail,'$.job_id')=? ORDER BY sequence", (key,)).fetchall()
             calls = [dict(row) for row in db.execute("SELECT c.id,c.state,json_extract(e.detail,'$.basis.unit_id') AS unit_id,json_extract(e.detail,'$.basis.dependencies') AS dependencies FROM lifecycle_events e JOIN skill_calls c ON c.id=e.entity WHERE e.kind='workflow_scope' AND json_extract(e.detail,'$.kind')='source_outline_v2' AND json_extract(e.detail,'$.basis.job_id')=? ORDER BY e.sequence", (key,))]
@@ -157,19 +166,33 @@ class SourceOutlines:
         for task in job['tasks']:
             old = heads.get(task['id'])
             dependencies = {child: current[child]['id'] for child in task['dependencies'] if child in current}
-            valid = old and len(dependencies) == len(task['dependencies']) and old['dependencies'] == dependencies
+            source_stale = any(s['chapter_id'] in changed_source for s in task['scope'])
+            valid = old and not source_stale and len(dependencies) == len(task['dependencies']) and old['dependencies'] == dependencies and self._reuse_current(project, old)
             if valid: current[task['id']] = old
             tasks.append({**task, 'checkpoint_id': old['id'] if old else None, 'current': bool(valid),
-                'ready': not valid and len(dependencies) == len(task['dependencies'])})
+                'source_stale': source_stale, 'ready': not valid and not source_stale and len(dependencies) == len(task['dependencies'])})
         leaves = [t for t in tasks if t['stage'] == 'extract']
         for call in calls:
             dependencies = json.loads(call.pop('dependencies'))
             call['current'] = all(current.get(child, {}).get('id') == version for child, version in dependencies.items())
-        return {**job, **control, 'tasks': tasks, 'checkpoints': heads, 'history': history, 'calls': calls,
+        return {**job, **control, 'tasks': tasks, 'checkpoints': heads, 'history': history, 'calls': calls, 'changed_source_chapters': sorted(changed_source),
             'completed_units': len(current), 'total_units': len(tasks), 'processing_complete': len(current) == len(tasks),
             'processed_characters': sum(s['end'] - s['start'] for t in leaves if t['current'] for s in t['scope']),
             'selected_characters': sum(s['end'] - s['start'] for t in leaves for s in t['scope']),
             'quality_status': 'author_review_required', 'automatic_acceptance': False}
+
+    def _reuse_current(self, project, point):
+        reference = point['request'].get('reused_from')
+        if not reference: return True
+        with self.runtime._transaction() as db:
+            for _ in range(32):
+                original = self._event(db,'source_outline_checkpoint',reference['checkpoint_id'])
+                if not original or original['project_id'] != project or original['job_id'] != reference['job_id']: return False
+                latest = db.execute("SELECT entity FROM lifecycle_events WHERE kind='source_outline_checkpoint' AND json_extract(detail,'$.job_id')=? AND json_extract(detail,'$.unit_id')=? ORDER BY sequence DESC LIMIT 1", (original['job_id'],original['unit_id'])).fetchone()
+                if not latest or latest['entity'] != original['id']: return False
+                reference = original['request'].get('reused_from')
+                if not reference:return True
+        return False
 
     def control(self, project, key, request):
         req = OutlineStatus.model_validate(request)
@@ -191,6 +214,7 @@ class SourceOutlines:
         req = OutlineTask.model_validate(task); state = self.state(project, req.job_id)
         unit = next((t for t in state['tasks'] if t['id'] == req.unit_id), None)
         if unit is None: raise LibraryError('处理单元不属于此拆书任务。')
+        if unit['source_stale']: raise RevisionConflict('此范围的来源已有新版，请针对新快照建立增量任务；历史结果保留。')
         manifest, texts = self.intake.require_analysis(project, state['request']['snapshot_id'], remote=remote)
         prior, dependencies, spans = [], {}, []
         for child in unit['dependencies']:
@@ -266,6 +290,15 @@ class SourceOutlines:
                 return old
         basis = self.basis(project, {'job_id': key, 'unit_id': req.unit_id})
         validate_outline(req.output, basis['inputs']); origin = 'author'
+        if req.reused_from:
+            if req.call_id or set(req.reused_from) != {'job_id', 'checkpoint_id'}: raise LibraryError('复用来源字段无效。')
+            old = self.checkpoint(project, req.reused_from['job_id'], req.reused_from['checkpoint_id'])
+            plan = self.reuse_plan(project, key, req.reused_from['job_id'])
+            if req.unit_id not in plan['reusable_units'] or old['unit_id'] != req.unit_id or plan['reuse_candidates'][req.unit_id] != old['id']:
+                raise RevisionConflict('原片段、接缝或配置已变化，不可复用此检查点。')
+            original = old['output'] | {'snapshot_id': basis['inputs']['snapshot_id']}
+            if req.output.model_dump() != original: raise LibraryError('复用不能同时改写结论，请复用后另存纠正版。')
+            origin = 'reused_checkpoint'
         if req.call_id:
             scope, output = self.result(project, req.call_id)
             if scope['basis'] != basis: raise RevisionConflict('模型结果不属于当前处理单元及依赖。')
@@ -314,3 +347,54 @@ class SourceOutlines:
             raise LibraryError('历史检查点不属于本任务。')
         if digest(canonical(value['output'])) != value['output_hash']: raise LibraryError('检查点校验失败。')
         return value
+
+    def reuse_plan(self, project, target_id, source_id):
+        if target_id == source_id: raise LibraryError('请选择另一个旧任务作为增量来源。')
+        new = self.state(project, target_id); old = self.state(project, source_id)
+        if new['source_identity'] != old['source_identity']: raise LibraryError('不能跨不同来源作品复用拆解。')
+        current_manifest, _ = self.intake.require_analysis(project, new['request']['snapshot_id'])
+        previous_manifest, _ = self.intake.require_analysis(project, old['request']['snapshot_id'])
+        before = {c.chapter_id: c for c in previous_manifest.chapters}; after = {c.chapter_id: c for c in current_manifest.chapters}
+        same_config = new['skill_versions'] == old['skill_versions'] and all(new['request'][k] == old['request'][k] for k in ('model','budget','chunk_characters'))
+        previous_tasks = {t['id']: t for t in old['tasks']}
+        reusable = [t['id'] for t in new['tasks'] if t['stage'] == 'extract' and same_config
+            and previous_tasks.get(t['id'], {}).get('current')]
+        result = {'source_job_id': source_id, 'target_job_id': target_id, 'same_configuration': same_config,
+            'added_chapters': [k for k in after if k not in before],
+            'changed_chapters': [k for k in after if k in before and after[k].text_sha256 != before[k].text_sha256],
+            'reordered_or_renamed': [k for k in after if k in before and (after[k].ordinal,after[k].title)!=(before[k].ordinal,before[k].title)],
+            'removed_chapters': [k for k in before if k not in after] if current_manifest.catalog_complete else [],
+            'not_available_in_new_snapshot': [k for k in before if k not in after], 'reusable_units': reusable,
+            'reuse_candidates': {k: old['checkpoints'][k]['id'] for k in reusable},
+            'explanation': '只复用原文、章序标题、接缝和配置一致的逐段检查点；上层汇总重新核对。缺失目录不推断删章。'}
+        return result | {'plan_hash':digest(canonical(result))}
+
+    def reuse(self, project, key, request):
+        req = ReuseOutline.model_validate(request); payload = req.model_dump()
+        if not req.confirmed: raise LibraryError('请确认复用范围和需要重算的上层结果。')
+        with self.runtime._transaction() as db:
+            prior = self._event(db, 'source_outline_reuse', req.request_id)
+            if prior:
+                if (prior['project_id'], prior['job_id'], prior['request']) != (project,key,payload): raise RevisionConflict('复用请求标识冲突。')
+                return prior
+        plan = self.reuse_plan(project, key, req.source_job_id); saved = []
+        if plan['plan_hash'] != req.plan_hash: raise RevisionConflict('复用计划与预览不一致，请重新核对。')
+        current = self.state(project, key)
+        for unit in plan['reusable_units']:
+            point_id = digest(canonical([req.request_id,unit]))[:32]
+            old = self.checkpoint(project, req.source_job_id, plan['reuse_candidates'][unit])
+            existing = current['checkpoints'].get(unit)
+            if existing and existing['id'] != point_id: continue
+            value = self.save(project,key,{'request_id':point_id,'unit_id':unit,'expected_previous':None,
+                'output':old['output'] | {'snapshot_id':current['request']['snapshot_id']},
+                'note':'来源原文、章位接缝与配置一致，复用旧逐段检查点；上层待重算。','confirmed':True,
+                'reused_from':{'job_id':req.source_job_id,'checkpoint_id':old['id']}})
+            saved.append(value['id'])
+        result = {'project_id':project,'job_id':key,'request':payload,'saved_checkpoints':saved,'plan':plan}
+        with self.runtime._transaction() as db:
+            prior = self._event(db,'source_outline_reuse',req.request_id)
+            if prior:
+                if prior != result: raise RevisionConflict('复用过程有并发变化，请刷新。')
+                return prior
+            self.runtime._event(db,'source_outline_reuse',req.request_id,result)
+        return result

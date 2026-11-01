@@ -1,7 +1,8 @@
 """Proposed future narrative, never assertions about the accepted manuscript."""
 from typing import Annotated
 from pydantic import Field, model_validator, model_serializer
-from engine.memory_contract import Contract, Text
+from engine.memory_contract import Contract, Text, Id
+from engine.research_contract import ResearchContext
 
 NodeId=Annotated[str,Field(pattern=r'^[a-z][a-z0-9_-]{0,63}$')]
 Title=Annotated[str,Field(min_length=1,max_length=200)]
@@ -61,6 +62,14 @@ class LongformOutline(Contract):
     subplots: Annotated[list[SubplotOutline],Field(max_length=128)]
 
 
+class AdaptationNote(Contract):
+    release_id: Id
+    case_id: NodeId
+    mechanism_used: Text
+    original_change: Text
+    limitation: Text
+
+
 class PlanContent(Contract):
     title: Title
     audience: Text
@@ -71,12 +80,14 @@ class PlanContent(Contract):
     protected_constraints: Annotated[list[Text],Field(max_length=64)]
     unresolved: Annotated[list[Text],Field(max_length=64)]
     longform: LongformOutline | None = None
+    adaptation_notes: Annotated[list[AdaptationNote],Field(max_length=3)] | None = None
 
     @model_serializer(mode='wrap')
     def compatible_payload(self, handler):
         result=handler(self)
         # Existing immutable versions and frozen workflow hashes must retain their bytes.
         if self.longform is None: result.pop('longform',None)
+        if self.adaptation_notes is None: result.pop('adaptation_notes',None)
         return result
 
     @model_validator(mode='after')
@@ -137,12 +148,21 @@ class PlanningInput(Contract):
     seed: Text
     audience: Text
     current_plan: PlanContent | None = None
+    research: ResearchContext | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible(self, handler):
+        result = handler(self)
+        if self.research is None: result.pop('research', None)
+        return result
 
 
 def narrative_view(content):
     """The readable outline is derived from the same nodes, not a second editable copy."""
     data=PlanContent.model_validate(content)
     blocks=[data.title, '读者：'+data.audience]
+    for note in data.adaptation_notes or []:
+        blocks.append('原创借鉴说明\n机制：'+note.mechanism_used+'\n重新设计：'+note.original_change+'\n适用边界：'+note.limitation)
     for direction in data.directions:
         marker='（待作者选用）' if direction.id!=data.chosen_direction_id else '（规划中的方向）'
         blocks.append(direction.title+marker+'\n'+direction.premise+'\n读者承诺：'+direction.reader_promise+

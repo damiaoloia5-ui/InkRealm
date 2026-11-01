@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, uid, type StudioState } from "./studio";
 import StudioResearchSchedule from "./StudioResearchSchedule";
-import StudioResearchCases from "./StudioResearchCases";
+import StudioResearchCases, {
+  type ResearchSelection,
+} from "./StudioResearchCases";
 import StudioResearchAnalysis from "./StudioResearchAnalysis";
 import StudioHotspots from "./StudioHotspots";
 import StudioResearchFiles from "./StudioResearchFiles";
@@ -71,6 +73,8 @@ export default function StudioResearchPanel({
   const [busy, setBusy] = useState(false);
   const [fileLocked, setFileLocked] = useState(false);
   const [outlineLocked, setOutlineLocked] = useState(false);
+  const [outlineSelection, setOutlineSelection] =
+    useState<ResearchSelection | null>(null);
   const outlineBusy = useCallback(
     (value: boolean) => {
       setOutlineLocked(value);
@@ -488,6 +492,7 @@ export default function StudioResearchPanel({
         snapshot={selected}
         disabled={busy && !outlineLocked}
         onBusy={outlineBusy}
+        onPattern={setOutlineSelection}
       />
       <StudioHotspots
         base={studioBase(state.project)}
@@ -497,18 +502,27 @@ export default function StudioResearchPanel({
           onBusy(v);
         }}
       />
+      {outlineSelection && (
+        <p>
+          写法提炼已绑定拆书检查点。
+          <button disabled={busy} onClick={() => setOutlineSelection(null)}>
+            改用上方手选原文
+          </button>
+        </p>
+      )}
       <StudioResearchCases
         base={studioBase(state.project)}
         disabled={busy}
         selection={
-          selected && page
+          outlineSelection ??
+          (selected && page
             ? {
                 snapshot_id: selected.id,
                 chapter_id: page.chapter_id,
                 start: page.start,
                 end: page.end,
               }
-            : null
+            : null)
         }
         onBusy={(v) => {
           setBusy(v);

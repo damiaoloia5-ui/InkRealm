@@ -305,6 +305,13 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
             basis=PlanningInput.model_validate(planning_input)
             candidate=value.plan_candidate
             if candidate.audience!=basis.audience: raise OutputError('规划不能擅自更换目标读者。')
+            if basis.research:
+                expected={(basis.research.knowledge_release_id,c.id) for c in basis.research.cases}
+                notes=candidate.adaptation_notes or []
+                if len(notes)!=len(expected) or {(n.release_id,n.case_id) for n in notes}!=expected:
+                    raise OutputError('借鉴规划须逐项说明选定案例的机制、原创变化和局限。')
+            elif candidate.adaptation_notes != (basis.current_plan.adaptation_notes if basis.current_plan else None):
+                raise OutputError('没有选定研究依据时不能新增或更换借鉴来源。')
             chosen=basis.current_plan.chosen_direction_id if basis.current_plan else None
             if candidate.chosen_direction_id!=chosen: raise OutputError('模型不能替作者选定或更换方向。')
             if chosen is None and (candidate.arcs or candidate.chapters):

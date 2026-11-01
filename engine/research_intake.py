@@ -211,6 +211,16 @@ class ResearchIntake:
         self._project(project)
         with self.runtime._transaction() as db:return self._require_analysis(db,project,key,remote=remote,purpose=purpose)
 
+    def changed_chapters(self, db, project, key, chapters):
+        """Only a newer saved snapshot of the same identity can supersede evidence."""
+        old = self._row(db,project,key)['snapshot']['manifest']
+        rows = db.execute("SELECT entity FROM lifecycle_events WHERE kind='research_snapshot' AND json_extract(detail,'$.metadata.project_id')=? AND json_extract(detail,'$.snapshot.manifest.source_id')=? AND json_extract(detail,'$.snapshot.manifest.platform_id')=? AND json_extract(detail,'$.snapshot.manifest.book_id')=? ORDER BY sequence DESC LIMIT 1", (project,old['source_id'],old['platform_id'],old['book_id'])).fetchall()
+        if not rows or rows[0]['entity']==key:return []
+        new = self._row(db,project,rows[0]['entity'])['snapshot']['manifest']
+        before={c['chapter_id']:c for c in old['chapters']}; after={c['chapter_id']:c for c in new['chapters']}
+        return [chapter for chapter in chapters if (chapter in after and after[chapter]!=before.get(chapter))
+                or (chapter not in after and new['catalog_complete'])]
+
     def _require_analysis(self,db,project,key,*,remote=False,purpose='research'):
         if purpose not in ('research','longform_evaluation'):raise LibraryError('未知的资料处理用途。')
         row=self._row(db,project,key)

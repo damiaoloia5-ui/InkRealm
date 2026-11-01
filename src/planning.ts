@@ -58,6 +58,15 @@ export type PlanContent = {
   protected_constraints: string[];
   unresolved: string[];
   longform?: LongformOutline | null;
+  adaptation_notes?:
+    | {
+        release_id: string;
+        case_id: string;
+        mechanism_used: string;
+        original_change: string;
+        limitation: string;
+      }[]
+    | null;
 };
 export type PlanVersion = {
   id: string;

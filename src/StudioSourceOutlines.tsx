@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
 import { defaultBudget, uid } from "./studio";
 import { useCompositionGuard } from "./ime";
+import type { ResearchSelection } from "./StudioResearchCases";
 
 type Evidence = {
   chapter_id: string;
@@ -36,12 +37,24 @@ type Unit = {
   scope: { chapter_id: string; start: number; end: number }[];
 };
 type Point = { id: string; output: Output; origin: string };
+type ReusePlan = {
+  source_job_id: string;
+  target_job_id: string;
+  plan_hash: string;
+  reusable_units: string[];
+  added_chapters: string[];
+  changed_chapters: string[];
+  reordered_or_renamed: string[];
+  not_available_in_new_snapshot: string[];
+  explanation: string;
+};
 type Job = {
   id: string;
   status: string;
   revision: number;
   source_coverage: string;
   processing_complete: boolean;
+  changed_source_chapters: string[];
   processed_characters: number;
   selected_characters: number;
   completed_units: number;
@@ -96,6 +109,7 @@ export default function StudioSourceOutlines({
   snapshot,
   disabled,
   onBusy,
+  onPattern,
 }: {
   base: string;
   snapshot?: {
@@ -105,14 +119,18 @@ export default function StudioSourceOutlines({
   };
   disabled: boolean;
   onBusy: (v: boolean) => void;
+  onPattern: (value: ResearchSelection) => void;
 }) {
   const [jobs, setJobs] = useState<{ id: string; chapter_count: number }[]>([]);
   const [selected, setSelected] = useState("");
   const [job, setJob] = useState<Job>();
+  const [reuseSource, setReuseSource] = useState("");
+  const [reusePlan, setReusePlan] = useState<ReusePlan>();
   const [model, setModel] = useState("");
   const [models, setModels] = useState<Connection["models"]>([]);
   const [chapters, setChapters] = useState<string[]>([]);
   const [chunk, setChunk] = useState(3000);
+  const [inputBudget, setInputBudget] = useState(defaultBudget.input_tokens);
   const [calls, setCalls] = useState(3);
   const [consent, setConsent] = useState(false);
   const [profile, setProfile] = useState("");
@@ -226,6 +244,10 @@ export default function StudioSourceOutlines({
     for (let index = 0; index < calls && !stop.current; index++) {
       const next = current.tasks.find((t) => t.ready);
       if (!next) {
+        if (!current.processing_complete)
+          throw new Error(
+            "尚有失效或缺少依赖的单元，请核对新版来源或下层结果后继续；未将其计为完成。",
+          );
         setNotice("所选范围的分层处理已完成，结论仍须回读核对。");
         break;
       }
@@ -389,6 +411,21 @@ export default function StudioSourceOutlines({
         </label>
         <p>计算分块不会强制决定事件单元边界；缺章保持缺口。</p>
         <label>
+          单次输入预算
+          <select
+            value={inputBudget}
+            onChange={(e) => {
+              setInputBudget(Number(e.target.value));
+              setConsent(false);
+            }}
+          >
+            <option value={50000}>常规：五万输入预算</option>
+            <option value={100000}>
+              较大汇总：十万输入预算（需模型支持较长上下文）
+            </option>
+          </select>
+        </label>
+        <label>
           <input
             type="checkbox"
             checked={consent}
@@ -414,7 +451,11 @@ export default function StudioSourceOutlines({
                   .map((c) => c.chapter_id),
                 chunk_characters: chunk,
                 model,
-                budget: defaultBudget,
+                budget: {
+                  ...defaultBudget,
+                  input_tokens: inputBudget,
+                  window_tokens: inputBudget === 100000 ? 128000 : 64000,
+                },
                 confirmed: true,
               };
               const value = await api<{ id: string }>(
@@ -464,8 +505,91 @@ export default function StudioSourceOutlines({
             字符；检查点 {job.completed_units}/{job.total_units}。状态：
             {job.status}。结论待作者核实。
           </p>
+          {job.changed_source_chapters.length > 0 && (
+            <p role="alert">
+              来源已有新版：{job.changed_source_chapters.join("、")}
+              。旧结果保留回看；请打开新快照建立任务，再比较可复用片段。
+            </p>
+          )}
           <fieldset disabled={busy || disabled || dirty}>
             <legend>运行、暂停与恢复</legend>
+            <details>
+              <summary>从旧任务增量复用</summary>
+              <label>
+                同一来源作品的旧任务
+                <select
+                  value={reuseSource}
+                  onChange={(e) => {
+                    setReuseSource(e.target.value);
+                    setReusePlan(undefined);
+                  }}
+                >
+                  <option value="">选择旧任务</option>
+                  {jobs
+                    .filter((j) => j.id !== job.id)
+                    .map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.id.slice(0, 8)} · {j.chapter_count} 章
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                disabled={locked || !reuseSource}
+                onClick={() =>
+                  void act(async () => {
+                    setReusePlan(
+                      await api(
+                        base +
+                          `/source-outlines/${job.id}/reuse-plan/${reuseSource}`,
+                      ),
+                    );
+                  })
+                }
+              >
+                比较原文与复用范围
+              </button>
+              {reusePlan?.target_job_id === job.id &&
+                reusePlan.source_job_id === reuseSource && (
+                  <>
+                    <p>
+                      可复用 {reusePlan.reusable_units.length} 段；新增章{" "}
+                      {reusePlan.added_chapters.length}；改写章{" "}
+                      {reusePlan.changed_chapters.length}；重排／改名{" "}
+                      {reusePlan.reordered_or_renamed.length}；新快照未含{" "}
+                      {reusePlan.not_available_in_new_snapshot.length} 章。
+                    </p>
+                    <p>{reusePlan.explanation}</p>
+                    <button
+                      disabled={locked || !reusePlan.reusable_units.length}
+                      onClick={() =>
+                        void act(async () => {
+                          const body = {
+                            source_job_id: reuseSource,
+                            plan_hash: reusePlan.plan_hash,
+                            confirmed: true,
+                          };
+                          await api(
+                            base + `/source-outlines/${job.id}/reuse`,
+                            "POST",
+                            {
+                              ...body,
+                              request_id: requestId(
+                                JSON.stringify([job.id, body]),
+                              ),
+                            },
+                          );
+                          const fresh = await refresh(job.id);
+                          edit(fresh, unitId);
+                          setNotice("已保存复用记录；新段及上层汇总仍须处理。");
+                        })
+                      }
+                    >
+                      确认复用一致片段
+                    </button>
+                  </>
+                )}
+            </details>
             <label>
               本轮最多调用数
               <input
@@ -656,6 +780,53 @@ export default function StudioSourceOutlines({
             {!draft && <p>此单元尚无候选。先运行本单元所需的下层拆解。</p>}
             {draft?.nodes.map((node, index) => (
               <article key={node.id}>
+                <button
+                  disabled={
+                    locked ||
+                    dirty ||
+                    !job.tasks.find((t) => t.id === unitId)?.current
+                  }
+                  onClick={() =>
+                    void act(async () => {
+                      const ranges = new Map<
+                        string,
+                        { chapter_id: string; start: number; end: number }
+                      >();
+                      for (const e of node.evidence) {
+                        const old = ranges.get(e.chapter_id);
+                        ranges.set(e.chapter_id, {
+                          chapter_id: e.chapter_id,
+                          start: Math.min(old?.start ?? e.start, e.start),
+                          end: Math.max(old?.end ?? e.end, e.end),
+                        });
+                      }
+                      const values = [...ranges.values()];
+                      if (
+                        !values.length ||
+                        values.length > 8 ||
+                        values.some((r) => r.end - r.start > 20000)
+                      )
+                        throw new Error(
+                          "该项证据跨度超过单次案例研究上限，请选择更具体的下层场景。",
+                        );
+                      onPattern({
+                        snapshot_id: job.request.snapshot_id,
+                        ...values[0],
+                        ranges: values,
+                        outline_reference: {
+                          job_id: job.id,
+                          checkpoint_id: job.checkpoints[unitId].id,
+                          node_ids: [node.id],
+                        },
+                      });
+                      setNotice(
+                        "已把本项拆解及原文依据送入下方写法案例面板；请核对问题后授权提炼。",
+                      );
+                    })
+                  }
+                >
+                  从本项提炼可借鉴写法
+                </button>
                 <h4>
                   {kinds[node.kind] ?? node.kind} · {node.title}
                 </h4>

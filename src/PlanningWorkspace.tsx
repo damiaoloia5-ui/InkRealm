@@ -923,6 +923,40 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                   </button>
                   <section className="planning-sheet">
                     <div className="sheet-number">03 / 留住边界与疑问</div>
+                    {content.adaptation_notes?.map((note, index) => (
+                      <details key={`${note.release_id}:${note.case_id}`}>
+                        <summary>原创借鉴说明 · {note.case_id}</summary>
+                        <p>
+                          案例版本 {note.release_id}
+                          。这是外部写法参考，不是本作已发生的事实。
+                        </p>
+                        {(
+                          [
+                            ["mechanism_used", "借鉴的机制"],
+                            [
+                              "original_change",
+                              "本作重新设计的动机、选择与后果",
+                            ],
+                            ["limitation", "适用边界"],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <label key={key}>
+                            {label}
+                            <textarea
+                              value={note[key]}
+                              disabled={busy}
+                              maxLength={4000}
+                              onChange={(e) =>
+                                edit((p) => {
+                                  p.adaptation_notes![index][key] =
+                                    e.target.value;
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </details>
+                    ))}
                     <label>
                       不能丢的约定（一行一条）
                       <textarea

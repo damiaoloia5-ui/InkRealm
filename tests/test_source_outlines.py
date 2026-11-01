@@ -31,7 +31,7 @@ class SourceOutlineTests(unittest.TestCase):
         self.f = file_fixtures.ResearchFilesTests(); self.f.setUp(); self.addCleanup(self.f.doCleanups)
         self.lib, self.rt, self.p = self.f.lib, self.f.runtime, self.f.project
         self.registry = SkillRegistry(ROOT); self.service = SourceOutlines(self.lib, self.registry, self.rt)
-        self.snapshot = self.f.service.import_file(self.p, self.f.request(remote_processing_allowed=True))['id']
+        self.snapshot = self.f.service.import_file(self.p, self.f.request(remote_processing_allowed=True,source_key='outline-fixture'))['id']
         chapters = self.f.service.read(self.p, self.snapshot)['chapters']
         self.request = {'request_id': uid(), 'snapshot_id': self.snapshot, 'chapter_ids': [c['chapter_id'] for c in chapters],
             'chunk_characters': 500, 'model': 'fixture-model', 'budget': BUDGET, 'confirmed': True}

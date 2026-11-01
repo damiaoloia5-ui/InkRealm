@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
 import { defaultBudget, uid } from "./studio";
 
-type Selection = {
+export type ResearchSelection = {
   snapshot_id: string;
   chapter_id: string;
   start: number;
   end: number;
+  ranges?: { chapter_id: string; start: number; end: number }[];
+  outline_reference?: {
+    job_id: string;
+    checkpoint_id: string;
+    node_ids: string[];
+  };
 };
 type Case = {
   id: string;
@@ -54,7 +60,7 @@ export default function StudioResearchCases({
   onBusy,
 }: {
   base: string;
-  selection: Selection | null;
+  selection: ResearchSelection | null;
   disabled: boolean;
   onBusy: (v: boolean) => void;
 }) {
@@ -151,13 +157,16 @@ export default function StudioResearchCases({
       ? {
           snapshot_id: selection.snapshot_id,
           question,
-          ranges: [
+          ranges: selection.ranges ?? [
             {
               chapter_id: selection.chapter_id,
               start: selection.start,
               end: selection.end,
             },
           ],
+          ...(selection.outline_reference
+            ? { outline_reference: selection.outline_reference }
+            : {}),
         }
       : null,
   };

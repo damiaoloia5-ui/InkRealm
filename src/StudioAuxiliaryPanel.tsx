@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, stream, type Connection } from "./api";
+import StudioResearchChoice, {
+  type ResearchChoice,
+} from "./StudioResearchChoice";
 import LongformPhaseBinding, {
   type PhaseBinding,
 } from "./LongformPhaseBinding";
@@ -48,6 +51,7 @@ export default function StudioAuxiliaryPanel({
   const [models, setModels] = useState<Connection["models"]>([]);
   const [seed, setSeed] = useState("");
   const [audience, setAudience] = useState("");
+  const [research, setResearch] = useState<ResearchChoice | null>(null);
   const [profile, setProfile] = useState("");
   const [longformBinding, setLongformBinding] = useState<PhaseBinding>();
   useEffect(() => setLongformBinding(undefined), [base, kind]);
@@ -125,6 +129,14 @@ export default function StudioAuxiliaryPanel({
         </legend>
         {kind === "planning" ? (
           <>
+            <StudioResearchChoice
+              base={base}
+              value={research}
+              onChange={(value) => {
+                setResearch(value);
+                setPrepared(undefined);
+              }}
+            />
             <label>
               脑洞
               <textarea
@@ -249,6 +261,7 @@ export default function StudioAuxiliaryPanel({
                   `${base}/writing-rules`,
                 );
                 if (rules.current) fields.writing_rules_id = rules.current.id;
+                if (research) fields.research_choice = research;
               }
               if (kind === "memory" && chapter) {
                 const c = await api<ChapterState>(

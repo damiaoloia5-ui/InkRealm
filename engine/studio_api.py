@@ -52,7 +52,8 @@ from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.memory_explorer import MemoryExplorer, ExploreRequest
 from engine.foreshadowing import ForeshadowingStore, SaveForeshadowing
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource, ImportResearchFile
-from engine.source_outlines import SourceOutlines, CreateOutline, OutlineTask, SaveOutline, OutlineStatus
+from engine.source_outlines import SourceOutlines, CreateOutline, OutlineTask, SaveOutline, OutlineStatus, ReuseOutline
+from engine.research_contract import ResearchChoice
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
 from engine.longform_trials import LongformTrials, PhaseOutcome
 from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
@@ -108,6 +109,7 @@ class RunInput(Contract):
     writing_rules_id: Id | None = None
     research_task: CaseTask | None = None
     outline_task: OutlineTask | None = None
+    research_choice: ResearchChoice | None = None
     model: Annotated[str, Field(min_length=1, max_length=128)]
     scene: SceneRunRequest | None = None
     parent_call_id: Id | None = None
@@ -368,6 +370,14 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.get('/source-outlines/{job_id}/export')
     def outline_export(project_id: str, job_id: str):
         return SourceOutlines(library(), registry(), runtime()).export(project_id, job_id)
+
+    @router.get('/source-outlines/{job_id}/reuse-plan/{source_job_id}')
+    def outline_reuse_plan(project_id: str, job_id: str, source_job_id: str):
+        return SourceOutlines(library(), registry(), runtime()).reuse_plan(project_id, job_id, source_job_id)
+
+    @router.post('/source-outlines/{job_id}/reuse')
+    def outline_reuse(project_id: str, job_id: str, request: ReuseOutline):
+        return SourceOutlines(library(), registry(), runtime()).reuse(project_id, job_id, request.model_dump())
 
     @router.get('/research/snapshots')
     def research_list(project_id: str, offset: int = 0, limit: int = 50):
@@ -947,7 +957,8 @@ def studio_router(directory, library, policy, background_ticks=None):
             return service, service.prepare(project_id, book['branch_id'], stage=payload.stage, model=payload.model,
                 budget=payload.budget.model_dump(), seed=payload.seed, audience=payload.audience, chapter_id=payload.chapter_id,
                 version_id=payload.version_id, ranges=payload.ranges, existing_ids=payload.existing_ids,
-                writing_rules_id=payload.writing_rules_id)
+                writing_rules_id=payload.writing_rules_id,
+                research_choice=payload.research_choice.model_dump() if payload.research_choice else None)
         if payload.stage in ('refinement_review', 'refinement_revision', 'meaning_review'):
             if not payload.job_id: raise LibraryError('请先建立固定来源精修任务。')
             if payload.parent_call_id: owned_call(project_id, payload.parent_call_id)

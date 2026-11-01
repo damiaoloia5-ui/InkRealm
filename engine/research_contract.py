@@ -1,6 +1,6 @@
 """Bounded source observations, not source facts copied into an author's story."""
 from typing import Annotated, Literal
-from pydantic import Field, model_validator
+from pydantic import Field, model_validator, model_serializer
 from engine.memory_contract import Contract, Id, Text
 from engine.skill_registry import digest
 
@@ -20,6 +20,13 @@ class ResearchInput(Contract):
     question: Text
     excerpts: Annotated[list[ResearchExcerpt],Field(min_length=1,max_length=8)]
     coverage: Literal['selected_excerpts_only'] = 'selected_excerpts_only'
+    outline_context: Annotated[str, Field(max_length=24000)] | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible(self, handler):
+        result=handler(self)
+        if self.outline_context is None:result.pop('outline_context',None)
+        return result
 
     @model_validator(mode='after')
     def bounded(self):

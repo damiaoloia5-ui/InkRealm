@@ -9,26 +9,34 @@ from engine.skill_registry import canonical, digest
 from engine.skill_prompt import build_skill_request
 from engine.skill_execution import SkillExecution
 from engine.writing_rules import WritingRules, rule_constraints
+from engine.research_contract import ResearchChoice
+from engine.research_cases import ResearchCases
 
 
 class StudioAuxiliary:
     def __init__(self, library, registry, runtime):
         self.library, self.registry, self.runtime = library, registry, runtime
 
-    def prepare(self, project_id, branch_id, *, stage, model, budget, seed=None, audience=None, chapter_id=None, version_id=None, ranges=None, existing_ids=None, writing_rules_id=None):
+    def prepare(self, project_id, branch_id, *, stage, model, budget, seed=None, audience=None, chapter_id=None, version_id=None, ranges=None, existing_ids=None, writing_rules_id=None, research_choice=None):
         options = dict(stage=stage, model=model, budget=budget, seed=seed, audience=audience, chapter_id=chapter_id, version_id=version_id, ranges=ranges, existing_ids=existing_ids)
         if writing_rules_id is not None:options['writing_rules_id']=writing_rules_id
+        if research_choice is not None: options['research_choice'] = ResearchChoice.model_validate(research_choice).model_dump()
         writing_rules=None
         if stage == 'planning':
             basis = PlanStore(self.library).state(project_id, branch_id)
             inputs = PlanningInput.model_validate({'seed': seed, 'audience': audience, 'current_plan': basis['selected']['content'] if basis['selected'] else None}).model_dump()
             inputs['author_constraints'] = basis['selected']['content']['protected_constraints'] if basis['selected'] else []
+            if research_choice:
+                choice = ResearchChoice.model_validate(research_choice)
+                inputs['research'] = ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True) | {'selection_reason':choice.selection_reason}
+                inputs['author_constraints'] = [*inputs['author_constraints'], '借鉴仅限案例机制与适用条件；围绕作者自己的诉求、人物选择和后果重新设计，不照搬原作情节链，不把外部人物关系写为本作事实。']
             if writing_rules_id:
                 writing_rules=WritingRules(self.library,self.runtime).resolve(project_id,{'version_id':writing_rules_id,
                     'stage':'planning','chapter_position':1 if basis['manuscript_revision']==0 else None})
                 inputs['author_constraints']=[*inputs['author_constraints'],*rule_constraints(writing_rules)]
             task_type = 'story_planning'; extraction = None
         elif stage == 'memory':
+            if research_choice: raise LibraryError('外部研究案例不得作为本作事实提取输入。')
             extracted = MemoryExtractor(self.library).prepare(project_id, branch_id, chapter_id, version_id, ranges=ranges, existing_ids=existing_ids or []).record
             # Stable proposal identity across prepare/dispatch and lost-ACK retry.
             extracted.pop('proposal_id'); extracted['proposal_id'] = digest(canonical(extracted))[:32]
