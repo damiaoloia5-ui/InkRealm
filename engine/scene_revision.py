@@ -12,6 +12,7 @@ from engine.skill_execution import SkillExecution
 from engine.skill_outputs import SourceText, Evidence, check_evidence
 from engine.skill_prompt import build_skill_request
 from engine.skill_registry import SkillError, canonical, digest
+from engine.writing_rules import WritingRules, rule_constraints, opening_window
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ class SceneRevision:
         if scope.get('kind')!='scene_edit_run_v1': raise LibraryError('不是场景审查或修订运行。')
         parent = self._node(runtime,scope['parent_call_id'],depth+1)
         rebuilt = self._prepare(parent,scope['stage'],scope['model'],scope['budget_request'],
-                                scope['selected_issue_codes'],scope['added_protected_spans'])
+                                scope['selected_issue_codes'],scope['added_protected_spans'],runtime)
         if rebuilt.encoded!=canonical(scope): raise RevisionConflict('修订链的输入依据已变化。')
         context = self.registry.prepare(scope['task_type'],scope['skill_context']['inputs'])
         checked = [e['detail'] for e in receipt['events'] if e['kind']=='output_checked']
@@ -73,7 +74,7 @@ class SceneRevision:
         return {**parent,'text':text,'unresolved':unresolved,'round':scope['round'],'stage':scope['stage'],
                 'protected_spans':protected,'proposal':proposal,'call_id':call_id,'scope':scope}
 
-    def _prepare(self, parent, stage, model, raw_budget, selected, added_protected):
+    def _prepare(self, parent, stage, model, raw_budget, selected, added_protected, runtime=None):
         if stage not in ('review','revision'): raise LibraryError('未知场景编辑阶段。')
         if (stage=='review' and parent['stage'] not in ('draft','revision')) or (stage=='revision' and parent['stage']!='review'):
             raise LibraryError('须按初稿/修订稿 → 诊断 → 作者选问题 → 局部修订推进。')
@@ -107,6 +108,15 @@ class SceneRevision:
         common={'adjacent_context':reference.text,'author_constraints':basis['author_constraints'],
                 'evidence_sources':sources,'protected_spans':protected,'unresolved':parent['unresolved'],
                 'voice_constraints':basis.get('voice_constraints',[]),'continuity_hints':backcheck['model_hints']}
+        if root.get('writing_rules_snapshot'):
+            if runtime is None:raise LibraryError('诊断作品规则需要原运行资料库。')
+            rules=WritingRules(self.scenes.library,runtime).resolve(root['project_id'],{
+                'version_id':root['writing_rules_snapshot']['version_id'],'stage':stage,
+                'chapter_position':root['plan_reference']['chapter']['position']})
+            common['author_constraints']=[*root['base_author_constraints'],*rule_constraints(rules)]
+            common['writing_rules_snapshot']=rules
+            if any(r['key']=='urban_opening' for r in rules['included']):
+                common['opening_check_range']=opening_window(source.text)
         issues=[]
         if stage=='review':
             task='review'
@@ -137,7 +147,7 @@ class SceneRevision:
         parent=self._node(runtime,parent_call_id)
         scope=self._prepare(parent,stage,model,budget,
                             [] if selected_issue_codes is None else selected_issue_codes,
-                            [] if protected_spans is None else protected_spans)
+                            [] if protected_spans is None else protected_spans,runtime)
         self.recheck(runtime,scope)
         return scope
 
@@ -145,7 +155,7 @@ class SceneRevision:
         record=scope.record
         parent=self._node(runtime,record['parent_call_id'])
         current=self._prepare(parent,record['stage'],record['model'],record['budget_request'],
-                              record['selected_issue_codes'],record['added_protected_spans'])
+                              record['selected_issue_codes'],record['added_protected_spans'],runtime)
         if current.encoded!=scope.encoded: raise RevisionConflict('编辑候选依据已变化。')
         return True
 

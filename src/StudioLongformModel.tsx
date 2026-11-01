@@ -110,6 +110,7 @@ export default function StudioLongformModel({
     key: string;
     scope_hash: string;
     estimated: number;
+    rulesId?: string;
   }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -520,14 +521,24 @@ export default function StudioLongformModel({
           }
           onClick={() =>
             void act(async () => {
+              const rules =
+                stage === "batch_review" && textType === "novel"
+                  ? await api<{ current: { id: string } | null }>(
+                      `${base}/writing-rules`,
+                    )
+                  : null;
               const r = await api<{
                 scope_hash: string;
                 scope: { estimated_input_tokens: number };
-              }>(base + "/runs/prepare", "POST", body);
+              }>(base + "/runs/prepare", "POST", {
+                ...body,
+                writing_rules_id: rules?.current?.id,
+              });
               setPrepared({
                 key: bodyKey,
                 scope_hash: r.scope_hash,
                 estimated: r.scope.estimated_input_tokens,
+                rulesId: rules?.current?.id,
               });
               runKey.current = uid();
             })
@@ -558,6 +569,7 @@ export default function StudioLongformModel({
                   },
                   {
                     ...body,
+                    writing_rules_id: prepared.rulesId,
                     scope_hash: prepared.scope_hash,
                     profile_id: profile,
                     request_key: runKey.current,

@@ -18,6 +18,7 @@ from engine.story_memory import MemoryStore
 from engine.preferences import PreferenceStore
 from engine.research_contract import ResearchChoice
 from engine.hotspots import HotspotChoice, Hotspots
+from engine.writing_rules import WritingRules, rule_constraints
 
 
 class SceneRunRequest(Contract):
@@ -33,6 +34,7 @@ class SceneRunRequest(Contract):
     preferences_enabled: bool = True
     research: ResearchChoice | None = None
     hotspots: HotspotChoice | None = None
+    writing_rules_id: Id | None = None
 
     @model_validator(mode='after')
     def mode(self):
@@ -46,6 +48,7 @@ class SceneRunRequest(Contract):
         if self.preferences_enabled:excluded.add('preferences_enabled')
         if self.research is None:excluded.add('research')
         if self.hotspots is None:excluded.add('hotspots')
+        if self.writing_rules_id is None:excluded.add('writing_rules_id')
         return self.model_dump(exclude=excluded)
 
 
@@ -128,6 +131,13 @@ class SceneRunner:
         preference_rules=(["以下写作偏好不能覆盖已确认事实和人物认知。"] if applied_preferences else [])
         preference_rules += [item['payload']['rule_text'] for item in applied_preferences]
         constraints = list(dict.fromkeys([*reference['protected_constraints'],*material['author_constraints'],*preference_rules]))
+        base_constraints = list(constraints)
+        writing_rules = None
+        if request.writing_rules_id:
+            if self.runtime is None:raise LibraryError('使用作品规则需要原运行资料库。')
+            writing_rules = WritingRules(self.library,self.runtime).resolve(project_id,{
+                'version_id':request.writing_rules_id,'stage':'draft','chapter_position':reference['chapter']['position']})
+            constraints = list(dict.fromkeys([*constraints,*rule_constraints(writing_rules)]))
         inputs = SceneDraftInput.model_validate({'plan_version_id':reference['version_id'],
             'chapter':reference['chapter'],'direction':reference['direction'],'context_hash':digest(canonical(material)),
             'context_material':material,'scene_intent':request.scene_intent,'target_characters':request.target_characters}).model_dump()
@@ -157,6 +167,9 @@ class SceneRunner:
             'budget':{**budget.model_dump(),'estimated_input_tokens':estimate,'estimator':'utf8_bytes_v1',
                 'provider_tokenizer_verified':False,'provider_output_cap_enforced':False},
             'acceptance_allowed':False,'source_manifest_visibility':'author_only'}
+        if writing_rules is not None:
+            record['writing_rules_snapshot']=writing_rules
+            record['base_author_constraints']=base_constraints
         encoded = canonical(record)
         if len(encoded.encode('utf-8')) > 2_000_000: raise LibraryError('运行快照超过本地记录上限。')
         return SceneRunScope(encoded)

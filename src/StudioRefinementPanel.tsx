@@ -731,10 +731,19 @@ export default function StudioRefinementPanel({
           }
           onClick={() =>
             void act(async () => {
+              const rules =
+                stage === "refinement_review" && textType === "novel"
+                  ? await api<{ current: { id: string } | null }>(
+                      `${base}/writing-rules`,
+                    )
+                  : null;
               const body = {
                 stage,
                 model,
                 job_id: job,
+                ...(rules?.current
+                  ? { writing_rules_id: rules.current.id }
+                  : {}),
                 budget: defaultBudget,
                 parent_call_id: stage === "refinement_review" ? null : parent,
                 selected_issue_codes:

@@ -150,6 +150,14 @@ class RefinementTests(unittest.TestCase):
         replay = MemoryReplay(self.lib).run(self.project, branch, epoch=epoch)
         MemoryRelease(self.lib).publish(self.project, branch, {'request_id': uid(), 'epoch': epoch, 'replay_hash': replay['replay_hash'], 'author_note': '合成测试发布'}, author_confirmed=True)
         rows = self.runtime.versions()
+        from engine.writing_rules import WritingRules
+        rules = WritingRules(self.lib, self.runtime)
+        saved_rules = rules.save(self.project, {'request_id': uid(), 'expected_revision': 0,
+            'profile': {'genre': '都市高武', 'urban_opening': True}})
+        ruled = self.prepare(writing_rules_id=saved_rules['id'])
+        self.assertEqual(ruled.record['inputs']['opening_check_range']['count'], len(self.text))
+        rules.save(self.project, {'request_id': uid(), 'expected_revision': 1, 'profile': {'genre': '悬疑'}})
+        self.service.recheck(ruled)
         self.profile = self.runtime.authorize(self.registry, project_id=self.project, task_types=['review', 'local_revision', 'meaning_review'], models=['fixture-model'],
             skill_keys=[r['key'] for r in rows if r['skill_id'] in ('narrative-review', 'local-revision', 'meaning-preservation-review')], max_calls=6, max_input_tokens=1000000, confirmed=True)
         revision = self.revision(); saved = self.service.save(self.project, revision, candidate_id=uid(), selected_patches=[0]); meaning = self.meaning(revision, [0])

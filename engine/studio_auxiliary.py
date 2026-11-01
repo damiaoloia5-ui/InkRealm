@@ -8,18 +8,25 @@ from engine.context_builder import ContextBudget, ContextBlocked
 from engine.skill_registry import canonical, digest
 from engine.skill_prompt import build_skill_request
 from engine.skill_execution import SkillExecution
+from engine.writing_rules import WritingRules, rule_constraints
 
 
 class StudioAuxiliary:
     def __init__(self, library, registry, runtime):
         self.library, self.registry, self.runtime = library, registry, runtime
 
-    def prepare(self, project_id, branch_id, *, stage, model, budget, seed=None, audience=None, chapter_id=None, version_id=None, ranges=None, existing_ids=None):
+    def prepare(self, project_id, branch_id, *, stage, model, budget, seed=None, audience=None, chapter_id=None, version_id=None, ranges=None, existing_ids=None, writing_rules_id=None):
         options = dict(stage=stage, model=model, budget=budget, seed=seed, audience=audience, chapter_id=chapter_id, version_id=version_id, ranges=ranges, existing_ids=existing_ids)
+        if writing_rules_id is not None:options['writing_rules_id']=writing_rules_id
+        writing_rules=None
         if stage == 'planning':
             basis = PlanStore(self.library).state(project_id, branch_id)
             inputs = PlanningInput.model_validate({'seed': seed, 'audience': audience, 'current_plan': basis['selected']['content'] if basis['selected'] else None}).model_dump()
             inputs['author_constraints'] = basis['selected']['content']['protected_constraints'] if basis['selected'] else []
+            if writing_rules_id:
+                writing_rules=WritingRules(self.library,self.runtime).resolve(project_id,{'version_id':writing_rules_id,
+                    'stage':'planning','chapter_position':1 if basis['manuscript_revision']==0 else None})
+                inputs['author_constraints']=[*inputs['author_constraints'],*rule_constraints(writing_rules)]
             task_type = 'story_planning'; extraction = None
         elif stage == 'memory':
             extracted = MemoryExtractor(self.library).prepare(project_id, branch_id, chapter_id, version_id, ranges=ranges, existing_ids=existing_ids or []).record
@@ -31,9 +38,11 @@ class StudioAuxiliary:
         context = self.registry.prepare(task_type, inputs); request = build_skill_request(self.registry, context, model)
         checked = ContextBudget.model_validate(budget); estimate = len(request.encoded.encode('utf-8'))
         if estimate > checked.input_tokens: raise ContextBlocked('full_request_budget_exceeded', {'estimated_input_tokens': estimate, 'input_limit': checked.input_tokens})
-        return SceneRunScope(canonical({'kind': 'studio_auxiliary_v1', 'project_id': project_id, 'branch_id': branch_id,
+        record={'kind': 'studio_auxiliary_v1', 'project_id': project_id, 'branch_id': branch_id,
             'options': options, 'basis': basis, 'inputs': inputs, 'task_type': task_type, 'estimated_input_tokens': estimate,
-            'request_hash': request.fingerprint, 'extraction': extraction.encoded if extraction else None}))
+            'request_hash': request.fingerprint, 'extraction': extraction.encoded if extraction else None}
+        if writing_rules is not None:record['writing_rules_snapshot']=writing_rules
+        return SceneRunScope(canonical(record))
 
     def recheck(self, scope):
         r = scope.record

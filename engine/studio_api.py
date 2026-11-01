@@ -104,6 +104,7 @@ class Authorize(Contract):
 class RunInput(Contract):
     stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review', 'research', 'book_copy']
     copy_task: CopyTask | None = None
+    writing_rules_id: Id | None = None
     research_task: CaseTask | None = None
     model: Annotated[str, Field(min_length=1, max_length=128)]
     scene: SceneRunRequest | None = None
@@ -890,12 +891,14 @@ def studio_router(directory, library, policy, background_ticks=None):
             service=LongformRefinement(library(),reg,rt,payload.batch_id,payload.context_request)
             return service,service.prepare(project_id,payload.block_id,stage=payload.stage.removeprefix('batch_'),
                 model=payload.model,budget=payload.budget.model_dump(),parent_call_id=payload.parent_call_id,
-                selected_issue_codes=payload.selected_issue_codes,selected_patches=payload.selected_patches)
+                selected_issue_codes=payload.selected_issue_codes,selected_patches=payload.selected_patches,
+                writing_rules_id=payload.writing_rules_id)
         if payload.stage in ('planning', 'memory'):
             service = StudioAuxiliary(library(), reg, rt)
             return service, service.prepare(project_id, book['branch_id'], stage=payload.stage, model=payload.model,
                 budget=payload.budget.model_dump(), seed=payload.seed, audience=payload.audience, chapter_id=payload.chapter_id,
-                version_id=payload.version_id, ranges=payload.ranges, existing_ids=payload.existing_ids)
+                version_id=payload.version_id, ranges=payload.ranges, existing_ids=payload.existing_ids,
+                writing_rules_id=payload.writing_rules_id)
         if payload.stage in ('refinement_review', 'refinement_revision', 'meaning_review'):
             if not payload.job_id: raise LibraryError('请先建立固定来源精修任务。')
             if payload.parent_call_id: owned_call(project_id, payload.parent_call_id)
@@ -903,7 +906,8 @@ def studio_router(directory, library, policy, background_ticks=None):
             stage = {'refinement_review': 'review', 'refinement_revision': 'revision', 'meaning_review': 'meaning_review'}[payload.stage]
             return service, service.prepare(project_id, payload.job_id, stage=stage, model=payload.model,
                 budget=payload.budget.model_dump(), parent_call_id=payload.parent_call_id,
-                selected_issue_codes=payload.selected_issue_codes, selected_patches=payload.selected_patches)
+                selected_issue_codes=payload.selected_issue_codes, selected_patches=payload.selected_patches,
+                writing_rules_id=payload.writing_rules_id)
         if payload.stage in ('draft', 'voice'):
             if payload.scene is None: raise LibraryError('请先选择章纲与场景依据。')
             scenes = SceneRunner(library(), reg, rt)

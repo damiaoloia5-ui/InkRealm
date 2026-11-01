@@ -12,6 +12,7 @@ from engine.skill_execution import SkillExecution
 from engine.skill_outputs import SourceText
 from engine.skill_prompt import build_skill_request
 from engine.skill_registry import canonical, digest
+from engine.writing_rules import WritingRules, rule_constraints, opening_window
 
 
 def source_record(source):
@@ -73,7 +74,7 @@ class RefinementWorkflow:
         return {'selected_patches': sorted(selected_patches), 'preview': text, 'content_hash': digest(text),
                 'signals': meaning_signals(original, text), 'unresolved': proposal['output']['revision_candidate']['unresolved_issues']}
 
-    def prepare(self, project_id, job_id, *, stage, model, budget, parent_call_id=None, selected_issue_codes=None, selected_patches=None):
+    def prepare(self, project_id, job_id, *, stage, model, budget, parent_call_id=None, selected_issue_codes=None, selected_patches=None, writing_rules_id=None):
         if stage not in ('review', 'revision', 'meaning_review'): raise LibraryError('不支持的精修阶段。')
         basis = self.basis(project_id, job_id); task = basis['task']
         if stage != 'review' and task['mode'] in ('diagnose', 'suggest_only', 'structure_plan'): raise LibraryError('此任务仅诊断或建议，不允许直接修订。')
@@ -84,6 +85,10 @@ class RefinementWorkflow:
         sources = [source_record(source),*basis.get('context_sources',[])]; accepted = []; selection = None
         if stage != 'review':
             parent, proposal = self.node(parent_call_id)
+            pinned = parent['inputs'].get('writing_rules_snapshot', {}).get('version_id')
+            if writing_rules_id and writing_rules_id != pinned:
+                raise LibraryError('修订必须沿用初次诊断的规则版本。')
+            writing_rules_id = pinned
             if parent['basis'] != basis or parent['stage'] != ('review' if stage == 'revision' else 'revision'):
                 raise LibraryError('精修父调用阶段或固定来源不匹配。')
             if stage == 'revision':
@@ -103,6 +108,21 @@ class RefinementWorkflow:
                   'protected_spans': protected, 'evidence_sources': sorted(sources, key=lambda s: s['source_id']),
                   'scope': task['scope'], 'mode': task['mode'], 'claim_map': basis.get('claim_map',[]),
                   'adjacent_context': basis.get('adjacent_context',''), 'voice_constraints': [], 'unresolved': []}
+        if writing_rules_id:
+            if task['text_type'] != 'novel': raise LibraryError('作品规则只用于小说精修。')
+            position = None
+            # A batch block is not the whole opening chapter. Do not apply an opening
+            # rule to an arbitrary middle block as though it started at character zero.
+            if not basis.get('batch_id') and basis['source'].get('chapter_id'):
+                position = next(c['position'] for c in self.library.list_chapters(project_id)
+                                if c['id'] == basis['source']['chapter_id'])
+            rules = WritingRules(self.library, self.runtime).resolve(project_id, {
+                'version_id': writing_rules_id, 'stage': 'review' if stage == 'meaning_review' else stage,
+                'chapter_position': position})
+            inputs['writing_rules_snapshot'] = rules
+            inputs['author_constraints'] = [*task['goals'], *rule_constraints(rules)]
+            if any(r['key'] == 'urban_opening' for r in rules['included']):
+                inputs['opening_check_range'] = opening_window(source.text)
         if stage == 'review': inputs.update(document_version=source.version_id, document_hash=source.sha256, full_scene=source.text)
         elif stage == 'revision': inputs.update(base_hash=source.sha256, source_text=source.text, accepted_issues=accepted)
         else: inputs.update(before_text=source.text, after_text=after.text, before_hash=source.sha256, after_hash=after.sha256)
@@ -118,7 +138,9 @@ class RefinementWorkflow:
 
     def recheck(self, scope):
         r = scope.record
-        current = self.prepare(r['basis']['project_id'], r['basis']['job_id'], **{key: r[key] for key in ('stage', 'model', 'budget', 'parent_call_id', 'selected_issue_codes', 'selected_patches')})
+        current = self.prepare(r['basis']['project_id'], r['basis']['job_id'],
+            writing_rules_id=r['inputs'].get('writing_rules_snapshot', {}).get('version_id'),
+            **{key: r[key] for key in ('stage', 'model', 'budget', 'parent_call_id', 'selected_issue_codes', 'selected_patches')})
         if current.encoded != scope.encoded: raise RevisionConflict('精修依据已变化。')
 
     def execution(self, scope, runtime, policy, adapter, *, profile_id, request_key):

@@ -244,6 +244,12 @@ export default function StudioAuxiliaryPanel({
           onClick={() =>
             void act(async () => {
               let fields: Record<string, unknown> = { seed, audience };
+              if (kind === "planning") {
+                const rules = await api<{ current: { id: string } | null }>(
+                  `${base}/writing-rules`,
+                );
+                if (rules.current) fields.writing_rules_id = rules.current.id;
+              }
               if (kind === "memory" && chapter) {
                 const c = await api<ChapterState>(
                   `${base}/chapters/${chapter.id}`,

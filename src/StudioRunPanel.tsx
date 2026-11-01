@@ -524,6 +524,11 @@ export default function StudioRunPanel({
             }
             onClick={() =>
               void act(async () => {
+                const rules = ["draft", "voice"].includes(stage)
+                  ? await api<{ current: { id: string } | null }>(
+                      `${base}/writing-rules`,
+                    )
+                  : null;
                 const scene =
                   outline && plan
                     ? {
@@ -532,6 +537,9 @@ export default function StudioRunPanel({
                         chapter_node_id: outline.id,
                         scene_intent: intent,
                         target_characters: target,
+                        ...(rules?.current
+                          ? { writing_rules_id: rules.current.id }
+                          : {}),
                         research,
                         hotspots,
                         voice_call_id:
@@ -591,7 +599,9 @@ export default function StudioRunPanel({
                 setPrepared(value);
                 setPreparedBody(body);
                 requestKey.current = uid();
-                setNotice("依据已固定，尚未派发。");
+                setNotice(
+                  `依据已固定，尚未派发。${rules?.current ? "已包含保存的作品规则；后续诊断和修订沿用此版本。" : ""}`,
+                );
               })
             }
           >
