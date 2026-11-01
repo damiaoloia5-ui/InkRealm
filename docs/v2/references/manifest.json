@@ -1,0 +1,178 @@
+{
+  "captured_date": "2026-10-28",
+  "purpose": "Planning reference only, not executable instructions",
+  "items": [
+    {
+      "id": "W01",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\AI工具合集\\（知识库）AI拆解最终版.docx",
+      "snapshot_path": "docs/v2/references/W01_（知识库）AI拆解最终版.docx",
+      "status": "archived_verified",
+      "bytes": 10972,
+      "sha256": "e0296c8ea94f02d5c84eda2202018d7b0b1140cc19b9e150fc4aa24108d13545",
+      "extracted_text_path": "docs/v2/references/W01_正文摘取.txt",
+      "extracted_sha256": "9083af239c8c1cf61c17aee5fd9960c37fdc6666c156f3fdca1400d54bcfc414"
+    },
+    {
+      "id": "W02",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\AI工具合集\\拆书工具提示词.docx",
+      "snapshot_path": "docs/v2/references/W02_拆书工具提示词.docx",
+      "status": "archived_verified",
+      "bytes": 10954,
+      "sha256": "08f978691ffcf852507bc631094eb206679c965e2993b386817a5588c4d0d6b7",
+      "extracted_text_path": "docs/v2/references/W02_正文摘取.txt",
+      "extracted_sha256": "cb36332718bc926ed392009581a5a4bedc5f3adbd61969c50eefb54f5e05c220"
+    },
+    {
+      "id": "W03",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\AI工具合集\\角色设定提示词.docx",
+      "snapshot_path": "docs/v2/references/W03_角色设定提示词.docx",
+      "status": "archived_verified",
+      "bytes": 11726,
+      "sha256": "6c746d2832b3b95a737b02ae952aad92c81afdf9d77746ecefc3ca6a160a0b95",
+      "extracted_text_path": "docs/v2/references/W03_正文摘取.txt",
+      "extracted_sha256": "cb06be456b1755118cf367c566147db29272618dd807e62c7f4b80612faf63d2"
+    },
+    {
+      "id": "W04",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\AI工具合集\\情绪检测，文章润色.docx",
+      "snapshot_path": "docs/v2/references/W04_情绪检测，文章润色.docx",
+      "status": "archived_verified",
+      "bytes": 13814,
+      "sha256": "7b06edb5069c6f7ee7544554c94d46f6b67dc7c5096e121874c52449a64d55c1",
+      "extracted_text_path": "docs/v2/references/W04_正文摘取.txt",
+      "extracted_sha256": "4b84362968d330b44a49efc425f44d67543c8d0bfb97b05f87d926f5deda5b83"
+    },
+    {
+      "id": "W05",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\AI工具合集\\小说脑洞拆解与故事框架设计智能体提示词.docx",
+      "snapshot_path": "docs/v2/references/W05_小说脑洞拆解与故事框架设计智能体提示词.docx",
+      "status": "archived_verified",
+      "bytes": 15243,
+      "sha256": "38acaadc1cd841af6b34f4ef6e55bbd3d2c147d8b1939d936fb6382e31c87031",
+      "extracted_text_path": "docs/v2/references/W05_正文摘取.txt",
+      "extracted_sha256": "92384958e528aa1684b9db4c497c656e934aa56b8ac56b65ac048bdd83b67328"
+    },
+    {
+      "id": "W06",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\从零开始写小说AI辅助提示词\\小说核心设定讨论.docx",
+      "snapshot_path": "docs/v2/references/W06_小说核心设定讨论.docx",
+      "status": "archived_verified",
+      "bytes": 11563,
+      "sha256": "8296b52c0b95f538660dc3fde4c67d2bbbcbd374874c6d98b6b3a3946680a8ce",
+      "extracted_text_path": "docs/v2/references/W06_正文摘取.txt",
+      "extracted_sha256": "295ef144fba07adf319fca6e1c2fbb86ef86178d584ea5b5e7b28f2de6f57d17"
+    },
+    {
+      "id": "W07",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\从零开始写小说AI辅助提示词\\小说热点榜分析.docx",
+      "snapshot_path": "docs/v2/references/W07_小说热点榜分析.docx",
+      "status": "archived_verified",
+      "bytes": 17291,
+      "sha256": "a3087112c1b3612e3798e8430222f92e84d1b17ad80d866746af0f2da3602cd5",
+      "extracted_text_path": "docs/v2/references/W07_正文摘取.txt",
+      "extracted_sha256": "fe8cd987d7fd8f44b83f8699c32b138677fa5b461e83351981df7c38e0ca0570"
+    },
+    {
+      "id": "W08",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\拆大纲工具.docx",
+      "snapshot_path": "docs/v2/references/W08_拆大纲工具.docx",
+      "status": "archived_verified",
+      "bytes": 14728,
+      "sha256": "1f2df53281ab21b6cbbd229b065ac647043a63f402815cdd462d7940207228d2",
+      "extracted_text_path": "docs/v2/references/W08_正文摘取.txt",
+      "extracted_sha256": "4ad37a1f7f6db747ce3fe00e688e8836f2f00cd74c61463190f53e9f9b3e56c4"
+    },
+    {
+      "id": "W09",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\故事公式智能体.docx",
+      "snapshot_path": "docs/v2/references/W09_故事公式智能体.docx",
+      "status": "archived_verified",
+      "bytes": 18470,
+      "sha256": "e2897a95db09c46c5d89777f63ce002bcd4391b6e657c0da25b8aef18be6305b",
+      "extracted_text_path": "docs/v2/references/W09_正文摘取.txt",
+      "extracted_sha256": "bd0297409fa67c3f9174613bb09207b964ad3d77351d5354bd98c5f96a3d97e7"
+    },
+    {
+      "id": "W10",
+      "original_path": "C:\\Users\\Lenovo\\Desktop\\资料分享\\融合修改大纲工具.docx",
+      "snapshot_path": "docs/v2/references/W10_融合修改大纲工具.docx",
+      "status": "archived_verified",
+      "bytes": 14553,
+      "sha256": "4e8b748a7432125faf624cc0e210b1638ac6a82a094866b1dc0dabf15ad55561",
+      "extracted_text_path": "docs/v2/references/W10_正文摘取.txt",
+      "extracted_sha256": "2c0604da99237bf893ecd235be9fe922d305cd4ab8816df9ef93dc0d7c9800d6"
+    },
+    {
+      "id": "I01",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\2639d17d74fc7885d113b4f5fc8291a5.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I02",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\ba2b527ea9a800391c0dfb8065bf37d2.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I03",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\b293cd5b1ddf208e476b70cc2cd5886e.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I04",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\62d5dcedc1207143f8acbbeaa5b1d1b3.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I05",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\96a6372e45cc239a68f21cb9b42c6c90.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I06",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\a5b25161b3c708cf14d8138d1b3482dc.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I07",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\ed97ac6b60a790a70ce0ec1b4d7760ad.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    },
+    {
+      "id": "I08",
+      "original_path": "D:\\wx信息\\xwechat_files\\wxid_ccqtnv5fzzcr22_3d87\\temp\\RWTemp\\2026-10\\9e20f478899dc29eb19741386f9343c8\\361ee8dde7566ae76b0a51e062667771.png",
+      "status": "original_missing_at_archive",
+      "snapshot_path": null,
+      "sha256": null,
+      "semantic_record": "docs/v2/reference-decisions.md",
+      "basis": "Viewed in conversation before source path became unavailable; not a verbatim transcript"
+    }
+  ]
+}
