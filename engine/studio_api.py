@@ -56,6 +56,8 @@ from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOut
 from engine.longform_trials import LongformTrials, PhaseOutcome
 from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
 from engine.research_cases import ResearchCases, CaseTask, AcceptCases, WithdrawCases
+from engine.copy_contract import CopyTask
+from engine.book_copy import BookCopy
 
 
 from engine.longform_phase_calls import LongformPhaseCalls, PhaseBinding
@@ -100,7 +102,8 @@ class Authorize(Contract):
 
 
 class RunInput(Contract):
-    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review', 'research']
+    stage: Literal['draft', 'voice', 'review', 'revision', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory', 'batch_review', 'batch_revision', 'batch_meaning_review', 'research', 'book_copy']
+    copy_task: CopyTask | None = None
     research_task: CaseTask | None = None
     model: Annotated[str, Field(min_length=1, max_length=128)]
     scene: SceneRunRequest | None = None
@@ -176,7 +179,7 @@ def studio_router(directory, library, policy, background_ticks=None):
     from engine.longform_execution_api import longform_execution_router
     router.include_router(longform_execution_router(library,runtime,policy))
     from engine.writing_api import writing_router
-    router.include_router(writing_router(library,runtime))
+    router.include_router(writing_router(library,runtime,lambda: registry()))
 
     def research(project_id):
         project(project_id)
@@ -838,6 +841,13 @@ def studio_router(directory, library, policy, background_ticks=None):
             try: StudioAuxiliary(library(), registry(), runtime()).result(project_id, call_id); current = True
             except (LibraryError, SkillError): pass
             return {**receipt, 'workflow_current': current, 'proposal': checked[0] if len(checked) == 1 else None}
+        if kind == 'book_copy_v2':
+            checked = [e['detail'] for e in receipt['events'] if e['kind'] == 'output_checked']
+            current = False
+            try: BookCopy(library(),registry(),runtime()).result(project_id,call_id); current=True
+            except (LibraryError,SkillError): pass
+            return {**receipt,'workflow_current':current,'proposal':checked[0] if len(checked)==1 else None,
+                    'copy_basis':scopes[0]['basis']}
         if kind == 'corpus_research_v1':
             checked=[e['detail'] for e in receipt['events'] if e['kind']=='output_checked']
             current=False
@@ -866,6 +876,10 @@ def studio_router(directory, library, policy, background_ticks=None):
 
     def prepare(project_id, payload):
         book = project(project_id); reg = registry(); rt = runtime()
+        if payload.stage=='book_copy':
+            if payload.copy_task is None:raise LibraryError('请准备书名或简介的故事依据。')
+            service=BookCopy(library(),reg,rt)
+            return service,service.prepare(project_id,task=payload.copy_task.model_dump(),model=payload.model,budget=payload.budget.model_dump())
         if payload.stage=='research':
             if payload.research_task is None:raise LibraryError('请选择固定资料和研究范围。')
             service=ResearchCases(library(),reg,rt)
@@ -924,7 +938,7 @@ def studio_router(directory, library, policy, background_ticks=None):
                 existed=db.execute('SELECT 1 FROM skill_calls WHERE experiment_id=? AND request_key=?',(payload.profile_id,payload.request_key)).fetchone() is not None
             if payload.stage == 'draft':
                 execution = service.execution(scope, rt, policy, adapter, run_id='scene-' + payload.scope_hash, **kwargs)
-            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research'):
+            elif payload.stage in ('voice', 'refinement_review', 'refinement_revision', 'meaning_review', 'planning', 'memory','batch_review','batch_revision','batch_meaning_review','research','book_copy'):
                 execution = service.execution(scope, rt, policy, adapter, **kwargs)
             else: execution = service.execution(rt, scope, policy, adapter, **kwargs)
             with rt._transaction() as db:

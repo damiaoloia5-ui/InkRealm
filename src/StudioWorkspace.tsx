@@ -35,6 +35,7 @@ import StudioLongformEvaluation from "./StudioLongformEvaluation";
 import WorkspaceBackupPanel from "./WorkspaceBackupPanel";
 import StudioCatalog from "./StudioCatalog";
 import StudioWritingRules from "./StudioWritingRules";
+import StudioBookCopy from "./StudioBookCopy";
 import { useCompositionGuard } from "./ime";
 import "./studio.css";
 
@@ -44,6 +45,7 @@ type Tab =
   | "memory"
   | "preferences"
   | "writing-rules"
+  | "book-copy"
   | "refine"
   | "detection"
   | "evaluation"
@@ -485,6 +487,7 @@ export default function StudioWorkspace({
                 ["memory", "故事记忆"],
                 ["preferences", "写作偏好"],
                 ["writing-rules", "写作规则"],
+                ["book-copy", "书名与简介"],
                 ["refine", "文章精修"],
                 ["detection", "检测报告"],
                 ["evaluation", "对照评估"],
@@ -751,7 +754,18 @@ export default function StudioWorkspace({
                 />
               )}
               {tab === "writing-rules" && state && (
-                <StudioWritingRules key={project.id} project={project} onBusy={setChildBusy} />
+                <StudioWritingRules
+                  key={project.id}
+                  project={project}
+                  onBusy={setChildBusy}
+                />
+              )}
+              {tab === "book-copy" && state && (
+                <StudioBookCopy
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                />
               )}
               {tab === "refine" && state && (
                 <StudioRefinementPanel

@@ -6,6 +6,7 @@ from engine.refinement_router import TEXT_TYPES
 from engine.plan_contract import PlanningInput
 from engine.scene_draft import SceneDraftInput
 from engine.research_contract import ResearchInput
+from engine.copy_contract import CopyInput
 from pydantic import ValidationError
 
 
@@ -21,10 +22,16 @@ def build_skill_request(registry, context, model):
     expected_roles = {'character-voice':'planner', 'narrative-review':'reviewer',
                       'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer',
                       'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer',
-                      'canon-propose':'reviewer','story-planning':'planner','scene-draft':'writer','corpus-research':'reviewer'}
+                      'canon-propose':'reviewer','story-planning':'planner','scene-draft':'writer','corpus-research':'reviewer',
+                      'title-generate':'planner','synopsis-generate':'planner'}
     if set(skill['outputs']) != set(contract.model_fields) or skill['role'] != expected_roles[skill['id']]:
         raise SkillError('Skill 声明的角色或输出与当前契约冲突。')
     inputs = dict(record['inputs'])
+    if skill['id'] in ('title-generate','synopsis-generate'):
+        try:
+            copy = CopyInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})
+            if copy.task.kind != skill['id'].removesuffix('-generate'):raise ValueError('文案任务类型冲突。')
+        except ValueError as exc:raise SkillError('书名简介输入无效。') from exc
     if skill['id']=='corpus-research':
         try:ResearchInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})
         except ValidationError as exc:raise SkillError('作品研究输入无效。') from exc

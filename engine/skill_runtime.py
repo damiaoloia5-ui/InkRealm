@@ -95,6 +95,9 @@ class SkillRuntime:
             inputs = {key:[] if key == 'author_constraints' else 'engineering-check' for key in spec['required_inputs']}
             if 'text_type' in inputs:
                 inputs['text_type']='essay'
+            if spec['id'] in ('title-generate','synopsis-generate'):
+                from engine.copy_contract import engineering_input
+                inputs=engineering_input(spec['id'].removesuffix('-generate'))
             if spec['id']=='scene-draft':
                 from engine.scene_draft import engineering_input
                 inputs=engineering_input()

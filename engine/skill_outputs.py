@@ -138,7 +138,11 @@ class MeaningOutput(Contract):
     meaning_review: MeaningReview
 
 
-OUTPUT_CONTRACTS = {'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
+from engine.copy_contract import CopyOutput, validate_copy, title_quantities
+
+
+OUTPUT_CONTRACTS = {'title-generate':CopyOutput, 'synopsis-generate':CopyOutput,
+                    'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
                     'article-review':ReviewOutput,'article-local-revision':RevisionOutput,
                     'meaning-preservation-review':MeaningOutput,'canon-propose':MemoryOutput,'story-planning':PlanOutput,
@@ -201,7 +205,7 @@ def check_issue(issue, source, sources):
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
                     protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
-                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None):
+                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None, copy_input=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -310,6 +314,10 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                     old=next(item for item in basis.current_plan.directions if item.id==chosen)
                     new=next(item for item in candidate.directions if item.id==chosen)
                     if old!=new: raise OutputError('规划不能静默改写作者选定的故事承诺。')
+        elif isinstance(value,CopyOutput):
+            if copy_input is None:raise OutputError('书名简介需要固定故事依据。')
+            validate_copy(value.model_dump(),copy_input)
+            signals={c.id:title_quantities(c.content) for c in value.candidates} if copy_input['task']['kind']=='title' else {}
         elif isinstance(value,ResearchOutput):
             if research_input is None:raise OutputError('研究案例需要固定来源选段。')
             validate_cases(value,research_input)
