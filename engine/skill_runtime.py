@@ -93,6 +93,9 @@ class SkillRuntime:
         for skill in fresh.skills:
             spec = skill.spec
             inputs = {key:[] if key == 'author_constraints' else 'engineering-check' for key in spec['required_inputs']}
+            if spec['id']=='story-workshop':
+                from engine.workshop_contract import engineering_input
+                inputs=engineering_input()
             if 'text_type' in inputs:
                 inputs['text_type']='essay'
             if spec['id'] in ('title-generate','synopsis-generate'):

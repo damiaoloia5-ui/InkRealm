@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import Field, model_validator, model_serializer
 from engine.memory_contract import Contract, Text, Id
 from engine.research_contract import ResearchContext
+from engine.workshop_contract import PlanUnit, unit_narrative
 
 NodeId=Annotated[str,Field(pattern=r'^[a-z][a-z0-9_-]{0,63}$')]
 Title=Annotated[str,Field(min_length=1,max_length=200)]
@@ -81,6 +82,7 @@ class PlanContent(Contract):
     unresolved: Annotated[list[Text],Field(max_length=64)]
     longform: LongformOutline | None = None
     adaptation_notes: Annotated[list[AdaptationNote],Field(max_length=3)] | None = None
+    story_units: Annotated[list[PlanUnit],Field(max_length=128)] | None = None
 
     @model_serializer(mode='wrap')
     def compatible_payload(self, handler):
@@ -88,6 +90,7 @@ class PlanContent(Contract):
         # Existing immutable versions and frozen workflow hashes must retain their bytes.
         if self.longform is None: result.pop('longform',None)
         if self.adaptation_notes is None: result.pop('adaptation_notes',None)
+        if self.story_units is None: result.pop('story_units',None)
         return result
 
     @model_validator(mode='after')
@@ -101,6 +104,11 @@ class PlanContent(Contract):
         if self.chosen_direction_id is not None and self.chosen_direction_id not in directions:
             raise ValueError('选定方向不在候选清单。')
         positions=[item.position for item in self.chapters]
+        unit_ids=set()
+        for binding in self.story_units or []:
+            if binding.unit.id in unit_ids or len(set(binding.chapter_ids))!=len(binding.chapter_ids) or set(binding.chapter_ids)-set(chapters):
+                raise ValueError('副本标识重复或所映射章纲不存在。')
+            unit_ids.add(binding.unit.id)
         if positions!=sorted(set(positions)):
             raise ValueError('近期章节须按不重复的位置排序。')
         for chapter in self.chapters:
@@ -161,6 +169,8 @@ def narrative_view(content):
     """The readable outline is derived from the same nodes, not a second editable copy."""
     data=PlanContent.model_validate(content)
     blocks=[data.title, '读者：'+data.audience]
+    for binding in data.story_units or []:
+        blocks.append('剧情单元（仅规划）\n'+unit_narrative(binding.unit)+'\n对应章纲：'+', '.join(binding.chapter_ids))
     for note in data.adaptation_notes or []:
         blocks.append('原创借鉴说明\n机制：'+note.mechanism_used+'\n重新设计：'+note.original_change+'\n适用边界：'+note.limitation)
     for direction in data.directions:

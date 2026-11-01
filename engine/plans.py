@@ -1,5 +1,6 @@
 """Immutable planning versions and explicit author selection, separate from canon."""
 import copy
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import json
 
@@ -59,7 +60,7 @@ class PlanStore:
             return self._read(db,project_id,branch_id,version_id)
 
     def save(self, project_id, branch_id, *, version_id, parent_id, expected_plan_revision,
-             expected_manuscript_revision, content, created_by='author', source_run_id=None):
+             expected_manuscript_revision, content, created_by='author', source_run_id=None, _db=None):
         self.library.identifier(version_id)
         self._revision(expected_plan_revision); self._revision(expected_manuscript_revision)
         if created_by not in ('author','model'): raise LibraryError('规划来源类型无效。')
@@ -73,8 +74,8 @@ class PlanStore:
         fingerprint=digest(canonical({'content':encoded,'parent_id':parent_id,'created_by':created_by,
             'source_run_id':source_run_id,'expected_plan_revision':expected_plan_revision,
             'expected_manuscript_revision':expected_manuscript_revision}))
-        with self.library.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
+        with (nullcontext(_db) if _db is not None else self.library.connection()) as db:
+            if _db is None: db.execute('BEGIN IMMEDIATE')
             project=self.memory._branch(db,project_id,branch_id)
             old=db.execute('SELECT project_id,branch_id,fingerprint FROM plan_versions WHERE id=?',(version_id,)).fetchone()
             if old:
@@ -91,7 +92,7 @@ class PlanStore:
             return self._read(db,project_id,branch_id,version_id)
 
     def select(self, project_id, branch_id, *, version_id, expected_plan_revision, expected_current_version,
-               expected_manuscript_revision, request_id, author_confirmed=False):
+               expected_manuscript_revision, request_id, author_confirmed=False, _db=None):
         if author_confirmed is not True: raise LibraryError('选用或撤下规划须作者明确确认。')
         self.library.identifier(request_id)
         self._revision(expected_plan_revision); self._revision(expected_manuscript_revision)
@@ -99,8 +100,8 @@ class PlanStore:
             if value is not None: self.library.identifier(value)
         fingerprint=digest(canonical({'version_id':version_id,'expected_plan_revision':expected_plan_revision,
             'expected_current_version':expected_current_version,'expected_manuscript_revision':expected_manuscript_revision}))
-        with self.library.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
+        with (nullcontext(_db) if _db is not None else self.library.connection()) as db:
+            if _db is None: db.execute('BEGIN IMMEDIATE')
             project=self.memory._branch(db,project_id,branch_id)
             old=db.execute('SELECT * FROM plan_selections WHERE request_id=?',(request_id,)).fetchone()
             if old:

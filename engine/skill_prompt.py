@@ -8,6 +8,7 @@ from engine.scene_draft import SceneDraftInput
 from engine.research_contract import ResearchInput
 from engine.copy_contract import CopyInput
 from engine.outline_contract import OutlineInput
+from engine.workshop_contract import WorkshopInput
 from pydantic import ValidationError
 
 
@@ -20,7 +21,7 @@ def build_skill_request(registry, context, model):
     contract = OUTPUT_CONTRACTS.get(skill['id'])
     if contract is None or skill['version'] != '0.1.0':
         raise SkillError('没有匹配此 Skill 版本的输出契约。')
-    expected_roles = {'character-voice':'planner', 'narrative-review':'reviewer',
+    expected_roles = {'story-workshop':'planner','character-voice':'planner', 'narrative-review':'reviewer',
                       'local-revision':'editor', 'detection-evidence-review':'evidence_reviewer',
                       'article-review':'reviewer','article-local-revision':'editor','meaning-preservation-review':'reviewer',
                       'canon-propose':'reviewer','story-planning':'planner','scene-draft':'writer','corpus-research':'reviewer',
@@ -29,6 +30,9 @@ def build_skill_request(registry, context, model):
     if set(skill['outputs']) != set(contract.model_fields) or skill['role'] != expected_roles[skill['id']]:
         raise SkillError('Skill 声明的角色或输出与当前契约冲突。')
     inputs = dict(record['inputs'])
+    if skill['id']=='story-workshop':
+        try:WorkshopInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})
+        except ValidationError as exc:raise SkillError('事件与副本任务输入无效。') from exc
     if skill['id'] in ('source-outline-extract','source-continuity-track'):
         try: OutlineInput.model_validate({key:value for key,value in inputs.items() if key!='author_constraints'})
         except ValidationError as exc: raise SkillError('原作拆解输入无效。') from exc

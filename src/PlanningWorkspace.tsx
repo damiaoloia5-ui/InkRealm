@@ -923,6 +923,20 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
                   </button>
                   <section className="planning-sheet">
                     <div className="sheet-number">03 / 留住边界与疑问</div>
+                    {content.story_units?.map((binding) => (
+                      <details key={binding.unit.id}>
+                        <summary>
+                          剧情单元 · {binding.unit.title}（仅规划）
+                        </summary>
+                        <p>对应章纲：{binding.chapter_ids.join("、")}</p>
+                        <p>{binding.unit.goal}</p>
+                        <p>{binding.unit.carry_in}</p>
+                        <p>{binding.unit.carry_out}</p>
+                        <p>
+                          副本完整结构与变体在正式创作室的“事件与副本”中编辑。已有正文不会随规划修改。
+                        </p>
+                      </details>
+                    ))}
                     {content.adaptation_notes?.map((note, index) => (
                       <details key={`${note.release_id}:${note.case_id}`}>
                         <summary>原创借鉴说明 · {note.case_id}</summary>

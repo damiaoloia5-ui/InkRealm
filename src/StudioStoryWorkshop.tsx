@@ -1,0 +1,1018 @@
+import { useEffect, useRef, useState } from "react";
+import { api, exportText, stream, type Connection } from "./api";
+import { studioBase, uid, defaultBudget, type StudioState } from "./studio";
+import { useCompositionGuard } from "./ime";
+import StudioResearchChoice from "./StudioResearchChoice";
+import {
+  unitLabels,
+  listLabels,
+  newTask,
+  blankUnit,
+  type Unit,
+  type WorkshopTask,
+  type WorkshopBasis,
+  type WorkshopOutput,
+  type WorkshopVersion,
+} from "./workshop";
+
+type Listing = {
+  items: { id: string; titles: string[]; note: string }[];
+  offset: number;
+  has_more: boolean;
+};
+type Run = {
+  call: { id: string; state: string };
+  workflow_current: boolean;
+  workshop_basis?: WorkshopBasis;
+  proposal?: { output: WorkshopOutput };
+};
+type Preview = {
+  preview_hash: string;
+  blockers: string[];
+  warnings: string[];
+  accepted_chapters: unknown[];
+  chapter_ids: string[];
+  boundary: string;
+};
+
+export default function StudioStoryWorkshop({
+  state,
+  onBusy,
+  onChanged,
+}: {
+  state: StudioState;
+  onBusy: (v: boolean) => void;
+  onChanged: () => Promise<void>;
+}) {
+  const base = studioBase(state.project),
+    ime = useCompositionGuard();
+  const [task, setTask] = useState<WorkshopTask>(newTask),
+    [basis, setBasis] = useState<WorkshopBasis>();
+  const [output, setOutput] = useState<WorkshopOutput>(),
+    [index, setIndex] = useState(0),
+    [saved, setSaved] = useState<WorkshopVersion>();
+  const [listing, setListing] = useState<Listing>(),
+    [compare, setCompare] = useState<WorkshopVersion>();
+  const [busy, setBusy] = useState(false),
+    [dirty, setDirty] = useState(false),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const [models, setModels] = useState<Connection["models"]>([]),
+    [model, setModel] = useState(""),
+    [profile, setProfile] = useState("");
+  const [consent, setConsent] = useState(false),
+    [callId, setCallId] = useState(""),
+    [run, setRun] = useState<Run>();
+  const [prepared, setPrepared] = useState<{
+    scope_hash: string;
+    body: Record<string, unknown>;
+  }>();
+  const [note, setNote] = useState(""),
+    [preview, setPreview] = useState<Preview>(),
+    [confirmed, setConfirmed] = useState(false);
+  const [chapterIds, setChapterIds] = useState(""),
+    [replace, setReplace] = useState(false);
+  const [entities, setEntities] = useState<{ id: string; name: string }[]>([]),
+    [entitySearch, setEntitySearch] = useState(""),
+    [selected, setSelected] = useState<string[]>([]);
+  const [axis, setAxis] = useState("主时间线"),
+    [storyAt, setStoryAt] = useState(0),
+    [rules, setRules] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null),
+    runKey = useRef(uid()),
+    pending = useRef<{ key: string; id: string } | undefined>(undefined);
+  const locked = busy || ime.composing,
+    unit = output?.candidates[index];
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      api<Listing>(`${base}/workshop`),
+      api<Connection>("/connection"),
+      api<{ current: { id: string } | null }>(`${base}/writing-rules`),
+    ])
+      .then(([versions, connection, rule]) => {
+        if (alive) {
+          setListing(versions);
+          setModels(connection.models);
+          setModel(connection.models[0]?.id ?? "");
+          setRules(rule.current?.id ?? null);
+        }
+      })
+      .catch((e) => {
+        if (alive) setError(String(e));
+      });
+    return () => {
+      alive = false;
+      abort.current?.abort();
+    };
+  }, [base]);
+  useEffect(() => {
+    onBusy(busy || dirty || ime.composing);
+    return () => onBusy(false);
+  }, [busy, dirty, ime.composing, onBusy]);
+  async function act(work: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function editTask(change: Partial<WorkshopTask>) {
+    setTask((t) => ({ ...t, ...change }));
+    setBasis(undefined);
+    setPrepared(undefined);
+    setPreview(undefined);
+    setDirty(true);
+    pending.current = undefined;
+  }
+  function editUnit(change: Partial<Unit>) {
+    if (!output || !unit) return;
+    setOutput({
+      ...output,
+      candidates: output.candidates.map((u, i) =>
+        i === index ? { ...u, ...change } : u,
+      ),
+    });
+    setDirty(true);
+    setPreview(undefined);
+    pending.current = undefined;
+  }
+  function requestId(key: string) {
+    if (pending.current?.key !== key) pending.current = { key, id: uid() };
+    return pending.current.id;
+  }
+  async function refresh(offset = 0) {
+    setListing(await api<Listing>(`${base}/workshop?offset=${offset}`));
+  }
+  async function load(id: string) {
+    const v = await api<WorkshopVersion>(`${base}/workshop/${id}`);
+    setSaved(v);
+    setTask(v.request.task);
+    setBasis(v.basis);
+    setOutput(v.output);
+    setIndex(0);
+    setNote(v.request.note);
+    setRun(undefined);
+    setDirty(false);
+    setPrepared(undefined);
+    setPreview(undefined);
+  }
+  async function restore() {
+    const r = await api<Run>(`${base}/runs/${callId}`);
+    setRun(r);
+    if (!r.workshop_basis) throw new Error("该运行不是工坊任务");
+    setBasis(r.workshop_basis);
+    setTask(r.workshop_basis.inputs.task);
+    setOutput(r.proposal?.output);
+    setSaved(undefined);
+    setIndex(0);
+    setDirty(Boolean(r.proposal));
+    setPrepared(undefined);
+  }
+  async function prepareLocal() {
+    const b = await api<WorkshopBasis>(`${base}/workshop/basis`, "POST", task);
+    setBasis(b);
+    setOutput({
+      basis_hash: b.basis_hash,
+      candidates: [b.inputs.current_unit ?? blankUnit()],
+      differences: [],
+      impacts: [],
+      warnings: [],
+      no_solution: "",
+    });
+    setIndex(0);
+    setSaved(undefined);
+    setRun(undefined);
+    setDirty(true);
+    setNotice("已固定当前依据。填写方案后保存，尚未采用。");
+  }
+  async function derive(operation: string) {
+    if (!saved || !unit) return;
+    const t = {
+      ...task,
+      parent_id: saved.id,
+      unit_id: unit.id,
+      operation,
+      candidate_count: 1,
+    };
+    setTask(t);
+    setBasis(undefined);
+    setPrepared(undefined);
+    setPreview(undefined);
+    setSaved(undefined);
+    setRun(undefined);
+    setDirty(true);
+  }
+  function toggle(key: "editable_fields" | "locked_fields", field: string) {
+    editTask({
+      [key]: task[key].includes(field)
+        ? task[key].filter((v) => v !== field)
+        : [...task[key], field],
+    });
+  }
+  return (
+    <section className="studio-panel" {...ime.handlers}>
+      <h2>事件与剧情单元</h2>
+      <p>
+        先设计，再纳入规划。候选与计划不会提前改变正文、人物认知或资源。日常、关系和休整也可以成为完整单元。
+      </p>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <div className="studio-grid">
+        <label>
+          生成方式
+          <select
+            value={task.mode}
+            disabled={locked}
+            onChange={(e) => editTask({ mode: e.target.value })}
+          >
+            <option value="free">自由灵感</option>
+            <option value="continue">承接当前故事</option>
+            <option value="goal">围绕目标设计</option>
+          </select>
+        </label>
+        <label>
+          希望发生的变化
+          <textarea
+            value={task.goal}
+            readOnly={busy}
+            onChange={(e) => editTask({ goal: e.target.value })}
+          />
+        </label>
+        <label>
+          读者与情绪期待
+          <input
+            value={task.audience}
+            readOnly={busy}
+            onChange={(e) => editTask({ audience: e.target.value })}
+          />
+        </label>
+        <label>
+          叙述章位
+          <input
+            type="number"
+            min={1}
+            value={task.story_position}
+            disabled={locked}
+            onChange={(e) =>
+              editTask({ story_position: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          方向数量
+          <input
+            type="number"
+            min={1}
+            max={5}
+            value={task.candidate_count}
+            disabled={locked || task.operation !== "directions"}
+            onChange={(e) =>
+              editTask({ candidate_count: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          本地灵感种子
+          <input
+            type="number"
+            min={0}
+            value={task.seed}
+            disabled={locked}
+            onChange={(e) => editTask({ seed: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={task.allow_assumptions}
+            disabled={locked}
+            onChange={(e) => editTask({ allow_assumptions: e.target.checked })}
+          />
+          允许列明新设假定
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!task.writing_rules_id}
+            disabled={locked || !rules}
+            onChange={(e) =>
+              editTask({ writing_rules_id: e.target.checked ? rules : null })
+            }
+          />
+          使用当前写作规则
+        </label>
+      </div>
+      <details>
+        <summary>当前人物与时间依据</summary>
+        <p>
+          故事时间与章位分开选择。只用于作者规划；人物正文会重新构建受限上下文。
+        </p>
+        <label>
+          查找人物或事物
+          <input
+            value={entitySearch}
+            readOnly={busy}
+            onChange={(e) => setEntitySearch(e.target.value)}
+          />
+        </label>
+        <button
+          disabled={locked}
+          onClick={() =>
+            void act(async () => {
+              const r = await api<{ items: { id: string; name: string }[] }>(
+                `${base}/memory-explorer-options?search=${encodeURIComponent(entitySearch)}`,
+              );
+              setEntities(r.items);
+            })
+          }
+        >
+          查找
+        </button>
+        {entities.map((e) => (
+          <label key={e.id}>
+            <input
+              type="checkbox"
+              checked={selected.includes(e.id)}
+              disabled={locked}
+              onChange={() =>
+                setSelected(
+                  selected.includes(e.id)
+                    ? selected.filter((id) => id !== e.id)
+                    : [...selected, e.id],
+                )
+              }
+            />
+            {e.name}
+          </label>
+        ))}
+        <label>
+          故事时间轴
+          <input
+            value={axis}
+            readOnly={busy}
+            onChange={(e) => setAxis(e.target.value)}
+          />
+        </label>
+        <label>
+          故事时间点
+          <input
+            type="number"
+            min={0}
+            value={storyAt}
+            disabled={locked}
+            onChange={(e) => setStoryAt(Number(e.target.value))}
+          />
+        </label>
+        <button
+          disabled={locked || !selected.length}
+          onClick={() =>
+            editTask({
+              context_request: {
+                query: {
+                  memory_revision: state.memory.memory_revision,
+                  base_revision: state.memory.base_revision,
+                  story_axis: axis,
+                  story_at: storyAt,
+                  narrative: { chapter: task.story_position, scene: 1 },
+                  policy: "author_audit",
+                  character_id: null,
+                  entity_ids: selected,
+                },
+                scene: { goal: task.goal, entity_ids: selected, actions: [] },
+                author_constraints: [],
+                required_record_ids: [],
+                rules: [],
+                optional_excerpts: [],
+                budget: defaultBudget,
+              },
+            })
+          }
+        >
+          固定所选依据
+        </button>
+        <button
+          disabled={locked || !task.context_request}
+          onClick={() => editTask({ context_request: null })}
+        >
+          清除依据选择
+        </button>
+        <p>
+          {task.context_request
+            ? "已选择上下文，准备时检查当前修订。"
+            : "尚未选择正式上下文。承接任务可存草案，不能直接采用。"}
+        </p>
+      </details>
+      <StudioResearchChoice
+        base={base}
+        value={task.research_choice}
+        onChange={(choice) => editTask({ research_choice: choice })}
+      />
+      <label>
+        语义保护要求（每行一项，需作者复核）
+        <textarea
+          value={task.semantic_locks.join("\n")}
+          readOnly={busy}
+          onChange={(e) =>
+            editTask({ semantic_locks: e.target.value.split("\n") })
+          }
+        />
+      </label>
+      <button
+        disabled={locked || !task.goal.trim()}
+        onClick={() => void act(prepareLocal)}
+      >
+        准备手写／编辑方案
+      </button>
+      <details>
+        <summary>模型生成与恢复</summary>
+        <label>
+          模型
+          <select
+            value={model}
+            disabled={locked}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setProfile("");
+              setPrepared(undefined);
+            }}
+          >
+            <option value="">先连接模型</option>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name || m.id}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={consent}
+            disabled={locked}
+            onChange={(e) => setConsent(e.target.checked)}
+          />
+          授权本项实验，最多两次调用、合计十万输入预算
+        </label>
+        <button
+          disabled={locked || !consent || !model}
+          onClick={() =>
+            void act(async () => {
+              const p = await api<{ profile_id: string }>(
+                `${base}/experiments`,
+                "POST",
+                {
+                  task_types: ["story_workshop"],
+                  model,
+                  max_calls: 2,
+                  max_input_tokens: 100000,
+                  confirmed: true,
+                },
+              );
+              setProfile(p.profile_id);
+            })
+          }
+        >
+          授权实验
+        </button>
+        <button
+          disabled={locked || !model || !task.goal.trim()}
+          onClick={() =>
+            void act(async () => {
+              const body = {
+                stage: "workshop",
+                workshop_task: task,
+                model,
+                budget: defaultBudget,
+              };
+              const p = await api<{
+                scope_hash: string;
+                scope: { basis: WorkshopBasis };
+              }>(`${base}/runs/prepare`, "POST", body);
+              setPrepared({ scope_hash: p.scope_hash, body });
+              setBasis(p.scope.basis);
+              runKey.current = uid();
+            })
+          }
+        >
+          准备生成
+        </button>
+        <button
+          disabled={locked || !prepared || !profile}
+          onClick={() =>
+            void act(async () => {
+              if (!prepared) return;
+              abort.current = new AbortController();
+              let id = "";
+              try {
+                await stream(
+                  `${base}/runs/execute`,
+                  abort.current.signal,
+                  (e) => {
+                    if (e.skill_call_id) {
+                      id = e.skill_call_id;
+                      setCallId(id);
+                    }
+                    if (e.message) setNotice(e.message);
+                  },
+                  {
+                    ...prepared.body,
+                    scope_hash: prepared.scope_hash,
+                    profile_id: profile,
+                    request_key: runKey.current,
+                    confirmed: true,
+                  },
+                );
+              } finally {
+                if (id) {
+                  const r = await api<Run>(`${base}/runs/${id}`);
+                  setRun(r);
+                  if (r.workshop_basis) {
+                    setBasis(r.workshop_basis);
+                    setTask(r.workshop_basis.inputs.task);
+                  }
+                  setOutput(r.proposal?.output);
+                  setSaved(undefined);
+                  setIndex(0);
+                  setDirty(Boolean(r.proposal));
+                }
+                setPrepared(undefined);
+              }
+            })
+          }
+        >
+          开始生成
+        </button>
+        <button disabled={!busy} onClick={() => abort.current?.abort()}>
+          停止等待
+        </button>
+        <label>
+          恢复运行
+          <input
+            value={callId}
+            readOnly={busy}
+            onChange={(e) => setCallId(e.target.value)}
+          />
+        </label>
+        <button
+          disabled={locked || dirty || !callId}
+          onClick={() => void act(restore)}
+        >
+          读取已保存结果
+        </button>
+        {run && (
+          <p>
+            运行状态：{run.call.state}；
+            {run.workflow_current ? "依据有效" : "依据或授权需复核"}
+            。中断不会自动重发。
+          </p>
+        )}
+      </details>
+      {basis?.inputs.context.gaps.map((g) => (
+        <p key={g}>{g}</p>
+      ))}
+      {output && (
+        <>
+          <h3>候选比较</h3>
+          {output.candidates.map((c, i) => (
+            <button
+              key={c.id}
+              disabled={locked}
+              aria-pressed={index === i}
+              onClick={() => {
+                setIndex(i);
+                setPreview(undefined);
+              }}
+            >
+              {c.title || `未命名方案 ${i + 1}`}
+            </button>
+          ))}
+          {[...output.differences, ...output.impacts, ...output.warnings].map(
+            (v, i) => (
+              <p key={i}>{v}</p>
+            ),
+          )}
+          {output.no_solution && <p>无可行方案：{output.no_solution}</p>}
+          {unit && (
+            <>
+              <label>
+                单元类型
+                <select
+                  value={unit.kind}
+                  disabled={locked}
+                  onChange={(e) => editUnit({ kind: e.target.value })}
+                >
+                  {Object.entries({
+                    adventure: "冒险",
+                    case: "案件",
+                    contest: "竞赛",
+                    travel: "旅行",
+                    daily: "日常",
+                    relationship: "关系",
+                    other: "其他",
+                  }).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {Object.entries(unitLabels).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <textarea
+                    value={unit[key as keyof typeof unitLabels]}
+                    readOnly={busy}
+                    onChange={(e) => editUnit({ [key]: e.target.value })}
+                  />
+                  <span>
+                    <input
+                      type="checkbox"
+                      checked={task.locked_fields.includes(key)}
+                      disabled={locked}
+                      onChange={() => toggle("locked_fields", key)}
+                    />
+                    锁定{" "}
+                    <input
+                      type="checkbox"
+                      checked={task.editable_fields.includes(key)}
+                      disabled={locked}
+                      onChange={() => toggle("editable_fields", key)}
+                    />
+                    局部重抽范围
+                  </span>
+                </label>
+              ))}
+              {Object.entries(listLabels).map(([key, label]) => (
+                <label key={key}>
+                  {label}（每行一项）
+                  <textarea
+                    value={unit[key as keyof typeof listLabels].join("\n")}
+                    readOnly={busy}
+                    onChange={(e) =>
+                      editUnit({ [key]: e.target.value.split("\n") })
+                    }
+                  />
+                  <input
+                    type="checkbox"
+                    checked={task.locked_fields.includes(key)}
+                    disabled={locked}
+                    onChange={() => toggle("locked_fields", key)}
+                  />
+                  锁定{" "}
+                  <input
+                    type="checkbox"
+                    checked={task.editable_fields.includes(key)}
+                    disabled={locked}
+                    onChange={() => toggle("editable_fields", key)}
+                  />
+                  局部重抽范围
+                </label>
+              ))}
+              <label>
+                故事时间原始表述
+                <input
+                  value={unit.story_time.label}
+                  readOnly={busy}
+                  onChange={(e) =>
+                    editUnit({
+                      story_time: { ...unit.story_time, label: e.target.value },
+                    })
+                  }
+                />
+              </label>
+              <h4>预期变化（尚未发生）</h4>
+              {unit.expected_changes.map((change, i) => (
+                <fieldset key={change.id}>
+                  <legend>预期 {i + 1}</legend>
+                  {(
+                    ["condition", "possible_result", "downstream"] as const
+                  ).map((key, j) => (
+                    <label key={key}>
+                      {["条件", "可能结果", "后续影响"][j]}
+                      <textarea
+                        value={change[key]}
+                        readOnly={busy}
+                        onChange={(e) =>
+                          editUnit({
+                            expected_changes: unit.expected_changes.map(
+                              (c, n) =>
+                                n === i ? { ...c, [key]: e.target.value } : c,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <button
+                    disabled={locked}
+                    onClick={() =>
+                      editUnit({
+                        expected_changes: unit.expected_changes.filter(
+                          (_, n) => n !== i,
+                        ),
+                      })
+                    }
+                  >
+                    移除此项计划
+                  </button>
+                </fieldset>
+              ))}
+              <button
+                disabled={locked || unit.expected_changes.length >= 32}
+                onClick={() =>
+                  editUnit({
+                    expected_changes: [
+                      ...unit.expected_changes,
+                      {
+                        id: "change-" + uid().slice(0, 8),
+                        entity_ids: [],
+                        condition: "",
+                        possible_result: "",
+                        downstream: "",
+                      },
+                    ],
+                  })
+                }
+              >
+                增加预期变化
+              </button>
+            </>
+          )}
+          <label>
+            保存或审阅说明
+            <textarea
+              value={note}
+              readOnly={busy}
+              onChange={(e) => {
+                setNote(e.target.value);
+                pending.current = undefined;
+              }}
+            />
+          </label>
+          <button
+            disabled={locked || !basis || !note.trim()}
+            onClick={() =>
+              void act(async () => {
+                if (!basis) return;
+                const packet = {
+                  task,
+                  basis_hash: basis.basis_hash,
+                  output,
+                  call_id: run?.proposal ? run.call.id : null,
+                  note,
+                };
+                const v = await api<WorkshopVersion>(
+                  `${base}/workshop`,
+                  "POST",
+                  { ...packet, request_id: requestId(JSON.stringify(packet)) },
+                );
+                setSaved(v);
+                setDirty(false);
+                await refresh();
+                setNotice("已保存候选。尚未采用到规划。");
+              })
+            }
+          >
+            保存候选版本
+          </button>
+          <button
+            disabled={locked || !saved || dirty}
+            onClick={() =>
+              void act(async () => {
+                const r = await api<{ markdown: string; data: unknown }>(
+                  `${base}/workshop/${saved!.id}/export`,
+                );
+                await exportText("剧情单元设计稿", r.markdown);
+              })
+            }
+          >
+            导出阅读稿
+          </button>
+          <button
+            disabled={locked || !saved || dirty}
+            onClick={() =>
+              void act(async () => {
+                const r = await api<{ data: unknown }>(
+                  `${base}/workshop/${saved!.id}/export`,
+                );
+                const url = URL.createObjectURL(
+                  new Blob([JSON.stringify(r.data, null, 2)], {
+                    type: "application/json",
+                  }),
+                );
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "剧情单元数据.json";
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              })
+            }
+          >
+            导出结构数据
+          </button>
+          {saved && unit && (
+            <>
+              <button
+                disabled={locked || dirty}
+                onClick={() => void derive("expand")}
+              >
+                展开此单元
+              </button>
+              <button
+                disabled={locked || dirty || !task.editable_fields.length}
+                onClick={() => void derive("variant")}
+              >
+                按范围准备变体
+              </button>
+              <button
+                disabled={locked || dirty}
+                onClick={() => void derive("review")}
+              >
+                准备衔接复核
+              </button>
+              <label>
+                关联已有章纲标识（逗号分隔；留空追加近期章纲）
+                <input
+                  value={chapterIds}
+                  readOnly={busy}
+                  onChange={(e) => {
+                    setChapterIds(e.target.value);
+                    setPreview(undefined);
+                  }}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={replace}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setReplace(e.target.checked);
+                    setPreview(undefined);
+                  }}
+                />
+                明确替换规划中的同一副本
+              </label>
+              <button
+                disabled={locked || dirty}
+                onClick={() =>
+                  void act(async () => {
+                    setPreview(
+                      await api<Preview>(
+                        `${base}/workshop/${saved.id}/preview`,
+                        "POST",
+                        {
+                          unit_id: unit.id,
+                          chapter_ids: chapterIds
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                          replace_existing: replace,
+                        },
+                      ),
+                    );
+                    setConfirmed(false);
+                  })
+                }
+              >
+                预览采用影响
+              </button>
+              {preview && (
+                <div>
+                  <p>{preview.boundary}</p>
+                  <p>
+                    已有接受正文 {preview.accepted_chapters.length}{" "}
+                    章；本次只调整规划，请核对衔接。
+                  </p>
+                  {[...preview.blockers, ...preview.warnings].map((s, i) => (
+                    <p key={i}>{s}</p>
+                  ))}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      disabled={locked}
+                      onChange={(e) => setConfirmed(e.target.checked)}
+                    />
+                    已核对锁定、假定与后续影响，采用为计划
+                  </label>
+                  <button
+                    disabled={
+                      locked ||
+                      dirty ||
+                      !confirmed ||
+                      !!preview.blockers.length ||
+                      !note.trim()
+                    }
+                    onClick={() =>
+                      void act(async () => {
+                        const p = {
+                          unit_id: unit.id,
+                          preview_hash: preview.preview_hash,
+                          chapter_ids: chapterIds
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                          replace_existing: replace,
+                          review_note: note,
+                          confirmed: true,
+                        };
+                        await api(
+                          `${base}/workshop/${saved.id}/adopt`,
+                          "POST",
+                          { ...p, request_id: requestId(JSON.stringify(p)) },
+                        );
+                        setPreview(undefined);
+                        setConfirmed(false);
+                        setNotice("已纳入正式规划，尚未成为正文事实。");
+                        await onChanged();
+                      })
+                    }
+                  >
+                    采用到规划
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+      <h3>保存的方案与备选</h3>
+      {listing?.items.map((v) => (
+        <div key={v.id}>
+          <span>
+            {v.titles.join(" / ") || "无解记录"} · {v.note}
+          </span>
+          <button
+            disabled={locked || dirty}
+            onClick={() => void act(() => load(v.id))}
+          >
+            打开
+          </button>
+          <button
+            disabled={locked}
+            onClick={() =>
+              void act(async () =>
+                setCompare(
+                  await api<WorkshopVersion>(`${base}/workshop/${v.id}`),
+                ),
+              )
+            }
+          >
+            对照
+          </button>
+        </div>
+      ))}
+      <button
+        disabled={locked || dirty || !listing?.offset}
+        onClick={() =>
+          void act(() => refresh(Math.max(0, (listing?.offset ?? 0) - 20)))
+        }
+      >
+        上一页
+      </button>
+      <button
+        disabled={locked || dirty || !listing?.has_more}
+        onClick={() => void act(() => refresh((listing?.offset ?? 0) + 20))}
+      >
+        下一页
+      </button>
+      {compare && (
+        <details open>
+          <summary>对照方案（只读）</summary>
+          {compare.output.candidates.map((c) => (
+            <article key={c.id}>
+              <h4>{c.title}</h4>
+              {Object.entries(unitLabels).map(([k, l]) => (
+                <p key={k}>
+                  {l}：{c[k as keyof typeof unitLabels]}
+                </p>
+              ))}
+            </article>
+          ))}
+        </details>
+      )}
+      <button
+        disabled={locked}
+        onClick={() => {
+          setDirty(false);
+          setTask(newTask);
+          setBasis(undefined);
+          setOutput(undefined);
+          setSaved(undefined);
+          setPreview(undefined);
+          setPrepared(undefined);
+          setRun(undefined);
+          setNote("");
+        }}
+      >
+        清空未保存编辑，开始新方案
+      </button>
+    </section>
+  );
+}

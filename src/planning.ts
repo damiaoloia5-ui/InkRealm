@@ -1,3 +1,4 @@
+import type { Unit } from "./workshop";
 export type Project = {
   id: string;
   title: string;
@@ -58,6 +59,8 @@ export type PlanContent = {
   protected_constraints: string[];
   unresolved: string[];
   longform?: LongformOutline | null;
+  story_units?:
+    { version_id: string; unit: Unit; chapter_ids: string[] }[] | null;
   adaptation_notes?:
     | {
         release_id: string;

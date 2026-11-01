@@ -14,6 +14,8 @@ def bind_output_scope(context, *, source=None, evidence_sources=(), accepted_iss
                       protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
                       voice_owners=None):
     inputs = context.record['inputs']
+    if context.record['skills'][0]['id']=='story-workshop':
+        return canonical({'workshop_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id'] in ('source-outline-extract','source-continuity-track'):
         return canonical({'outline_input':{key:value for key,value in inputs.items() if key!='author_constraints'}})
     if context.record['skills'][0]['id'] in ('title-generate','synopsis-generate'):
@@ -98,6 +100,8 @@ class SkillExecution:
 
     def _check(self, raw):
         scope = json.loads(self.scope)
+        if 'workshop_input' in scope:
+            return validate_output('story-workshop',raw,workshop_input=scope['workshop_input'])
         if 'outline_input' in scope:
             return validate_output(self.context.record['skills'][0]['id'],raw,outline_input=scope['outline_input'])
         if 'copy_input' in scope:

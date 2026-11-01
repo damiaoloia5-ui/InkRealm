@@ -12,6 +12,7 @@ from engine.memory_extraction import MemoryOutput
 from engine.plan_contract import PlanOutput, PlanningInput
 from engine.scene_draft import DraftOutput, SceneDraftInput
 from engine.research_contract import ResearchOutput, validate_cases
+from engine.workshop_contract import WorkshopOutput, validate_workshop
 
 
 class OutputError(SkillError):
@@ -142,7 +143,7 @@ from engine.copy_contract import CopyOutput, validate_copy, title_quantities
 from engine.outline_contract import OutlineOutput, validate_outline
 
 
-OUTPUT_CONTRACTS = {'title-generate':CopyOutput, 'synopsis-generate':CopyOutput,
+OUTPUT_CONTRACTS = {'story-workshop':WorkshopOutput, 'title-generate':CopyOutput, 'synopsis-generate':CopyOutput,
                     'source-outline-extract':OutlineOutput, 'source-continuity-track':OutlineOutput,
                     'character-voice':VoiceOutput, 'narrative-review':ReviewOutput,
                     'local-revision':RevisionOutput, 'detection-evidence-review':EvidenceOutput,
@@ -207,7 +208,7 @@ def check_issue(issue, source, sources):
 
 def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted_issues=(),
                     protected_spans=(), known_characters=(), report_reference=None, comparison_source=None, memory_scope=None,
-                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None, copy_input=None, outline_input=None):
+                    planning_input=None, drafting_input=None, voice_owners=None, research_input=None, copy_input=None, outline_input=None, workshop_input=None):
     if skill_id not in OUTPUT_CONTRACTS:
         raise OutputError('没有此 Skill 版本的输出契约。')
     if not isinstance(raw, str):
@@ -304,6 +305,8 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
             if planning_input is None: raise OutputError('规划需要固定的作者输入。')
             basis=PlanningInput.model_validate(planning_input)
             candidate=value.plan_candidate
+            if candidate.story_units != (basis.current_plan.story_units if basis.current_plan else None):
+                raise OutputError('基础规划生成不能静默删除或改写已关联副本，请在工坊审查后更新。')
             if candidate.audience!=basis.audience: raise OutputError('规划不能擅自更换目标读者。')
             if basis.research:
                 expected={(basis.research.knowledge_release_id,c.id) for c in basis.research.cases}
@@ -323,6 +326,9 @@ def validate_output(skill_id, raw, *, source=None, evidence_sources=(), accepted
                     old=next(item for item in basis.current_plan.directions if item.id==chosen)
                     new=next(item for item in candidate.directions if item.id==chosen)
                     if old!=new: raise OutputError('规划不能静默改写作者选定的故事承诺。')
+        elif isinstance(value,WorkshopOutput):
+            if workshop_input is None:raise OutputError('工坊输出须绑定固定任务与依据。')
+            validate_workshop(value.model_dump(),workshop_input)
         elif isinstance(value,OutlineOutput):
             if outline_input is None: raise OutputError('原作拆解需要固定范围和下层结果。')
             validate_outline(value, outline_input)
