@@ -3,6 +3,7 @@ import { api, exportText, stream, type Connection } from "./api";
 import { studioBase, uid, defaultBudget, type StudioState } from "./studio";
 import { useCompositionGuard } from "./ime";
 import StudioResearchChoice from "./StudioResearchChoice";
+import StudioActualChanges from "./StudioActualChanges";
 import {
   unitLabels,
   listLabels,
@@ -57,6 +58,8 @@ export default function StudioStoryWorkshop({
     [dirty, setDirty] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const [actualBusy, setActualBusy] = useState(false),
+    [showActual, setShowActual] = useState(false);
   const [models, setModels] = useState<Connection["models"]>([]),
     [model, setModel] = useState(""),
     [profile, setProfile] = useState("");
@@ -81,7 +84,7 @@ export default function StudioStoryWorkshop({
   const abort = useRef<AbortController | null>(null),
     runKey = useRef(uid()),
     pending = useRef<{ key: string; id: string } | undefined>(undefined);
-  const locked = busy || ime.composing,
+  const locked = busy || actualBusy || ime.composing,
     unit = output?.candidates[index];
   useEffect(() => {
     let alive = true;
@@ -107,9 +110,9 @@ export default function StudioStoryWorkshop({
     };
   }, [base]);
   useEffect(() => {
-    onBusy(busy || dirty || ime.composing);
+    onBusy(busy || actualBusy || dirty || ime.composing);
     return () => onBusy(false);
-  }, [busy, dirty, ime.composing, onBusy]);
+  }, [busy, actualBusy, dirty, ime.composing, onBusy]);
   async function act(work: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -943,6 +946,24 @@ export default function StudioStoryWorkshop({
         </>
       )}
       <h3>保存的方案与备选</h3>
+      {saved && unit && (
+        <>
+          <button
+            disabled={locked || dirty}
+            onClick={() => setShowActual((v) => !v)}
+          >
+            {showActual ? "收起正文核查" : "核对已接受正文的实际变化"}
+          </button>
+          {showActual && (
+            <StudioActualChanges
+              key={unit.id}
+              base={base}
+              unitId={unit.id}
+              onBusy={setActualBusy}
+            />
+          )}
+        </>
+      )}
       {listing?.items.map((v) => (
         <div key={v.id}>
           <span>

@@ -37,6 +37,7 @@ import StudioCatalog from "./StudioCatalog";
 import StudioWritingRules from "./StudioWritingRules";
 import StudioBookCopy from "./StudioBookCopy";
 import StudioStoryWorkshop from "./StudioStoryWorkshop";
+import StudioWorld from "./StudioWorld";
 import { useCompositionGuard } from "./ime";
 import "./studio.css";
 
@@ -48,6 +49,7 @@ type Tab =
   | "writing-rules"
   | "book-copy"
   | "workshop"
+  | "world"
   | "refine"
   | "detection"
   | "evaluation"
@@ -491,6 +493,7 @@ export default function StudioWorkspace({
                 ["writing-rules", "写作规则"],
                 ["book-copy", "书名与简介"],
                 ["workshop", "事件与副本"],
+                ["world", "世界与人物"],
                 ["refine", "文章精修"],
                 ["detection", "检测报告"],
                 ["evaluation", "对照评估"],
@@ -772,6 +775,14 @@ export default function StudioWorkspace({
               )}
               {tab === "workshop" && state && (
                 <StudioStoryWorkshop
+                  key={project.id}
+                  state={state}
+                  onBusy={setChildBusy}
+                  onChanged={refresh}
+                />
+              )}
+              {tab === "world" && state && (
+                <StudioWorld
                   key={project.id}
                   state={state}
                   onBusy={setChildBusy}

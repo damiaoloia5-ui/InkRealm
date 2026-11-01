@@ -16,6 +16,7 @@ from engine.plans import PlanStore
 from engine.plan_contract import PlanContent
 from engine.writing_rules import WritingRules, rule_constraints
 from engine.research_cases import ResearchCases
+from engine.world_store import WorldStore
 from engine.workshop_contract import (WorkshopTask, WorkshopInput, WorkshopOutput, Key, Hash,
     validate_workshop, unit_narrative)
 
@@ -91,6 +92,8 @@ class StoryWorkshop:
             research=research | {'selection_reason':choice.selection_reason}
         rules=WritingRules(self.library,self.runtime).resolve(project,{'version_id':task.writing_rules_id,'stage':'planning','chapter_position':task.story_position}) if task.writing_rules_id else None
         context['writing_rules']=rules
+        world=WorldStore(self.library).state(project,branch)
+        context['author_world']=world['selected']['document'] if world['selected'] else None
         # Seed reproduces only local prompt cues, not provider-generated prose.
         cues=random.Random(task.seed).sample(['通过行动交换信息','目标暂时不一致','保留退出路径','以关系缓冲接续','有限资源下的选择','暂不新增危机'],3)
         stamp={'project_id':project,'branch_id':branch,'plan_revision':plan['revision'],'plan_version_id':plan['version_id'],
@@ -152,6 +155,9 @@ class StoryWorkshop:
             origin='model' if checked['output']==req.output.model_dump() else 'author_edited_model'
         value={'id':req.request_id,'project_id':project,'branch_id':basis['stamp']['branch_id'],'request':payload,'basis':basis,
             'output':req.output.model_dump(),'output_hash':digest(canonical(req.output.model_dump())),'origin':origin,'status':'candidate','is_canon':False}
+        if basis['inputs']['current_unit']:
+            old=basis['inputs']['current_unit']
+            value['local_differences']=[{'unit_id':unit.id,'fields':{k:{'before':old[k],'after':v} for k,v in unit.model_dump().items() if old[k]!=v}} for unit in req.output.candidates]
         with self.runtime._transaction() as db:
             prior=self._row(db,req.request_id)
             if prior:
@@ -167,6 +173,9 @@ class StoryWorkshop:
         current=self.basis(project,value['request']['task']); blockers=[]
         if current['basis_hash']!=value['basis']['basis_hash']:blockers.append('方案依据过期，须基于当前故事另存复核版本。')
         blockers.extend(current['inputs']['context']['gaps']); blockers.extend(unit['unresolved'])
+        for card in (current['inputs']['context'].get('author_world') or {}).get('cards',[]):
+            if card['status']=='author_confirmed' and card['rule'] and set(card['rule']['forbidden_action_tags'])&set(unit['action_sequence']):
+                blockers.append('动作清单与作者世界规则精确标签冲突：'+card['name'])
         plan=self.plans.state(project,branch)
         if plan['selected']:
             content=copy.deepcopy(plan['selected']['content'])

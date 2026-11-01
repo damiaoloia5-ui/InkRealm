@@ -165,6 +165,9 @@ class ContextBuilder:
         payload={'scene':request.scene.model_dump(),'author_constraints':request.author_constraints,
             'visibility':query['policy'],'facts':result['facts'],'claims':result['claims'],'knowledge':result['knowledge'],
             'triggered_rules':selected_rules,'optional_excerpts':[], 'absence_means':'unknown_not_false'}
+        from engine.world_store import WorldStore
+        world=WorldStore(self.library).context(project_id,branch_id,query,request.scene.entity_ids,request.scene.actions)
+        if world is not None:payload['author_settings']=world['projection']
         required_cost=estimate_tokens(payload)
         if required_cost>request.budget.input_tokens:
             raise ContextBlocked('required_budget_exceeded',{'estimated_input_tokens':required_cost,
@@ -183,6 +186,8 @@ class ContextBuilder:
         after=self.memory.state(project_id,branch_id)
         if before!=after: raise RevisionConflict('构造期间正文或记忆变化，请重建上下文。')
         MemoryReadiness(self.library).recheck(readiness)
+        if world is not None and WorldStore(self.library).context(project_id,branch_id,query,request.scene.entity_ids,request.scene.actions)!=world:
+            raise RevisionConflict('构造期间世界设定或披露条件变化。')
         record={'schema_version':'0.1.0','project_id':project_id,'branch_id':branch_id,
             'request':request.model_dump(),'resolved_query':query,'model_payload':payload,
             'model_payload_hash':digest(canonical(payload)),'source_manifest':manifest,
@@ -191,6 +196,7 @@ class ContextBuilder:
                 'token_count_quality':'estimated','estimator':'utf8_bytes_v1','provider_tokenizer_verified':False},
             'generation_ready':False,'readiness_snapshot':readiness,'assembly_status':'complete','absence_means':'unknown_not_false',
             'source_manifest_visibility':'author_only'}
+        if world is not None:record['world_snapshot']={'revision':world['revision'],'version_id':world['version_id']}
         return ContextPack(canonical(record))
 
     def recheck(self, pack):

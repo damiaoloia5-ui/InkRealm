@@ -3,6 +3,9 @@ from fastapi import APIRouter
 from engine.memory_contract import Contract
 from engine.workshop_contract import WorkshopTask, Key
 from engine.story_workshop import StoryWorkshop, SaveWorkshop, AdoptUnit
+from engine.world_store import WorldStore, SaveWorld, SelectWorld
+from engine.world_contract import WorldView
+from engine.workshop_reconcile import WorkshopReconcile,ReconcileRequest
 
 
 class UnitPreview(Contract):
@@ -14,6 +17,43 @@ class UnitPreview(Contract):
 def workshop_router(library, runtime, registry):
     router=APIRouter(prefix='/workshop')
     def service():return StoryWorkshop(library(),registry(),runtime())
+    @router.get('/actual/{unit_id}')
+    def actual(project_id: str,unit_id: str):return WorkshopReconcile(library(),runtime()).history(project_id,unit_id)
+
+    @router.post('/actual')
+    def save_actual(project_id: str,request: ReconcileRequest):return WorkshopReconcile(library(),runtime()).save(project_id,request.model_dump())
+    def world(project):
+        lib=library()
+        with lib.connection() as db:branch=lib.project(db,project)['branch_id']
+        return WorldStore(lib),branch
+
+    @router.get('/world/state')
+    def world_state(project_id: str):
+        store,branch=world(project_id);return store.state(project_id,branch)
+
+    @router.get('/world/versions')
+    def world_versions(project_id: str,offset: int=0):
+        store,branch=world(project_id);return store.versions(project_id,branch,offset)
+
+    @router.get('/world/versions/{version_id}')
+    def world_read(project_id: str,version_id: str):
+        store,branch=world(project_id);return store.read(project_id,branch,version_id)
+
+    @router.post('/world/versions')
+    def world_save(project_id: str,request: SaveWorld):
+        store,branch=world(project_id);return store.save(project_id,branch,request.model_dump())
+
+    @router.get('/world/preview')
+    def world_preview(project_id: str,version_id: str | None=None):
+        store,branch=world(project_id);return store.preview(project_id,branch,version_id)
+
+    @router.post('/world/select')
+    def world_select(project_id: str,request: SelectWorld):
+        store,branch=world(project_id);return store.select(project_id,branch,request.model_dump())
+
+    @router.post('/world/view')
+    def world_view(project_id: str,request: WorldView):
+        store,branch=world(project_id);return store.projection(project_id,branch,request.model_dump())
 
     @router.get('')
     def versions(project_id: str, offset: int = 0):return service().list(project_id,offset)

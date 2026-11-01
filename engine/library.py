@@ -22,6 +22,7 @@ from engine.detection_schema import DETECTION_DDL, DETECTION_BLOB_QUERY
 from engine.detection_attempt_schema import ATTEMPT_DDL
 from engine.longform_schema import LONGFORM_DDL, LONGFORM_BLOB_QUERY
 from engine.article_revision_schema import replace_version_table, backfill_article_versions
+from engine.world_schema import WORLD_DDL
 
 
 class LibraryError(Exception):
@@ -40,7 +41,7 @@ class RevisionConflict(LibraryError):
     pass
 
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 DDL = [
     '''CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL,
        branch_id TEXT NOT NULL, active_revision INTEGER NOT NULL DEFAULT 0)''',
@@ -134,7 +135,7 @@ class Library:
             if upgrade:db.execute('PRAGMA foreign_keys=OFF')
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, SCHEMA_VERSION):
                 raise SchemaError('数据库版本不受支持，拒绝升级或降级写入。')
             if 0 < version < SCHEMA_VERSION:
                 if not upgrade:
@@ -202,6 +203,8 @@ class Library:
                     raise IntegrityError('旧文章接受记录不完整，已回滚升级并保留升级前备份。') from exc
                 if db.execute('PRAGMA foreign_key_check').fetchone():
                     raise IntegrityError('文章版本升级的引用检查失败，已回滚升级。')
+            if version < 18:
+                for statement in WORLD_DDL:db.execute(statement)
             if version < SCHEMA_VERSION:
                 db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
         with self.connection() as db:
