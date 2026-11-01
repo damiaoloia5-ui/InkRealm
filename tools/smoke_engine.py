@@ -5,11 +5,23 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import sys
 
 import httpx
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from engine.skill_registry import SkillRegistry
+
+EXPECTED_SKILLS = {(item.spec['id'], item.bundle_hash) for item in SkillRegistry(ROOT).skills}
+
+
+def check_skills(payload):
+    actual = {(row['skill_id'], row['bundle_hash']) for row in payload['versions']}
+    assert actual == EXPECTED_SKILLS, 'Packaged Skill ids or bundle hashes differ from checkout'
+
+
 EXE = ROOT / 'src-tauri/binaries/inkrealm-engine-x86_64-pc-windows-msvc.exe'
 
 
@@ -39,7 +51,8 @@ def stop(process, client):
 
 def main():
     with tempfile.TemporaryDirectory(prefix='墨境 原型 ') as folder:
-        directory = Path(folder)
+        directory = Path(folder) / '原工作区'
+        directory.mkdir()
         process, client, cold = start(directory)
         try:
             assert client.get('/books', headers={'Origin': 'https://evil.invalid'}).status_code == 403
@@ -60,7 +73,7 @@ def main():
             studio = f"/workspace/studio/projects/{project['id']}"
             runtime = client.get(studio + '/runtime')
             assert runtime.status_code == 200, runtime.text
-            assert len(runtime.json()['versions']) == 10, 'Packaged Skill assets missing'
+            check_skills(runtime.json())
             chapter = client.post(studio + '/chapters', json={'request_id':'c'*32,'title':'正式章节'}).json()
             chapter_path = studio + '/chapters/' + chapter['id']
             draft = client.post(chapter_path + '/drafts', json={'arguments': {
@@ -82,6 +95,15 @@ def main():
             assert accepted.status_code == 200, accepted.text
             article = client.post(studio + '/articles',json={'document_id':'1'*32,'title':'独立原稿','content':prose})
             assert article.status_code == 200, article.text
+            anchor = {'chapter_id':chapter['id'],'version_id':version_id,'text_hash':prose_hash,
+                      'start':0,'end':7,'exact_quote':prose[:7]}
+            tracked = client.post(studio + '/foreshadowing', json={
+                'request_id':'2'*32,'tracking_id':'3'*32,'parent_id':None,'base_revision':1,
+                'title':'信的来源','status':'open','setups':[anchor],'payoffs':[],
+                'first_chapter':None,'last_chapter':None,'reviewer':'合成验收','note':'打包证据',
+                'confirmed':True})
+            assert tracked.status_code == 200, tracked.text
+            assert not tracked.json()['needs_review']
             second = subprocess.run([str(EXE), '--data-dir', str(directory)], input=b'', capture_output=True,
                                     timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             assert second.returncode == 2, f'Second writer did not exit with lock status: {second.returncode}'
@@ -95,18 +117,39 @@ def main():
             assert client.get(chapter_path).json()['acceptance']['current_version'] == version_id
             assert client.get(studio + '/state').json()['readiness']['status'] == 'dirty'
             assert client.get(studio + '/articles/' + '1'*32).json()['content'] == prose
-            assert len(client.get(studio + '/runtime').json()['versions']) == 10
+            check_skills(client.get(studio + '/runtime').json())
+            tracking = client.get(studio + '/foreshadowing/' + '3'*32)
+            assert tracking.status_code == 200, tracking.text
+            assert '信的来源' in tracking.text
+            backup = Path(folder) / '完整备份'
+            restored = Path(folder) / '恢复后的资料库'
+            response = client.post('/workspace/backup',json={'target':str(backup),'confirmed':True})
+            assert response.status_code == 200, response.text
+            response = client.post('/workspace/verify-backup',json={'source':str(backup)})
+            assert response.status_code == 200 and response.json()['verified'], response.text
+            response = client.post('/workspace/restore-backup',json={'source':str(backup),'target':str(restored),'confirmed':True})
+            assert response.status_code == 200, response.text
             with client.stream('POST', '/demo/stream') as response:
                 first = next(response.iter_lines())
                 assert json.loads(first)['source'] == 'local_fixture'
             assert client.get('/health').status_code == 200
         finally:
             stop(process, client)
+        process, client, restored_ready = start(restored)
+        try:
+            assert client.get(chapter_path + '/versions/' + version_id).json()['content'] == prose
+            assert client.get(studio + '/articles/' + '1'*32).json()['content'] == prose
+            assert '信的来源' in client.get(studio + '/foreshadowing/' + '3'*32).text
+            check_skills(client.get(studio + '/runtime').json())
+        finally:
+            stop(process, client)
         print(json.dumps({'status': 'passed', 'cold_ready_seconds': cold, 'restart_ready_seconds': warm,
+                          'restored_ready_seconds': restored_ready, 'packaged_skill_count': len(EXPECTED_SKILLS),
                           'checks': ['packaged_no_python_command', 'chinese_space_path', 'auth_origin',
-                                     'save_restart_readback', 'formal_plan_restart_readback', 'packaged_ten_skills',
+                                     'save_restart_readback', 'formal_plan_restart_readback', 'packaged_skill_ids_and_hashes',
                                      'formal_draft_accept_restart', 'acceptance_memory_dirty', 'article_original_restart',
-                                     'second_writer_rejected', 'stream_cancel', 'stdin_exit'],
+                                     'second_writer_rejected', 'stream_cancel', 'stdin_exit',
+                                     'foreshadowing_restart', 'full_backup_verify_restore_restart'],
                           'real_model_called': False}, ensure_ascii=False, indent=2))
 
 
