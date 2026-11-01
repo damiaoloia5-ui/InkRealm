@@ -5,6 +5,7 @@ import { useCompositionGuard } from "./ime";
 import StudioResearchChoice from "./StudioResearchChoice";
 import StudioActualChanges from "./StudioActualChanges";
 import StudioWorkshopPlanning from "./StudioWorkshopPlanning";
+import StudioWorkshopImport from "./StudioWorkshopImport";
 import {
   unitLabels,
   listLabels,
@@ -75,6 +76,7 @@ export default function StudioStoryWorkshop({
     [showActual, setShowActual] = useState(false);
   const [planningBusy, setPlanningBusy] = useState(false),
     [mergeFields, setMergeFields] = useState<string[]>([]);
+  const [importBusy, setImportBusy] = useState(false);
   const [models, setModels] = useState<Connection["models"]>([]),
     [model, setModel] = useState(""),
     [profile, setProfile] = useState("");
@@ -102,7 +104,8 @@ export default function StudioStoryWorkshop({
   const abort = useRef<AbortController | null>(null),
     runKey = useRef(uid()),
     pending = useRef<{ key: string; id: string } | undefined>(undefined);
-  const locked = busy || actualBusy || planningBusy || ime.composing,
+  const locked =
+      busy || actualBusy || planningBusy || importBusy || ime.composing,
     unit = output?.candidates[index];
   useEffect(() => {
     let alive = true;
@@ -128,9 +131,24 @@ export default function StudioStoryWorkshop({
     };
   }, [base]);
   useEffect(() => {
-    onBusy(busy || actualBusy || planningBusy || dirty || ime.composing);
+    onBusy(
+      busy ||
+        actualBusy ||
+        planningBusy ||
+        importBusy ||
+        dirty ||
+        ime.composing,
+    );
     return () => onBusy(false);
-  }, [busy, actualBusy, planningBusy, dirty, ime.composing, onBusy]);
+  }, [
+    busy,
+    actualBusy,
+    planningBusy,
+    importBusy,
+    dirty,
+    ime.composing,
+    onBusy,
+  ]);
   async function act(work: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -933,11 +951,11 @@ export default function StudioStoryWorkshop({
             disabled={locked || !saved || dirty}
             onClick={() =>
               void act(async () => {
-                const r = await api<{ data: unknown }>(
-                  `${base}/workshop/${saved!.id}/export`,
+                const r = await api<unknown>(
+                  `${base}/workshop/unit-package/${saved!.id}`,
                 );
                 const url = URL.createObjectURL(
-                  new Blob([JSON.stringify(r.data, null, 2)], {
+                  new Blob([JSON.stringify(r, null, 2)], {
                     type: "application/json",
                   }),
                 );
@@ -1106,6 +1124,16 @@ export default function StudioStoryWorkshop({
         </>
       )}
       <h3>保存的方案与备选</h3>
+      <StudioWorkshopImport
+        base={base}
+        disabled={busy || actualBusy || planningBusy || dirty || ime.composing}
+        onBusy={setImportBusy}
+        onSaved={async (id) => {
+          await load(id);
+          await refresh();
+          setNotice("导入方案已保存，核对引用和待解决项后再预览采用。");
+        }}
+      />
       {saved &&
         unit &&
         compare &&
@@ -1177,7 +1205,7 @@ export default function StudioStoryWorkshop({
         )}
       <StudioWorkshopPlanning
         base={base}
-        disabled={busy || actualBusy || dirty || ime.composing}
+        disabled={busy || actualBusy || importBusy || dirty || ime.composing}
         onBusy={setPlanningBusy}
         onChanged={onChanged}
       />

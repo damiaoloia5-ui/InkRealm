@@ -17,6 +17,8 @@ from engine.plan_contract import PlanContent
 from engine.writing_rules import WritingRules, rule_constraints
 from engine.research_cases import ResearchCases
 from engine.world_store import WorldStore
+from engine.world_contract import WorldView
+from engine.retirement_schema import retired_ids
 from engine.atlas_store import AtlasStore
 from engine.workshop_contract import (WorkshopTask, WorkshopInput, WorkshopOutput, Key, Hash,
     validate_workshop, unit_narrative)
@@ -160,7 +162,8 @@ class StoryWorkshop:
         if expected_ids:
             with self.library.connection() as db:
                 known={r['id'] for r in db.execute("SELECT id FROM memory_records WHERE project_id=? AND branch_id=? AND kind='entity'",(project,basis['stamp']['branch_id']))}
-            if expected_ids-known:raise LibraryError('预期变化只能关联本作已有实体，不能引用他作或虚构标识。')
+                known-=retired_ids(db,project,basis['stamp']['branch_id'])
+            if expected_ids-known:raise LibraryError('预期变化只能关联本作有效实体，不能引用已撤回、他作或虚构标识。')
         if req.call_id:
             scope,checked=self.result(project,req.call_id)
             if scope['basis']!=basis:raise RevisionConflict('模型输出与保存依据不一致。')
@@ -187,9 +190,16 @@ class StoryWorkshop:
         blockers.extend(current['inputs']['context']['gaps']); blockers.extend(unit['unresolved'])
         if value['request']['task']['operation'] in ('simulate','review','reconcile'):
             blockers.append('预演或复核只提供审阅意见；请采用原方案或另存明确修改的候选。')
+        view=WorldView(policy='author',story_axis=unit['story_time']['axis'],story_at=unit['story_time']['start'],
+            narrative={'chapter':value['request']['task']['story_position'],'scene':1})
+        with self.library.connection() as db:removed=retired_ids(db,project,branch)
         for card in (current['inputs']['context'].get('author_world') or {}).get('cards',[]):
-            if card['status']=='author_confirmed' and card['rule'] and set(card['rule']['forbidden_action_tags'])&set(unit['action_sequence']):
+            if card['entity_id'] in removed or card['status']!='author_confirmed' or not card['rule']:continue
+            if not set(card['rule']['forbidden_action_tags'])&set(unit['action_sequence']):continue
+            if WorldStore._at(card['story'],card['narrative'],view):
                 blockers.append('动作清单与作者世界规则精确标签冲突：'+card['name'])
+            elif card['story']['axis'] is None or view.story_axis is None or view.story_at is None or card['story']['axis']!=view.story_axis:
+                blockers.append('动作标签命中世界规则，但适用时间尚未核定：'+card['name'])
         plan=self.plans.state(project,branch)
         if plan['selected']:
             content=copy.deepcopy(plan['selected']['content'])

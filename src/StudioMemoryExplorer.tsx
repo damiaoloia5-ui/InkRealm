@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { studioBase, type Chapter, type StudioState } from "./studio";
 
@@ -88,6 +88,28 @@ export default function StudioMemoryExplorer({
   const [selected, setSelected] = useState<Entry>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const graph = useRef<SVGSVGElement>(null);
+  function exportGraph() {
+    if (!graph.current) return;
+    const copy = graph.current.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    copy.setAttribute("width", "720");
+    copy.setAttribute("height", String(height));
+    copy.setAttribute(
+      "style",
+      "color:#26353b;background:white;font-family:sans-serif",
+    );
+    const url = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(copy)], {
+        type: "image/svg+xml",
+      }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "当前视角关系图.svg";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   useEffect(() => {
     onBusy(busy);
     return () => onBusy(false);
@@ -331,6 +353,7 @@ export default function StudioMemoryExplorer({
           </p>
           <div className="memory-graph-scroll">
             <svg
+              ref={graph}
               viewBox={`0 0 720 ${height}`}
               role="img"
               aria-label="人物关系图，完整内容另有可操作的文字列表"
@@ -408,6 +431,9 @@ export default function StudioMemoryExplorer({
               })}
             </svg>
           </div>
+          <button disabled={busy} onClick={exportGraph}>
+            导出当前视角的关系图（SVG）
+          </button>
           <p>
             本次展开 {report.expanded_entities} 个主体，图中{" "}
             {report.nodes.length} 个节点，另有 {report.graph_omitted_nodes}{" "}

@@ -10,6 +10,7 @@ from engine.atlas_store import AtlasStore,AtlasSave,raster
 from engine.atlas_contract import AtlasDocument
 from engine.world_exchange import WorldExchange,WorldImport,CommitImport,ImportAction,WorldExport
 from engine.workshop_planning import WorkshopPlanning,MergeUnits,ChangeMapping,ApplyMapping
+from engine.workshop_exchange import WorkshopExchange,ImportWorkshop,SaveImportedWorkshop
 from pydantic import Field
 
 
@@ -28,6 +29,15 @@ def workshop_router(library, runtime, registry):
     def service():return StoryWorkshop(library(),registry(),runtime())
     def exchange():return WorldExchange(library(),runtime())
     def planning():return WorkshopPlanning(library(),registry(),runtime())
+
+    @router.post('/unit-import/preview')
+    def unit_import_preview(project_id: str,request: ImportWorkshop):return WorkshopExchange(library(),registry(),runtime()).preview(project_id,request.model_dump())
+
+    @router.post('/unit-import/save')
+    def unit_import_save(project_id: str,request: SaveImportedWorkshop):return WorkshopExchange(library(),registry(),runtime()).save(project_id,request.model_dump())
+
+    @router.get('/unit-package/{key}')
+    def unit_package(project_id: str,key: str):return WorkshopExchange(library(),registry(),runtime()).export(project_id,key)
 
     @router.get('/planning-state')
     def planning_state(project_id: str):
