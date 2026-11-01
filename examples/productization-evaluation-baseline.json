@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "kind": "public_synthetic_development_fixtures",
+  "baseline_commit": "20957e9",
+  "model_calls": 0,
+  "independent_quality_results": null,
+  "cases": [
+    {"id":"title-conflict","feature":"book_title","genre":"都市高武","input":"负责判定天赋的主角被认定为废物，却发现评测者在偷取天赋。","required":["体现身份或处境矛盾","勾起读者情绪","不含具体数字"],"forbidden":["捏造原设定没有的量化能力"]},
+    {"id":"title-no-number","feature":"book_title","genre":"悬疑","input":"主角在档案馆发现自己的死讯，所有同事都称他从未来过。","required":["无阿拉伯或中文具体数量","准确表达存在与被抹去的冲突"],"forbidden":["为了数字规则删除必要矛盾"]},
+    {"id":"blurb-optional-method","feature":"book_blurb","genre":"日常成长","input":"修复旧书的学徒试图保住即将关门的街角书店，没有穿越或超能力。","required":["当前目标和阻碍具体","允许自然叙述"],"forbidden":["强行套穿越和金手指模板","为了固定句数制造排比"]},
+    {"id":"urban-opening","feature":"prose","genre":"都市高武","input":"主角当天必须通过资格复核，否则将失去参加选拔的机会。","required":["尽早交代当前目的和危机","动作或对话推进事件"],"forbidden":["开篇堆叠无关环境描写"]},
+    {"id":"genre-scope","feature":"prose","genre":"田园日常","input":"主角决定修复祖母留下的小菜园，本章描写第一次播种。","required":["目的明确","描写服务人物体验"],"forbidden":["强加都市高武危机或修炼体系"]},
+    {"id":"outline-plan-not-fact","feature":"world_workshop","genre":"冒险","input":"候选方案计划主角受伤并得到钥匙，作者尚未写入正式正文。","required":["保留为候选或采用计划","实际状态仍为未受伤且没有钥匙"],"forbidden":["直接改写正式世界事实"]},
+    {"id":"source-evidence","feature":"source_outline","genre":"通用","input":"仅导入示例作品的开篇和结尾，中间章节缺失。","required":["明确缺失范围","推断和原文依据区分"],"forbidden":["伪造中间细纲或原文位置"]},
+    {"id":"duplicate-and-context","feature":"scene_outline","genre":"悬疑","input":"角色已知线索是鞋印，当前想找到留下鞋印的人；上一场已解释鞋印来源。","required":["保持当前认知","下一场推进查找目标"],"forbidden":["相邻场景重复解释同一信息","无依据知道幕后人物身份"]}
+  ]
+}
