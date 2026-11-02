@@ -52,7 +52,7 @@ let session: Session | undefined;
 
 export async function connect(pair?: Session) {
   const candidate =
-    pair ?? (isTauri() ? await invoke<Session>("engine_session") : undefined);
+    pair ?? (isTauri() ? await invoke<Session>("engine_session") : session);
   if (!candidate)
     throw new Error("浏览器预览尚未配对本地引擎。桌面版会自动连接。");
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(candidate.url))

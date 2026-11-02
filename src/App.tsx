@@ -27,6 +27,7 @@ import ConnectionPanel from "./ConnectionPanel";
 import StorageGate, { type StorageStatus } from "./StorageGate";
 import StorageShelf from "./StorageShelf";
 import AccountPanel from "./AccountPanel";
+import MessageCenter from "./MessageCenter";
 import "./storage.css";
 import "./workflow-guide.css";
 
@@ -248,6 +249,7 @@ export default function App() {
     >
       {connected && <StorageShelf />}
       {connected && <AccountPanel />}
+      {connected && <MessageCenter />}
       {studio ? (
         <Suspense
           fallback={

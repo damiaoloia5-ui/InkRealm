@@ -12,6 +12,10 @@
 
 ## 配置
 
+云服务安装依赖使用 `pip install -r cloud/requirements.txt`，在桌面基础依赖上增加固定版本 qrcode 8.2。二维码使用标准黑白方格、保留边框，不添加装饰；参考 [qrcode 官方包说明](https://pypi.org/project/qrcode/)。固定码编码配置的服务源加 `/join/`，正式域名确定前仅作测试，不用于对外宣传。
+
+后台“官方公告”先新建、填标题摘要正文及时间、预览，再选择草稿或发布；发布时间晚于现在即预约。运营角色才能编辑/发布，编辑使用修订号避免多人覆盖。更新公告需要真实发布编号；发布包管理在 P4 接入。交流群先上传图片、填写微信界面显示的到期时间、预览并实际试扫，再确认发布；没有真实试扫结果不得勾选确认。每次群码替换产生新图片地址，原固定码不变。到期前 48 小时及已过期项目在列表标出，备用群按顺序显示。
+
 运行环境使用仓库 requirements.txt 中已固定的 Python 依赖。服务入口为 `python -m cloud serve`，默认只监听 127.0.0.1:14800，不自行开放公网。
 
 必须明确设置四个环境变量：INKREALM_CLOUD_DATA（独立绝对数据目录）、INKREALM_CLOUD_KEY_FILE（32 字节随机密钥文件，放在数据目录外）、INKREALM_CLOUD_ENV（development/test/production）、INKREALM_CLOUD_ORIGIN（服务完整公开 origin）。生产必须 HTTPS；开发 HTTP 只允许本机地址。

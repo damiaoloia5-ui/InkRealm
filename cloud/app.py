@@ -66,7 +66,8 @@ class BodyLimit:
             message=await receive()
             if message['type']=='http.disconnect':return
             size+=len(message.get('body',b''))
-            if size>self.limit:
+            limit=450000 if scope.get('path','').startswith('/v1/admin/community/') else self.limit
+            if size>limit:
                 return await JSONResponse({'detail':'提交内容过大。'},413)(scope,receive,send)
             chunks.append(message)
             if not message.get('more_body',False):break
@@ -269,6 +270,9 @@ def create_app(settings: Settings, *, clock=None):
         with store.transaction() as db:store.audit(db,actor_id,'backup.created',path.stem)
         return {'id':path.stem,'encrypted':True}
 
+    from cloud.content import content_router
+    app.include_router(content_router(store,identity))
+    app.mount('/join',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'join',html=True),name='join')
     app.mount('/admin',StaticFiles(directory=Path(__file__).resolve().parents[1]/'admin',html=True),name='admin')
     app.mount('/account',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'account',html=True),name='account')
 

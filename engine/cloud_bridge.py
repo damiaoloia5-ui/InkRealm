@@ -60,12 +60,14 @@ class CloudBridge:
             return {'configured': bool(self.origin), 'secure': secure, 'signed_in': bool(data.get('token')),
                     'email': data.get('email', ''), 'verified_online': False}
 
-    def request(self, method, path, payload=None, *, token=None):
+    def request(self, method, path, payload=None, *, token=None, etag=None):
         if not self.origin: raise HTTPException(503, '账号服务尚未开放，您可以继续在本地写作。')
         headers = {'Authorization': 'Bearer ' + token} if token else {}
+        if etag: headers['If-None-Match'] = etag
         try:
             with httpx.Client(transport=self.transport, timeout=15, follow_redirects=False, trust_env=False) as client:
                 with client.stream(method, self.origin + path, json=payload, headers=headers) as response:
+                    if response.status_code == 304 and etag: return {'not_modified': True}
                     chunks = []; size = 0
                     for chunk in response.iter_bytes():
                         size += len(chunk)
@@ -76,6 +78,7 @@ class CloudBridge:
                     if response.status_code >= 300:
                         # Never display arbitrary remote HTML or reflect credentials.
                         raise HTTPException(400, '操作未完成，请检查账号信息、验证状态或稍后重试。')
+                    if response.headers.get('etag'): value['_etag'] = response.headers['etag']
                     return value
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, '暂时连接不上账号服务，本地写作不受影响。') from None
@@ -146,4 +149,6 @@ def cloud_router(directory):
     @router.delete('/sessions/{sid}')
     def revoke(sid: str): return bridge.revoke(sid)
 
+    from engine.cloud_content import content_router
+    router.include_router(content_router(bridge))
     return router

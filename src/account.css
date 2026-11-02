@@ -110,3 +110,71 @@
     bottom: 1rem;
   }
 }
+.message-entry {
+  position: fixed;
+  left: 8rem;
+  bottom: 1.5rem;
+  z-index: 35;
+  padding: 0.65rem 1rem;
+  border: 1px solid #b6cbc1;
+  border-radius: 2rem;
+  background: #f9faf4;
+  color: #244c43;
+  font: inherit;
+  cursor: pointer;
+}
+.service-notice {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  max-width: 70vw;
+  background: #f5efcf;
+  border: 1px solid #bbab6a;
+  border-radius: 8px;
+}
+.service-notice button {
+  background: transparent;
+  color: #504424;
+  border: 0;
+  padding: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+.notice-card {
+  padding: 14px 0;
+  border-bottom: 1px solid #d3dfd3;
+}
+.notice-card p {
+  margin: 8px 0;
+}
+.notice-body p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.group-image {
+  max-width: 100%;
+  width: 260px;
+  height: auto;
+}
+.account-dialog nav {
+  margin-top: 18px;
+}
+.account-dialog details {
+  margin: 16px 0;
+}
+.account-dialog summary {
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .message-entry {
+    left: 7.4rem;
+    bottom: 1rem;
+    font-size: 13px;
+  }
+  .account-entry {
+    font-size: 13px;
+  }
+}

@@ -112,7 +112,7 @@ export default function AccountPanel() {
             </button>
           </header>
           <p>
-            账号用于查看服务消息和管理自愿提交的反馈。不登录也能写作，作品不会自动上传。
+            账号用于管理自愿提交的反馈。不登录也能写作和查看公告，作品不会自动上传。
           </p>
           <p className="account-note">
             这里的账号密码与资料库解锁密码分别管理。写作助手的连接请到“连接
