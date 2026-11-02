@@ -1,5 +1,6 @@
 import { saveExportFromLink } from "./localFiles";
 import PlainError from "./PlainError";
+import { runWithRecovery } from "./runRecovery";
 import { useEffect, useRef, useState } from "react";
 import { api, exportText, stream, type Connection } from "./api";
 import { studioBase, uid, defaultBudget, type StudioState } from "./studio";
@@ -582,19 +583,14 @@ export default function StudioStoryWorkshop({
           onClick={() =>
             void act(async () => {
               if (!prepared) return;
-              abort.current = new AbortController();
-              let id = "";
+              const controller = new AbortController();
+              abort.current = controller;
               try {
+                await runWithRecovery(async receive => {
                 await stream(
                   `${base}/runs/execute`,
-                  abort.current.signal,
-                  (e) => {
-                    if (e.skill_call_id) {
-                      id = e.skill_call_id;
-                      setCallId(id);
-                    }
-                    if (e.message) setNotice(e.message);
-                  },
+                  controller.signal,
+                  receive,
                   {
                     ...prepared.body,
                     scope_hash: prepared.scope_hash,
@@ -603,8 +599,10 @@ export default function StudioStoryWorkshop({
                     confirmed: true,
                   },
                 );
-              } finally {
-                if (id) {
+                }, e => {
+                  if (e.skill_call_id) setCallId(e.skill_call_id);
+                  if (e.message) setNotice(e.message);
+                }, async id => {
                   const r = await api<Run>(`${base}/runs/${id}`);
                   setRun(r);
                   if (r.workshop_basis) {
@@ -615,7 +613,8 @@ export default function StudioStoryWorkshop({
                   setSaved(undefined);
                   setIndex(0);
                   setDirty(Boolean(r.proposal));
-                }
+                });
+              } finally {
                 setPrepared(undefined);
               }
             })

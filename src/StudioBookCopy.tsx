@@ -3,6 +3,7 @@ import { api, exportText, stream, type Connection } from "./api";
 import { defaultBudget, studioBase, uid, type StudioState } from "./studio";
 import { useCompositionGuard } from "./ime";
 import PlainError from "./PlainError";
+import { runWithRecovery } from "./runRecovery";
 
 type Kind = "title" | "synopsis";
 type CopyTask = {
@@ -540,19 +541,13 @@ export default function StudioBookCopy({
           onClick={() =>
             void act(async () => {
               if (!prepared) return;
-              abort.current = new AbortController();
-              let callId = "";
-              try {
+              const controller = new AbortController();
+              abort.current = controller;
+              await runWithRecovery(async (receive) => {
                 await stream(
                   `${base}/runs/execute`,
-                  abort.current.signal,
-                  (event) => {
-                    if (event.skill_call_id) {
-                      callId = event.skill_call_id;
-                      setRestoreId(callId);
-                    }
-                    if (event.message) setNotice(event.message);
-                  },
+                  controller.signal,
+                  receive,
                   {
                     ...prepared.body,
                     profile_id: profile,
@@ -561,9 +556,10 @@ export default function StudioBookCopy({
                     confirmed: true,
                   },
                 );
-              } finally {
-                if (callId) await restore(callId);
-              }
+              }, event => {
+                if (event.skill_call_id) setRestoreId(event.skill_call_id);
+                if (event.message) setNotice(event.message);
+              }, restore);
             })
           }
         >

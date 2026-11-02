@@ -32,7 +32,7 @@ export default function StudioResearchFiles({
   onBusy: (v: boolean) => void;
   onImported: (id: string) => Promise<void>;
 }) {
-  const [file, setFile] = useState<{ name: string; content: string }>();
+  const [file, setFile] = useState<{ name: string; content: string; hash: string }>();
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [sourceKey, setSourceKey] = useState("");
@@ -57,7 +57,7 @@ export default function StudioResearchFiles({
     analysis_allowed: analysis,
     remote_processing_allowed: remote,
   };
-  const key = JSON.stringify(payload);
+  const key = JSON.stringify({ ...payload, content_base64: undefined, file_hash: file?.hash });
   const current = preview?.key === key ? preview.value : undefined;
   useEffect(() => {
     onBusy(busy || !!file || composition.composing);
@@ -118,7 +118,9 @@ export default function StudioResearchFiles({
                     resolve(String(reader.result).split(",", 2)[1]);
                   reader.readAsDataURL(chosen);
                 });
-                setFile({ name: chosen.name, content });
+                const digest = await crypto.subtle.digest("SHA-256", await chosen.arrayBuffer());
+                const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+                setFile({ name: chosen.name, content, hash });
                 setTitle(chosen.name.replace(/\.[^.]+$/, ""));
                 setPreview(undefined);
                 setConfirmed(false);

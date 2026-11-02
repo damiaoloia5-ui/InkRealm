@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FolderLock, X } from "lucide-react";
 import { api } from "./api";
 import PlainError from "./PlainError";
@@ -15,11 +15,17 @@ type SavedFile = {
 export default function StorageShelf() {
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<SavedFile[]>([]);
+  const [offset, setOffset] = useState(0), [total, setTotal] = useState(0);
   const [selected, setSelected] = useState<SavedFile>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLElement>(null);
+  const reading = useRef<AbortController | null>(null);
+  const close = useCallback(() => {
+    reading.current?.abort(); reading.current = null;
+    setOpen(false); setSelected(undefined); setFiles([]); setBusy(false);
+  }, []);
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -35,7 +41,7 @@ export default function StorageShelf() {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        setOpen(false);
+        close();
       }
       if (event.key === "Tab") {
         const items = focusable();
@@ -55,47 +61,57 @@ export default function StorageShelf() {
       document.removeEventListener("keydown", trap, true);
       previous?.focus();
     };
-  }, [open]);
+  }, [open, close]);
+  useEffect(() => () => reading.current?.abort(), []);
   useEffect(() => {
     const saved = (event: Event) =>
       setNotice((event as CustomEvent<string>).detail);
     window.addEventListener("inkrealm-file-saved", saved);
     return () => window.removeEventListener("inkrealm-file-saved", saved);
   }, []);
-  async function load() {
+  async function load(pageOffset = 0) {
+    reading.current?.abort();
+    const controller = new AbortController(); reading.current = controller;
     setOpen(true);
     setError("");
     setBusy(true);
     try {
-      setFiles(await api<SavedFile[]>("/storage/exports"));
+      const page = await api<{ items: SavedFile[]; total: number }>(`/storage/exports?paged=true&offset=${pageOffset}&limit=50`, "GET", undefined, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setFiles(page.items); setOffset(pageOffset); setTotal(page.total); setSelected(undefined);
     } catch (e) {
-      setError(String(e));
+      if (!controller.signal.aborted) setError(String(e));
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
   async function view(id: string) {
+    reading.current?.abort();
+    const controller = new AbortController(); reading.current = controller;
     setError("");
     setBusy(true);
     try {
-      setSelected(await api<SavedFile>(`/storage/exports/${id}`));
+      const value = await api<SavedFile>(`/storage/exports/${id}`, "GET", undefined, { signal: controller.signal });
+      if (!controller.signal.aborted) setSelected(value);
     } catch (e) {
-      setError(String(e));
+      if (!controller.signal.aborted) setError(String(e));
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
   const image = selected?.mime.startsWith("image/");
-  let text = "";
+  const text = useMemo(() => {
   if (selected?.content && !image) {
     try {
-      text = new TextDecoder().decode(
+      return new TextDecoder().decode(
         Uint8Array.from(atob(selected.content), (c) => c.charCodeAt(0)),
       );
     } catch {
-      text = "此文件无法作为文本显示。";
+      return "此文件无法作为文本显示。";
     }
   }
+  return "";
+  }, [selected, image]);
   return (
     <>
       <div className="storage-launcher">
@@ -124,7 +140,7 @@ export default function StorageShelf() {
             <button
               className="dialog-close icon-button"
               aria-label="关闭资料柜"
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               <X size={20} />
             </button>
@@ -174,6 +190,11 @@ export default function StorageShelf() {
                   <p>选择左侧文件，在这里查看内容。</p>
                 )}
               </article>
+            </div>
+            <div className="account-actions" aria-label="资料柜翻页">
+              <button disabled={busy || offset === 0} onClick={() => void load(Math.max(0, offset - 50))}>上一页</button>
+              <span>{total} 份文件</span>
+              <button disabled={busy || offset + files.length >= total} onClick={() => void load(offset + 50)}>下一页</button>
             </div>
           </section>
         </div>

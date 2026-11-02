@@ -61,7 +61,7 @@ export async function connect(pair?: Session) {
   let failure: unknown;
   for (let n = 0; n < 20; n++) {
     try {
-      return await api<import("./StorageGate").StorageStatus>("/health");
+      return await api<import("./StorageGate").StorageStatus>("/health", "GET", undefined, { timeoutMs: 3000 });
     } catch (error) {
       failure = error;
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -94,13 +94,22 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<T> {
-  return (
-    await request(path, {
-      method,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  ).json();
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  options.signal?.addEventListener("abort", cancel, { once: true });
+  if (options.signal?.aborted) cancel();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs ?? (method === "GET" ? 30000 : 120000));
+  try {
+    const response = await request(path, { method, signal: controller.signal,
+      body: body === undefined ? undefined : JSON.stringify(body) });
+    return await response.json();
+  } catch (error) {
+    if (timedOut) throw new Error(method === "GET" ? "读取超时，请稍后刷新。" : "等待超时，操作结果尚未确认。请先刷新查看结果，不要重复提交。", { cause: error });
+    throw error;
+  } finally { clearTimeout(timer); options.signal?.removeEventListener("abort", cancel); }
 }
 
 export async function stream(

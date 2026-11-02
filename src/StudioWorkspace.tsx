@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -23,23 +23,23 @@ import {
   type StudioState,
   type Version,
 } from "./studio";
-import StudioRunPanel from "./StudioRunPanel";
-import StudioMemoryPanel from "./StudioMemoryPanel";
-import StudioPreferencePanel from "./StudioPreferencePanel";
-import StudioRefinementPanel from "./StudioRefinementPanel";
-import StudioDetectionPanel from "./StudioDetectionPanel";
-import StudioEvaluationPanel from "./StudioEvaluationPanel";
-import StudioLongformPanel from "./StudioLongformPanel";
-import StudioResearchPanel from "./StudioResearchPanel";
-import StudioLongformEvaluation from "./StudioLongformEvaluation";
+const StudioRunPanel = lazy(() => import("./StudioRunPanel"));
+const StudioMemoryPanel = lazy(() => import("./StudioMemoryPanel"));
+const StudioPreferencePanel = lazy(() => import("./StudioPreferencePanel"));
+const StudioRefinementPanel = lazy(() => import("./StudioRefinementPanel"));
+const StudioDetectionPanel = lazy(() => import("./StudioDetectionPanel"));
+const StudioEvaluationPanel = lazy(() => import("./StudioEvaluationPanel"));
+const StudioLongformPanel = lazy(() => import("./StudioLongformPanel"));
+const StudioResearchPanel = lazy(() => import("./StudioResearchPanel"));
+const StudioLongformEvaluation = lazy(() => import("./StudioLongformEvaluation"));
 import WorkspaceBackupPanel from "./WorkspaceBackupPanel";
 import StudioCatalog from "./StudioCatalog";
-import StudioWritingRules from "./StudioWritingRules";
-import StudioBookCopy from "./StudioBookCopy";
-import StudioStoryWorkshop from "./StudioStoryWorkshop";
-import StudioWorld from "./StudioWorld";
-import StudioAtlas from "./StudioAtlas";
-import StudioWorldExchange from "./StudioWorldExchange";
+const StudioWritingRules = lazy(() => import("./StudioWritingRules"));
+const StudioBookCopy = lazy(() => import("./StudioBookCopy"));
+const StudioStoryWorkshop = lazy(() => import("./StudioStoryWorkshop"));
+const StudioWorld = lazy(() => import("./StudioWorld"));
+const StudioAtlas = lazy(() => import("./StudioAtlas"));
+const StudioWorldExchange = lazy(() => import("./StudioWorldExchange"));
 import type { WorkshopSeed } from "./workshop";
 import { useCompositionGuard } from "./ime";
 import WorkflowGuide, {
@@ -494,6 +494,7 @@ export default function StudioWorkspace({
           )}
         </aside>
         <main className="studio-main">
+          <Suspense fallback={<p role="status">正在打开工具…</p>}>
           <nav className="studio-tool-groups" aria-label="创作工具">
             {workspaceTools.map((group) => (
               <details
@@ -879,6 +880,7 @@ export default function StudioWorkspace({
               )}
             </>
           )}
+          </Suspense>
         </main>
         <aside className="studio-history">
           <h2>

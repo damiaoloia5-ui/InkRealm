@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { saveLocalFile } from "./localFiles";
 import WritingAdvice from "./WritingAdvice";
 
 type Purpose = "usage" | "diagnostics";
@@ -25,6 +24,7 @@ type Remote = {
   items: Entry[];
   consents: { purpose: Purpose; enabled: boolean }[];
 };
+type ExportJob = { id: string; page: number; count: number; total: number; state: string };
 const features = {
   book_title: "书名",
   book_blurb: "简介",
@@ -73,6 +73,22 @@ export default function PrivacyPanel() {
     value: Record<string, unknown>;
   }>();
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [exportJob, setExportJob] = useState<ExportJob>();
+  const pauseExport = useRef(false);
+  useEffect(() => () => { pauseExport.current = true; }, []);
+  async function exportData() {
+    setBusy(true); setMessage(""); pauseExport.current = false;
+    try {
+      let job = await api<ExportJob>("/cloud/privacy/export-jobs", "POST");
+      setExportJob(job);
+      while (job.state === "pending" && !pauseExport.current) {
+        job = await api<ExportJob>(`/cloud/privacy/export-jobs/${job.id}`, "POST", { page: job.page });
+        setExportJob(job);
+      }
+      setMessage(job.state === "complete" ? "导出完成，已分成多页保存在加密资料柜。" : "已暂停，再次点击导出可继续。");
+    } catch (error) { setMessage(String(error)); }
+    finally { setBusy(false); }
+  }
   const dialog = useRef<HTMLDialogElement>(null),
     entry = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -419,23 +435,22 @@ export default function PrivacyPanel() {
               </div>
             </section>
           )}
+          {exportJob?.state === "pending" && <div className="account-actions">
+            {busy ? <button onClick={() => { pauseExport.current = true; }}>暂停导出</button> :
+              <button onClick={() => void run(async () => {
+                await api(`/cloud/privacy/export-jobs/${exportJob.id}`, "DELETE"); setExportJob(undefined);
+              }, "已清除未完成的导出，可以重新开始。")}>重新开始导出</button>}
+          </div>}
           <fieldset disabled={busy || !local?.signed_in}>
             <legend>查看与管理已发送数据</legend>
+            {exportJob && <p role="status">已处理 {exportJob.count} / {exportJob.total} 条</p>}
             <div className="account-actions">
               <button onClick={() => void run(refresh, "已获取云端记录。")}>
                 刷新记录与处理进度
               </button>
               <button
                 onClick={() =>
-                  void run(async () => {
-                    const value = await api("/cloud/privacy/export");
-                    await saveLocalFile(
-                      "墨境云端资料导出.json",
-                      new Blob([JSON.stringify(value, null, 2)], {
-                        type: "application/json",
-                      }),
-                    );
-                  }, "已保存到本机加密资料柜，可在“资料柜”查看。")
+                  void exportData()
                 }
               >
                 导出到加密资料柜
