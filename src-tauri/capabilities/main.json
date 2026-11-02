@@ -3,5 +3,5 @@
   "identifier": "main-window",
   "description": "Local main window events and save-before-close only; no arbitrary filesystem or shell access.",
   "windows": ["main"],
-  "permissions": ["core:event:default", "core:window:allow-close", "core:window:allow-destroy"]
+  "permissions": ["core:app:allow-version", "core:event:default", "core:window:allow-close", "core:window:allow-destroy"]
 }
