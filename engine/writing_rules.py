@@ -164,6 +164,9 @@ class WritingRules:
                 included.append(rule)
             else:
                 excluded.append({**rule, 'reason': '当前不是已明确的首章开篇'})
+        from engine.rule_updates import advice_for
+        trial_version, trial_rules = advice_for(self.library.directory, req.stage, profile['genre'], req.chapter_position)
+        included.extend(trial_rules)
         for rule in profile['rules']:
             reason = ('任务类型不适用' if req.stage not in rule['stages'] else
                       '题材不适用' if rule['genres'] and profile['genre'] not in rule['genres'] else
@@ -176,7 +179,8 @@ class WritingRules:
             for other in included[:i]:
                 if rule['instruction'] == other['instruction'] and {rule['mode'], other['mode']} == {'require', 'avoid'}:
                     conflicts.append({'keys': [other['key'], rule['key']], 'reason': '相同要求同时被设为必须和禁止，请作者消解。'})
-        return {'version_id': value['id'], 'revision': value['revision'], 'content_hash': value['content_hash'],
+        return {**({'trial_version': trial_version} if trial_version else {}),
+                'version_id': value['id'], 'revision': value['revision'], 'content_hash': value['content_hash'],
                 'genre': profile['genre'], 'narrative_person': profile['narrative_person'], 'stage': req.stage,
                 'chapter_position': req.chapter_position, 'included': included, 'excluded': excluded, 'conflicts': conflicts,
                 'author_constraints': req.author_constraints,

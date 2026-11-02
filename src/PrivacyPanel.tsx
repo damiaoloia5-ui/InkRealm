@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { saveLocalFile } from "./localFiles";
+import WritingAdvice from "./WritingAdvice";
 
 type Purpose = "usage" | "diagnostics";
 type Local = {
@@ -478,6 +479,7 @@ export default function PrivacyPanel() {
               删除回执会列明在线删除结果和备份清理期限。已发送内容由服务器解密处理；它与仅在本机保存的小说不同。
             </p>
           </fieldset>
+          <WritingAdvice />
           <p role="status" aria-live="polite">
             {message}
           </p>

@@ -118,7 +118,9 @@ class PrivacyClient:
                     event = DiagnosticEvent(**common, purpose=purpose, error_code=error_code, os_family='windows_other')
                 else:
                     elapsed = now - operation['at']; bucket = 'under_5s' if elapsed < 5 else '5_to_30s' if elapsed < 30 else '30_to_120s' if elapsed < 120 else 'over_120s'
-                    event = UsageEvent(**common, purpose=purpose, operation_id=operation['id'], rule_version='1.0.0', outcome=outcome, duration_bucket=bucket)
+                    from engine.rule_updates import active_bundle
+                    bundle = active_bundle(self.bridge.directory)
+                    event = UsageEvent(**common, purpose=purpose, operation_id=operation['id'], rule_version=bundle.version if bundle else '1.0.0', outcome=outcome, duration_bucket=bucket)
                 if len(value['queue']) >= 200: value['queue'].pop(0); value['dropped'] += 1
                 value['queue'].append({'event': event.model_dump(mode='json'), 'attempts': 0, 'next_try': 0})
                 self.save(value)

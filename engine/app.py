@@ -184,7 +184,9 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
 
     cloud = cloud_router(directory,reserve_update,cancel_update)
     app.state.privacy = cloud.privacy_client
+    app.state.rule_client = cloud.rule_client
     background_ticks.append(cloud.privacy_client.tick)
+    background_ticks.append(cloud.rule_client.tick)
     app.include_router(cloud)
     from engine.update_protocol import UpdateError
 

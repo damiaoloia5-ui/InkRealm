@@ -118,5 +118,5 @@ def purge_data(db, record):
     # Derived evaluation entries use explicit source_ids; never hide a source copy in an unrelated document.
     for row in db.execute("SELECT kind,id,payload FROM documents WHERE kind IN ('evaluation_case','evaluation_run','improvement')").fetchall():
         value = json.loads(row['payload'])
-        if ids.intersection(value.get('source_ids', [])):
+        if ids.intersection(value.get('source_ids', []) + value.get('feedback_ids', [])):
             db.execute('DELETE FROM documents WHERE kind=? AND id=?', (row['kind'], row['id']))

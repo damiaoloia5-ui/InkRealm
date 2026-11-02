@@ -298,6 +298,8 @@ def create_app(settings: Settings, *, clock=None):
     app.include_router(release_router(store,identity))
     from cloud.privacy import privacy_router
     app.include_router(privacy_router(store,identity))
+    from cloud.improvement import improvement_router
+    app.include_router(improvement_router(store,identity))
     app.mount('/join',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'join',html=True),name='join')
     app.mount('/admin',StaticFiles(directory=Path(__file__).resolve().parents[1]/'admin',html=True),name='admin')
     app.mount('/account',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'account',html=True),name='account')

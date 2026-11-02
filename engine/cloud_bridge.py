@@ -160,4 +160,7 @@ def cloud_router(directory,update_gate=lambda:True,update_cancel=lambda:None):
     from engine.cloud_privacy import PrivacyClient, privacy_router
     router.privacy_client = PrivacyClient(bridge)
     router.include_router(privacy_router(router.privacy_client))
+    from engine.rule_updates import RuleClient, rule_router
+    router.rule_client = RuleClient(bridge)
+    router.include_router(rule_router(router.rule_client))
     return router
