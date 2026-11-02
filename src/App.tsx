@@ -392,35 +392,24 @@ export default function App() {
               </button>
             </div>
             <section className="first-use" aria-label="开始使用墨境">
-              <h2>第一次使用，从这里开始</h2>
-              <p>
-                ① 建立作品，书名可以先暂定。② 新建一章，自己写或请 AI 帮忙。③
-                保存草稿，满意后再确认为正式稿。
-              </p>
-              <p>
-                还没想好情节？可以先写大纲。没有连接 AI 也能正常写作和保存。
-              </p>
+              <div>
+                <h2>今天想写点什么？</h2>
+                <p>进入创作室，选一本书就能开始。</p>
+              </div>
               <div className="guide-actions">
                 <button
                   className="primary"
                   disabled={!connected}
                   onClick={() => setStudio(true)}
                 >
-                  建立或继续我的小说
+                  去写正文
                 </button>
                 <button
                   className="quiet"
                   disabled={!connected}
                   onClick={() => setPlanning(true)}
                 >
-                  先理一理大纲
-                </button>
-                <button
-                  className="quiet"
-                  disabled={!connected}
-                  onClick={() => setConnection(true)}
-                >
-                  设置 AI 助手
+                  先想情节
                 </button>
               </div>
             </section>

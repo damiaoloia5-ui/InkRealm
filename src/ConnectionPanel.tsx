@@ -145,8 +145,7 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         <span className="eyebrow">AI 设置</span>
         <h2 id="connection-title">连接一个 AI 写作助手</h2>
         <p className="muted">
-          先登录账户，再选择 AI、设置使用上限，最后点“测试能否使用”。不连接 AI
-          也可以自己写作。登录信息与作品资料一同加密保存。
+          连接账户 → 选择 AI → 设置上限 → 测试。也可以先跳过，自己写作。
         </p>
         <div className="connection-route">
           <Link size={22} />
@@ -524,9 +523,13 @@ export default function ConnectionPanel({ onClose }: { onClose: () => void }) {
         <p className="note" role="status">
           <Check size={13} /> {status}
         </p>
-        <p className="note">
-          连接预算约束本应用调用，不代表锁定官方额度。停止读取也不保证服务端立即停止计费。断开账户时会尝试远端撤销，结果未确认会明确提示。
-        </p>
+        <details>
+          <summary>费用与连接说明</summary>
+          <p className="note">
+            登录信息加密保存在本机。使用上限只约束墨境内的调用，实际费用以服务商为准。
+            停止读取不保证立即停止计费。断开账户时会尝试撤销授权，未确认时会显示提示。
+          </p>
+        </details>
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 .workflow-guide {
-  margin: 16px 0 24px;
-  padding: 18px 20px;
+  margin: 12px 0 16px;
+  padding: 10px 14px;
   border: 1px solid #bca57442;
   border-radius: 8px;
   background: #bca57409;
@@ -8,13 +8,26 @@
 }
 .workflow-guide-heading {
   display: flex;
-  align-items: start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
 .workflow-guide-heading p {
   margin: 0;
-  line-height: 1.8;
+  line-height: 1.6;
+  font-size: 14px;
+}
+.workflow-guide-label {
+  color: #d8c596;
+  margin-right: 12px;
+  white-space: nowrap;
+}
+.workflow-guide-more {
+  font-size: 13px;
+}
+.workflow-guide-more summary {
+  cursor: pointer;
+  color: #d8c596;
 }
 .workflow-guide-heading button {
   flex-shrink: 0;
@@ -27,11 +40,12 @@
   cursor: pointer;
 }
 .workflow-guide ol {
-  margin: 16px 0;
+  margin: 12px 0;
   padding-left: 24px;
   display: grid;
-  gap: 10px;
-  line-height: 1.8;
+  gap: 6px;
+  line-height: 1.6;
+  font-size: 14px;
 }
 .workflow-guide li::marker {
   color: #d8c596;
@@ -72,25 +86,31 @@
   text-align: left;
 }
 .first-use {
-  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 20px;
   border: 1px solid #bca57440;
   border-radius: 8px;
-  margin: 12px 0 32px;
+  margin: 12px 0 24px;
   background: #bca57408;
 }
 .first-use h2 {
-  font-size: 20px;
-  margin: 0 0 10px;
+  font-size: 17px;
+  margin: 0 0 4px;
 }
 .first-use p {
-  line-height: 1.8;
-  margin: 8px 0;
+  line-height: 1.6;
+  font-size: 14px;
+  margin: 0;
 }
 .first-use .guide-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 0;
 }
 .plain-error {
   border-left: 3px solid #d88a79;
