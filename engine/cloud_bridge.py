@@ -51,6 +51,10 @@ class CloudBridge:
 
     def _save(self, value):
         path, protector = self._path()
+        privacy = self.directory / 'privacy.enc'
+        if privacy.exists() and self._read().get('token') != value.get('token'):
+            if privacy.is_symlink(): raise HTTPException(409, '隐私资料路径异常。')
+            atomic_write(privacy, protector.protect(b'{}'))
         atomic_write(path, protector.protect(json.dumps(value, ensure_ascii=False).encode()))
 
     def status(self):
@@ -153,4 +157,7 @@ def cloud_router(directory,update_gate=lambda:True,update_cancel=lambda:None):
     router.include_router(content_router(bridge))
     from engine.update_service import update_router
     router.include_router(update_router(bridge,update_gate,update_cancel))
+    from engine.cloud_privacy import PrivacyClient, privacy_router
+    router.privacy_client = PrivacyClient(bridge)
+    router.include_router(privacy_router(router.privacy_client))
     return router

@@ -29,6 +29,7 @@ import StorageShelf from "./StorageShelf";
 import AccountPanel from "./AccountPanel";
 import MessageCenter from "./MessageCenter";
 import UpdatePanel from "./UpdatePanel";
+import PrivacyPanel from "./PrivacyPanel";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import "./storage.css";
@@ -265,6 +266,7 @@ export default function App() {
       {connected && <StorageShelf />}
       {connected && <AccountPanel />}
       {connected && <MessageCenter />}
+      {connected && <PrivacyPanel />}
       {connected && (
         <UpdatePanel canRestart={!editing && !planning && !studio && !busy} />
       )}

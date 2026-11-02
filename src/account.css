@@ -205,6 +205,67 @@
 .account-dialog progress {
   width: 100%;
 }
+.privacy-entry {
+  position: fixed;
+  left: 25rem;
+  bottom: 1.5rem;
+  z-index: 35;
+  padding: 0.65rem 1rem;
+  border: 1px solid #b6cbc1;
+  border-radius: 2rem;
+  background: #f9faf4;
+  color: #244c43;
+  font: inherit;
+  cursor: pointer;
+}
+.privacy-dialog textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #aabdb3;
+  border-radius: 8px;
+  font: inherit;
+  color: #19362b;
+  background: white;
+}
+.privacy-dialog details {
+  margin: 20px 0;
+}
+.privacy-dialog summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.privacy-dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px;
+  background: #eaf0e7;
+  border-radius: 8px;
+}
+.privacy-dialog article {
+  border-bottom: 1px solid #cad8cc;
+  padding: 12px 0;
+}
+.privacy-preview {
+  padding: 16px;
+  border: 2px solid #3d7d64;
+  border-radius: 12px;
+  margin: 18px 0;
+}
+.privacy-preview .notice-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .privacy-entry {
+    left: 9rem;
+    bottom: 4rem;
+    font-size: 13px;
+  }
+}
 .account-dialog article > p.notice-body {
   white-space: pre-wrap;
 }

@@ -6,6 +6,7 @@ import secrets
 from engine import database as sqlite3
 import webbrowser
 import uuid
+import re
 from pathlib import Path
 
 import httpx
@@ -147,9 +148,23 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         if command and app.state.update_preparing:
             return JSONResponse({'detail':'正在准备更新，请稍候；若更新取消，请在更新窗口重试或关闭后重新打开软件。'},409)
         if command:app.state.active_commands += 1
+        # Fixed route allowlist only. Never read request contents or store URL/project identifiers.
+        observation = None; observed_outcome = 'completed'
+        if request.method == 'POST':
+            matches = [
+                (r'/workspace/studio/projects/[^/]+/chapters/[^/]+/versions/[^/]+/accept', 'prose', 'prose_accepted'),
+                (r'/workspace/studio/projects/[^/]+/chapters/[^/]+/candidates/[^/]+', 'prose', 'completed'),
+                (r'/workspace/studio/projects/[^/]+/workshop/[^/]+/adopt', 'world_workshop', 'candidate_adopted'),
+            ]
+            for pattern, feature, outcome in matches:
+                if re.fullmatch(pattern, request.url.path):
+                    observation = app.state.privacy.begin(feature); observed_outcome = outcome; break
         try:response = await call_next(request)
         finally:
             if command:app.state.active_commands -= 1
+        if observation:
+            if 200 <= response.status_code < 300: app.state.privacy.finish(observation, observed_outcome)
+            elif response.status_code >= 500: app.state.privacy.finish(observation, 'failed', 'storage_failed')
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
@@ -167,7 +182,10 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
 
     def cancel_update():app.state.update_preparing=False
 
-    app.include_router(cloud_router(directory,reserve_update,cancel_update))
+    cloud = cloud_router(directory,reserve_update,cancel_update)
+    app.state.privacy = cloud.privacy_client
+    background_ticks.append(cloud.privacy_client.tick)
+    app.include_router(cloud)
     from engine.update_protocol import UpdateError
 
     @app.exception_handler(UpdateError)

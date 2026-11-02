@@ -85,8 +85,27 @@ def bearer(authorization: str | None):
 def create_app(settings: Settings, *, clock=None):
     store=CloudStore(settings)
     identity=Identity(store,**({'clock':clock} if clock else {}))
-    app=FastAPI(title='InkRealm Cloud',docs_url=None,redoc_url=None,openapi_url=None)
+    from contextlib import asynccontextmanager
+    import asyncio
+    from cloud.privacy import maintenance
+    maintenance(store, identity.clock())
+    @asynccontextmanager
+    async def lifespan(_app):
+        stopped = asyncio.Event()
+        async def clean():
+            while not stopped.is_set():
+                try: await asyncio.wait_for(stopped.wait(), timeout=3600)
+                except TimeoutError:
+                    try:
+                        await asyncio.to_thread(maintenance, store, identity.clock())
+                        _app.state.maintenance_failed = False
+                    except (StoreError, OSError): _app.state.maintenance_failed = True
+        task = asyncio.create_task(clean())
+        try: yield
+        finally: stopped.set(); await task
+    app=FastAPI(title='InkRealm Cloud',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
     app.state.store=store;app.state.identity=identity
+    app.state.maintenance_failed=False
     app.add_middleware(BodyLimit)
     hosts=[urlsplit(settings.public_origin).hostname]
     if settings.environment=='test':hosts+=['testserver']
@@ -130,6 +149,7 @@ def create_app(settings: Settings, *, clock=None):
     @app.get('/health')
     def health():
         with store.transaction():pass
+        if app.state.maintenance_failed: raise HTTPException(503, '数据保留清理需要处理。')
         return {'status':'ready','service':'inkrealm-cloud','schema':1}
 
     @app.post('/v1/accounts/register',status_code=202)
@@ -276,6 +296,8 @@ def create_app(settings: Settings, *, clock=None):
     from engine.update_protocol import UpdateError
     app.add_exception_handler(UpdateError,storage_error)
     app.include_router(release_router(store,identity))
+    from cloud.privacy import privacy_router
+    app.include_router(privacy_router(store,identity))
     app.mount('/join',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'join',html=True),name='join')
     app.mount('/admin',StaticFiles(directory=Path(__file__).resolve().parents[1]/'admin',html=True),name='admin')
     app.mount('/account',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'account',html=True),name='account')
