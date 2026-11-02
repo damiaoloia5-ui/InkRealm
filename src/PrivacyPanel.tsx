@@ -41,6 +41,19 @@ const states: Record<string, string> = {
   resolved: "已处理",
   active: "已保存",
 };
+const ratings: Record<string, string> = {
+  partly: "有帮助，但还需改进",
+  helpful: "有帮助",
+  unhelpful: "没有帮助",
+};
+const reasons: Record<string, string> = {
+  quality: "内容质量",
+  consistency: "前后矛盾",
+  repetition: "重复啰嗦",
+  instructions: "没有按要求写",
+  usability: "操作不方便",
+  other: "其他",
+};
 const names: Record<string, string> = {
   usage: "功能统计",
   diagnostics: "错误类别",
@@ -129,7 +142,9 @@ export default function PrivacyPanel() {
           </p>
           {!local?.signed_in && (
             <p className="account-note">
-              需要发送时，请先在“我的账号”登录。未登录也能正常写作。
+              {local && !local.configured
+                ? "账号服务尚未开放，暂时不能发送反馈。你仍可在本地正常写作。"
+                : "需要发送时，请先在“我的账号”登录。未登录也能正常写作。"}
             </p>
           )}
           <fieldset disabled={busy}>
@@ -175,6 +190,7 @@ export default function PrivacyPanel() {
             )}
             <div className="account-actions">
               <button
+                disabled={!local?.signed_in}
                 onClick={() =>
                   void run(() =>
                     api("/cloud/privacy/pause", "PUT", {
@@ -186,6 +202,7 @@ export default function PrivacyPanel() {
                 {local?.paused ? "允许发送本次会话的统计" : "暂停发送"}
               </button>
               <button
+                disabled={!local?.signed_in}
                 onClick={() =>
                   void run(
                     () => api("/cloud/privacy/send", "POST"),
@@ -342,6 +359,12 @@ export default function PrivacyPanel() {
           {preview && (
             <section className="privacy-preview">
               <h3>最后确认：只发送以下内容</h3>
+              {preview.kind === "feedback" && (
+                <>
+                  <p>使用感受：{ratings[String(preview.value.rating)]}</p>
+                  <p>问题类型：{reasons[String(preview.value.reason)]}</p>
+                </>
+              )}
               {Object.entries(preview.value)
                 .filter(([k]) =>
                   [
@@ -396,7 +419,7 @@ export default function PrivacyPanel() {
               </div>
             </section>
           )}
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || !local?.signed_in}>
             <legend>查看与管理已发送数据</legend>
             <div className="account-actions">
               <button onClick={() => void run(refresh, "已获取云端记录。")}>
@@ -434,8 +457,38 @@ export default function PrivacyPanel() {
                   编号 {item.id} ·{" "}
                   {new Date(item.created * 1000).toLocaleString()}
                 </p>
+                {["feedback", "sample"].includes(item.kind) && (
+                  <>
+                    <p>
+                      相关功能：
+                      {features[
+                        item.content.feature_id as keyof typeof features
+                      ] ?? "其他"}
+                    </p>
+                    {item.kind === "feedback" && (
+                      <p>
+                        {ratings[String(item.content.rating)]} ·{" "}
+                        {reasons[String(item.content.reason)]}
+                      </p>
+                    )}
+                    {Object.entries({
+                      message: "问题说明",
+                      input_text: "你提出的要求",
+                      output_text: "需要改进的结果",
+                      edited_text: "你修改后的版本",
+                      context_text: "补充说明",
+                    }).map(([key, label]) =>
+                      typeof item.content[key] === "string" &&
+                      item.content[key] ? (
+                        <p className="notice-body" key={key}>
+                          {label}：{String(item.content[key])}
+                        </p>
+                      ) : null,
+                    )}
+                  </>
+                )}
                 <details>
-                  <summary>查看完整内容</summary>
+                  <summary>查看原始记录（排查问题时使用）</summary>
                   <pre>{JSON.stringify(item.content, null, 2)}</pre>
                 </details>
                 {item.kind !== "privacy_deletion" && (

@@ -72,6 +72,15 @@
   background: white;
   color: #19362b;
 }
+.account-dialog input[type="checkbox"] {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0 0.55em 0 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: #285747;
+}
 .account-actions {
   display: flex;
   gap: 8px;
@@ -197,10 +206,17 @@
   margin-top: 20px;
 }
 .account-dialog select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   font: inherit;
   padding: 8px;
+  border: 1px solid #aabdb3;
   border-radius: 7px;
-  margin-left: 10px;
+  margin: 6px 0 0;
+  background: white;
+  color: #19362b;
 }
 .account-dialog progress {
   width: 100%;
