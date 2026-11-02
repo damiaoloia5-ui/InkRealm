@@ -53,6 +53,7 @@ class CloudStore:
         self.root = safe_path(settings.directory)
         self.root.mkdir(parents=True, exist_ok=True)
         self.path = safe_path(self.root / 'cloud.sqlite3')
+        existed = self.path.exists()
         with self.transaction(initialize=True) as db:
             app_id = db.execute('PRAGMA application_id').fetchone()[0]
             version = db.execute('PRAGMA user_version').fetchone()[0]
@@ -70,6 +71,8 @@ class CloudStore:
 
         from cloud.erasure import replay
         replay(self)
+        from cloud.data_export import install
+        install(self, backup=existed)
 
     def _connect(self, path):
         safe_path(path)

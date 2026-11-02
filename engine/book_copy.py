@@ -9,6 +9,7 @@ from engine.context_builder import ContextBudget, ContextBlocked
 from engine.scene_runner import SceneRunScope
 from engine.skill_registry import canonical, digest
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_execution import SkillExecution
 from engine.copy_contract import CopyTask, CopyInput, CopyCandidate, Hash, validate_copy, title_quantities
 from engine.writing_rules import WritingRules, rule_constraints
@@ -82,7 +83,7 @@ class BookCopy:
         context = self.registry.prepare(task_type, inputs)
         request = build_skill_request(self.registry, context, model)
         checked = ContextBudget.model_validate(budget)
-        estimate = len(request.encoded.encode('utf-8'))
+        estimate = request_input_bound(request)
         if estimate > checked.input_tokens:
             raise ContextBlocked('full_request_budget_exceeded', {'estimated_input_tokens': estimate, 'input_limit': checked.input_tokens})
         return SceneRunScope(canonical({'kind': 'book_copy_v2', 'project_id': project_id, 'basis': basis,

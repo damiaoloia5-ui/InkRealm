@@ -111,7 +111,8 @@ class LongformExecution:
             raise LibraryError('实际查询配置与冻结配置不同，请使用配置指纹另建计划，不能修改旧计划。')
         request = TextRequest.create({'model': model, 'instructions': PROMPT, 'stream': True, 'store': False,
             'input': [{'role': 'user', 'content': canonical({'query': query, 'memory': pack.model_payload})}]})
-        estimated = len(request.encoded.encode('utf-8'))
+        from engine.model_capabilities import request_input_bound
+        estimated = request_input_bound(request)
         if estimated > context.budget.input_tokens: raise LibraryError('完整查询请求超过输入预算，尚未发送。')
         connection = self.policy.connections.status()
         body = {'project_id': project, 'study_id': study, 'query_id': req.query_id, 'request': req.model_dump(),

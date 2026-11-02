@@ -11,6 +11,7 @@ from engine.scene_backcheck import SceneBackcheck
 from engine.skill_execution import SkillExecution
 from engine.skill_outputs import SourceText, Evidence, check_evidence
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_registry import SkillError, canonical, digest
 from engine.writing_rules import WritingRules, rule_constraints, opening_window
 
@@ -129,7 +130,7 @@ class SceneRevision:
             inputs={**common,'base_hash':source.sha256,'source_text':source.text,'accepted_issues':issues}
         context=self.registry.prepare(task,inputs)
         request=build_skill_request(self.registry,context,model)
-        estimate=len(request.encoded.encode('utf-8'))
+        estimate=request_input_bound(request)
         if estimate>budget.input_tokens:
             raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':budget.input_tokens})
         record={'kind':'scene_edit_run_v1','parent_call_id':parent['call_id'],'root_call_id':parent['root'],

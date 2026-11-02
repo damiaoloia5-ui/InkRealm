@@ -8,6 +8,7 @@ from engine.memory_contract import Contract, Id, Text
 from engine.library import LibraryError, RevisionConflict
 from engine.skill_registry import canonical, digest
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_execution import SkillExecution
 from engine.scene_runner import SceneRunScope
 from engine.context_builder import ContextBuilder, ContextBudget, ContextBlocked
@@ -117,7 +118,7 @@ class StoryWorkshop:
         constraints=[*basis['inputs']['task']['semantic_locks'],*rule_constraints(basis['inputs']['context']['writing_rules'])]
         inputs=basis['inputs'] | {'author_constraints':constraints}
         context=self.registry.prepare('story_workshop',inputs); request=build_skill_request(self.registry,context,model)
-        checked=ContextBudget.model_validate(budget); estimate=len(request.encoded.encode('utf-8'))
+        checked=ContextBudget.model_validate(budget); estimate=request_input_bound(request)
         if estimate>checked.input_tokens:raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':checked.input_tokens})
         return SceneRunScope(canonical({'kind':'story_workshop_v3','project_id':project_id,'basis':basis,'inputs':inputs,
             'task_type':'story_workshop','options':{'task':basis['inputs']['task'],'model':model,'budget':checked.model_dump()},

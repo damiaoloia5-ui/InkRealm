@@ -13,6 +13,7 @@ from engine.plans import PlanStore
 from engine.scene_draft import SceneDraftInput
 from engine.skill_execution import SkillExecution
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_registry import SkillError, canonical, digest
 from engine.story_memory import MemoryStore
 from engine.preferences import PreferenceStore
@@ -79,7 +80,7 @@ class SceneRunner:
             record=base.record
             context=self.registry.prepare('scene_draft',{**record['skill_context']['inputs'],'voice_constraints':voices})
             outgoing=build_skill_request(self.registry,context,model)
-            estimate=len(outgoing.encoded.encode('utf-8'))
+            estimate=request_input_bound(outgoing)
             if estimate>record['budget']['input_tokens']:
                 raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':record['budget']['input_tokens']})
             record.update(request=request.serialized_request(),skill_context=context.record,request_hash=outgoing.fingerprint,
@@ -143,7 +144,7 @@ class SceneRunner:
             'context_material':material,'scene_intent':request.scene_intent,'target_characters':request.target_characters}).model_dump()
         skill_context = self.registry.prepare('scene_draft',{**inputs,'author_constraints':constraints})
         outgoing = build_skill_request(self.registry,skill_context,model)
-        estimate = len(outgoing.encoded.encode('utf-8'))
+        estimate = request_input_bound(outgoing)
         if estimate > budget.input_tokens:
             raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,
                 'input_limit':budget.input_tokens,'action':'split_scene_or_increase_verified_budget',

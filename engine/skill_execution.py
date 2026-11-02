@@ -5,7 +5,7 @@ import json
 from engine.model_adapter import ModelCall
 from engine.skill_registry import SkillError, canonical
 from engine.skill_prompt import build_skill_request
-from engine.skill_outputs import SourceText, OutputError, validate_output
+from engine.skill_outputs import SourceText, OutputError, validate_output, OUTPUT_CONTRACTS
 from engine.memory_extraction import ExtractionScope
 from engine.library import LibraryError
 
@@ -136,10 +136,13 @@ class SkillExecution:
                 self.runtime.checkpoint(self.call['id'],owner=owner,kind='workflow_scope',
                                         payload=json.loads(self.workflow_scope))
             model_call = ModelCall(self.policy,self.adapter,self.request,estimated_input_tokens=self.estimated_input,
-                                   request_key='skill-'+self.call['id'],output_limit=self._output_limit(),expected_connection=self.expected_connection)
+                                   request_key='skill-'+self.call['id'],output_limit=self._output_limit(),expected_connection=self.expected_connection,
+                                   output_schema=OUTPUT_CONTRACTS[self.context.record['skills'][0]['id']].model_json_schema())
+            model_call.coalesce_deltas = True
             self.runtime.checkpoint(self.call['id'],owner=owner,kind='execution_link',
                                     payload={'model_call_id':model_call.reservation['id'],
-                                        'adapter_profile':model_call.adapter_profile,'wire_request_hash':model_call.request.fingerprint})
+                                        'adapter_profile':model_call.adapter_profile,'wire_request_hash':model_call.request.fingerprint,
+                                        'adaptation':model_call.request.body.get('_adaptation')})
             if self.scope_check: self.scope_check()
             self.runtime.dispatch(self.registry,self.context,self.call['id'],owner=owner)
             dispatched = True
@@ -151,7 +154,8 @@ class SkillExecution:
                         exceeded=self.local_output_bytes is not None and received_bytes+len(piece)>self.local_output_bytes
                         if exceeded:text=piece[:max(0,self.local_output_bytes-received_bytes)].decode('utf-8',errors='ignore')
                         received_bytes+=len(text.encode('utf-8'));raw_parts.append(text)
-                        self.runtime.checkpoint(self.call['id'],owner=owner,kind='output_chunk',payload={'text':text})
+                        from engine.stream_buffer import durable
+                        await durable(self.runtime.checkpoint,self.call['id'],owner=owner,kind='output_chunk',payload={'text':text})
                         yield {**item,'text':text,'skill_call_id':self.call['id'],'experimental':self.experimental}
                         if exceeded:raise LibraryError('阶段输出达到本地上限，保留部分输出及未知用量，不重发。')
                         continue

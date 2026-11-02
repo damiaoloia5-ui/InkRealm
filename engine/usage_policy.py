@@ -7,6 +7,7 @@ import uuid
 
 from engine.subscription import AuthFailure
 from engine.provider_catalog import is_api_profile
+from engine.usage_ledger import calls
 
 
 class UsagePolicy:
@@ -39,8 +40,8 @@ class UsagePolicy:
         return self.status()
 
     def _count(self, state, budget):
-        calls = [c for c in state['calls'].values() if c['budget_id'] == budget['id'] and c['state'] != 'cancelled_before_dispatch']
-        return len(calls), sum(max(c['estimated_input_tokens'], (c.get('usage') or {}).get('input_tokens', 0)) for c in calls)
+        rows = [c for c in calls(state, budget_id=budget['id']) if c['state'] != 'cancelled_before_dispatch']
+        return len(rows), sum(max(c['estimated_input_tokens'], (c.get('usage') or {}).get('input_tokens', 0)) for c in rows)
 
     def status(self):
         state = self.vault.read()
@@ -51,8 +52,8 @@ class UsagePolicy:
         count, tokens = self._count(state, budget)
         return {'configured': True, **budget, 'calls_used_or_reserved': count, 'input_tokens_used_or_reserved': tokens,
             'remaining_plan': 'unknown', 'strict_plan_supported': False,
-            'pending': [{k: c[k] for k in ('id', 'state', 'model', 'created_at')} for c in state['calls'].values()
-                        if c['connection_id'] == profile['id'] and c['state'] in ('reserved', 'dispatched', 'outcome_unknown')]}
+            'pending': [{k: c[k] for k in ('id', 'state', 'model', 'created_at')} for status in ('reserved','dispatched','outcome_unknown')
+                         for c in calls(state, connection_id=profile['id'], state=status)]}
 
     def reserve(self, *, connection_id, revision, model, input_hash, estimated_input_tokens, request_key):
         if not isinstance(input_hash, str) or not re.fullmatch('[a-f0-9]{64}', input_hash):
@@ -70,7 +71,7 @@ class UsagePolicy:
             budget = state['budgets'].get(profile.get('budget_id'))
             if not budget:
                 raise AuthFailure('请先配置本连接的本地调用预算。')
-            for call in state['calls'].values():
+            for call in calls(state, connection_id=connection_id, request_key=request_key):
                 if call['connection_id'] == connection_id and call['request_key'] == request_key:
                     if call['binding'] != binding:
                         raise AuthFailure('重复请求标识的输入不同。')
@@ -94,8 +95,6 @@ class UsagePolicy:
             count, tokens = self._count(state, budget)
             if count >= budget['max_calls'] or tokens + estimated_input_tokens > budget['max_input_tokens']:
                 raise AuthFailure('本地调用预算已达到上限。')
-            if len(state['calls']) >= 10000:
-                raise AuthFailure('调用记录达到当前版本上限，请保留记录并升级运行库。')
             key = str(uuid.uuid4())
             state['calls'][key] = {'id': key, 'connection_id': connection_id, 'connection_revision': revision,
                 'budget_id': budget['id'], 'model': model, 'input_hash': input_hash, 'binding': binding,

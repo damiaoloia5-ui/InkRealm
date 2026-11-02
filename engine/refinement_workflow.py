@@ -11,6 +11,7 @@ from engine.scene_runner import SceneRunScope
 from engine.skill_execution import SkillExecution
 from engine.skill_outputs import SourceText
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_registry import canonical, digest
 from engine.writing_rules import WritingRules, rule_constraints, opening_window
 
@@ -128,7 +129,7 @@ class RefinementWorkflow:
         else: inputs.update(before_text=source.text, after_text=after.text, before_hash=source.sha256, after_hash=after.sha256)
         task_type = refinement_task_type(task['text_type'], stage)
         context = self.registry.prepare(task_type, inputs); request = build_skill_request(self.registry, context, model)
-        checked_budget = ContextBudget.model_validate(budget); estimate = len(request.encoded.encode('utf-8'))
+        checked_budget = ContextBudget.model_validate(budget); estimate = request_input_bound(request)
         limit = min(checked_budget.input_tokens, task['budget']['max_input_tokens'] if task['budget'] else checked_budget.input_tokens)
         if estimate > limit: raise ContextBlocked('full_request_budget_exceeded', {'estimated_input_tokens': estimate, 'input_limit': limit})
         return SceneRunScope(canonical({'kind': self.scope_kind, 'basis': basis, 'stage': stage, 'model': model,

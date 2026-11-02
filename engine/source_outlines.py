@@ -11,6 +11,7 @@ from engine.outline_contract import OutlineInput, OutlineOutput, validate_outlin
 from engine.scene_runner import SceneRunScope
 from engine.skill_registry import canonical, digest
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_execution import SkillExecution
 
 
@@ -243,7 +244,7 @@ class SourceOutlines:
         inputs = basis['inputs'] | {'author_constraints': []}
         task_type = 'source_continuity' if inputs['stage'] == 'continuity' else 'source_outline'
         context = self.registry.prepare(task_type, inputs); request = build_skill_request(self.registry, context, model)
-        estimate = len(request.encoded.encode('utf-8'))
+        estimate = request_input_bound(request)
         if estimate > basis['budget']['input_tokens']: raise ContextBlocked('full_request_budget_exceeded', {'estimated_input_tokens': estimate, 'input_limit': basis['budget']['input_tokens']})
         return SceneRunScope(canonical({'kind': 'source_outline_v2', 'project_id': project, 'basis': basis, 'inputs': inputs,
             'task_type': task_type, 'options': {'task': task, 'model': model, 'budget': basis['budget']},

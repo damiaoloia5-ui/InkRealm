@@ -229,7 +229,8 @@ class SubscriptionTextAdapter:
 
 class ModelCall:
     """One reservation, one dispatch; persist a terminal before publishing it to the UI."""
-    def __init__(self, policy, adapter, request, *, estimated_input_tokens, request_key, output_limit=8192, expected_connection=None):
+    def __init__(self, policy, adapter, request, *, estimated_input_tokens, request_key, output_limit=8192, expected_connection=None,
+                 output_schema=None):
         self.policy, self.adapter = policy, adapter
         self.request = TextRequest.create(request.body)
         current = policy.connections.status()
@@ -248,7 +249,16 @@ class ModelCall:
             if type(estimated_input_tokens) is not int or estimated_input_tokens<len(self.request.encoded.encode('utf-8')):
                 raise AuthFailure('输入估算未覆盖完整请求，未发送。')
             self.adapter=ApiTextAdapter(current['provider_id'],transport=adapter.transport,timeout_seconds=adapter.timeout_seconds,max_output_chars=adapter.max_output_chars)
-            self.request=ApiTextRequest.from_text(self.request,output_limit,current['provider_id'])
+            self.request=ApiTextRequest.from_text(self.request,output_limit,current['provider_id'],schema=output_schema)
+            # Native schema parameters are prompt input too. Reserve their full
+            # UTF-8 upper bound instead of spending outside the approved budget.
+            parameters = self.request.body['_adaptation'].get('parameters', {})
+            if parameters:
+                from engine.model_capabilities import check_context
+                bound = len(request.encoded.encode('utf-8')) + len(json.dumps(parameters, ensure_ascii=False).encode('utf-8'))
+                if estimated_input_tokens < bound:
+                    raise AuthFailure('预览额度未包含输出格式要求，请重新准备任务。未发送。')
+                check_context(self.request.body['_adaptation'], bound, output_limit)
         elif getattr(adapter,'adapter_profile','chatgpt-subscription-text-v1')!='chatgpt-subscription-text-v1':
             raise AuthFailure('连接与请求适配器不匹配，未派发。')
         self.adapter_profile=getattr(self.adapter,'adapter_profile','chatgpt-subscription-text-v1')
@@ -256,6 +266,7 @@ class ModelCall:
             model=self.request.body['model'], input_hash=self.request.fingerprint,
             estimated_input_tokens=estimated_input_tokens, request_key=request_key)
         self.started = False
+        self.coalesce_deltas = False
 
     async def stream(self):
         if self.started:
@@ -266,7 +277,9 @@ class ModelCall:
         access = self.policy.dispatch(self.reservation['id'])
         settled = False
         try:
-            async with aclosing(self.adapter.stream(self.request, access)) as events:
+            from engine.stream_buffer import coalesce
+            source = self.adapter.stream(self.request, access)
+            async with aclosing(coalesce(source) if self.coalesce_deltas else source) as events:
                 async for item in events:
                     if item['type'] != 'delta':
                         self.policy.finish(self.reservation['id'], item['outcome'], item.get('usage'),

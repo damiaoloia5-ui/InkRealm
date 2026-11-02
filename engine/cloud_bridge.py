@@ -75,13 +75,19 @@ class CloudBridge:
                     chunks = []; size = 0
                     for chunk in response.iter_bytes():
                         size += len(chunk)
-                        if size > 2_000_000: raise ValueError()
+                        if size > 2_000_000: raise HTTPException(413, '返回内容过大，请更新软件后重试。')
                         chunks.append(chunk)
                     value = json.loads(b''.join(chunks))
                     if not isinstance(value, dict): raise ValueError()
                     if response.status_code >= 300:
                         # Never display arbitrary remote HTML or reflect credentials.
-                        raise HTTPException(400, '操作未完成，请检查账号信息、验证状态或稍后重试。')
+                        messages = {401: '登录已失效，请重新登录。', 403: '当前账号没有此操作的权限。',
+                            404: '账号服务尚未支持此功能，请更新服务后重试。',
+                            409: '记录已变化或操作已过期，请刷新后重新开始。',
+                            413: '记录过大，请更新客户端和账号服务后重试。',
+                            429: '操作较频繁，请稍后重试。'}
+                        raise HTTPException(response.status_code if response.status_code in messages else 502,
+                            messages.get(response.status_code, '账号服务未完成操作，请稍后重试。'))
                     if response.headers.get('etag'): value['_etag'] = response.headers['etag']
                     return value
         except (httpx.HTTPError, ValueError):

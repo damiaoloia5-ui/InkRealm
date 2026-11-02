@@ -224,28 +224,42 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(active['client_id'], 'oaiapp_fixture')
 
     def test_crash_after_rotation_before_save_leaves_uncertain_marker(self):
+        from engine.usage_ledger import UsageLedger
         self.login()
         self.expire()
-        original = self.vault._write
+        original = UsageLedger.save
         writes = 0
-        def failing_write(state):
+        def failing_write(ledger, db, state):
             nonlocal writes
             writes += 1
             if writes == 2:
                 raise VaultFailure('fixture write failure')
-            original(state)
-        with patch.object(self.vault, '_write', failing_write), self.assertRaises(VaultFailure):
+            original(ledger, db, state)
+        with patch.object(UsageLedger, 'save', failing_write), self.assertRaises(VaultFailure):
             self.manager.list_models()
         self.assertEqual(self.make_manager().status()['state'], 'refresh_unknown')
         self.assertEqual(self.provider.refreshes, 1)
 
     def test_atomic_file_failure_preserves_previous_encrypted_bytes(self):
-        self.login()
-        before = self.vault.path.read_bytes()
+        vault = CredentialVault(self.root / 'legacy-failure', protector=self.vault.protector)
+        vault._write_file({'version': 1, 'value': 'before'})
+        before = vault.path.read_bytes()
         with patch('engine.credential_vault.os.replace', side_effect=OSError('fixture')), self.assertRaises(VaultFailure):
-            self.manager.select(self.manager.status()['id'])
-        self.assertEqual(self.vault.path.read_bytes(), before)
-        self.assertEqual(list(self.vault.directory.glob('*.tmp')), [])
+            with vault.transaction() as (state, save):
+                state['value'] = 'after'; save(state)
+        self.assertEqual(vault.path.read_bytes(), before)
+        self.assertEqual(list(vault.directory.glob('*.tmp')), [])
+
+    def test_ledger_failure_rolls_back_partially_written_credentials(self):
+        from engine.usage_ledger import UsageLedger
+        self.login(); before = self.manager.status()
+        original = UsageLedger.save
+        def fail(ledger, db, state):
+            original(ledger, db, state)
+            raise VaultFailure('fixture commit failure')
+        with patch.object(UsageLedger, 'save', fail), self.assertRaises(VaultFailure):
+            self.manager.select(before['id'])
+        self.assertEqual(self.manager.status(), before)
 
     def test_tamper_does_not_overwrite_vault(self):
         before = self.vault.path.read_bytes()[:-8] + b'invalid!'

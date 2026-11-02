@@ -7,6 +7,7 @@ import uuid
 from engine.connection_provider import OpenAISubscriptionProvider, RefreshFailure, TERMINAL_REFRESH, validate_credentials
 from engine.credential_vault import VaultFailure
 from engine.subscription import AuthFailure
+from engine.usage_ledger import calls
 from engine.deepseek_provider import DeepSeekProvider, ADAPTER_PROFILE, validate_api_key
 from engine.provider_catalog import ApiProvider, api_key as validate_provider_key, provider_spec, is_api_profile, model_id
 
@@ -35,12 +36,14 @@ class ConnectionManager:
         credential = profile.get('credential')
         if is_api_profile(profile):
             provider_id = profile.get('provider_id', 'deepseek')
+            from engine.model_capabilities import capabilities
             return {'id':profile['id'],'label':profile['label'],'revision':profile['revision'],'state':profile['state'],
                 'eligible':bool(credential and profile['state']=='authorized'),'eligibility_status':'unverified',
                 'models':copy.deepcopy(profile['models']) if credential else [],'message':profile['message'],
                 'billing_route':profile['billing_route'],'auth_mode':'api_key',
                 'provider_id':provider_id,'provider_name':provider_spec(provider_id)['name'],
                 'billing_note':provider_spec(provider_id)['note'],
+                'model_capabilities': {item['id']:capabilities(provider_id,item['id']) for item in profile['models']},
                 'adapter_profile':ADAPTER_PROFILE if provider_id=='deepseek' else provider_id+'-text-v1',
                 'allocation':'unknown','api_fallback':False,'remote_revocation':profile.get('remote_revocation','not_requested')}
         permission = bool(credential and 'chatgpt.tokens.use.direct' in credential['scopes'])
@@ -162,8 +165,8 @@ class ConnectionManager:
         return self.status()
 
     def _busy(self, state, key):
-        return any(c['connection_id'] == key and c['state'] in ('reserved', 'dispatched', 'outcome_unknown')
-                   for c in state['calls'].values())
+        return any(next(calls(state, connection_id=key, state=status), None) is not None
+                   for status in ('reserved','dispatched','outcome_unknown'))
 
     def select(self, profile_id):
         with self.pending_lock, self.vault.transaction() as (state, save):

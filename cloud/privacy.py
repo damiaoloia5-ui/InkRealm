@@ -66,6 +66,8 @@ def visible(row):
 def privacy_router(store, identity):
     from cloud.app import bearer
     router = APIRouter()
+    from cloud.data_export import router as export_router
+    router.include_router(export_router(store, identity))
 
     @router.get('/v1/me/privacy')
     def status(authorization: str | None = Header(default=None)):
@@ -128,8 +130,13 @@ def privacy_router(store, identity):
     def export(authorization: str | None = Header(default=None)):
         with store.transaction() as db:
             user, _ = identity.current(db, bearer(authorization))
-            rows = db.execute("SELECT * FROM documents WHERE owner=? AND kind IN ('consent','usage','diagnostics','feedback','sample','privacy_deletion') ORDER BY created", (user['id'],)).fetchall()
-            return {'account': {'email': user['email']}, 'exported_at': identity.clock(), 'items': [visible(r) for r in rows]}
+            rows = db.execute("SELECT * FROM documents WHERE owner=? AND kind IN ('consent','usage','diagnostics','feedback','sample','privacy_deletion') ORDER BY created", (user['id'],))
+            items, size = [], 0
+            for row in rows:
+                item = visible(row); size += len(json.dumps(item, ensure_ascii=False).encode())
+                if size > 1_500_000: raise HTTPException(413, '请更新客户端后使用分页导出。')
+                items.append(item)
+            return {'account': {'email': user['email']}, 'exported_at': identity.clock(), 'items': items}
 
     def erase(token, item=None):
         from cloud.erasure import write_data_record, purge_data

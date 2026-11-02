@@ -10,6 +10,7 @@ from engine.context_builder import ContextBudget, ContextBlocked
 from engine.scene_runner import SceneRunScope
 from engine.skill_registry import canonical, digest
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_execution import SkillExecution
 
 
@@ -77,7 +78,7 @@ class ResearchCases:
         inputs=ResearchInput(snapshot_id=req.snapshot_id,question=req.question,excerpts=excerpts,outline_context=outline_context).model_dump()
         inputs['author_constraints']=[]
         context=self.registry.prepare('corpus_research',inputs);request=build_skill_request(self.registry,context,model)
-        checked=ContextBudget.model_validate(budget);estimate=len(request.encoded.encode('utf-8'))
+        checked=ContextBudget.model_validate(budget);estimate=request_input_bound(request)
         if estimate>checked.input_tokens:raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':checked.input_tokens})
         return SceneRunScope(canonical({'kind':'corpus_research_v1','project_id':project_id,'task_type':'corpus_research',
             'options':{'task':req.model_dump(),'model':model,'budget':checked.model_dump()},'inputs':inputs,

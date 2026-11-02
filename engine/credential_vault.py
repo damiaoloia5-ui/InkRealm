@@ -63,15 +63,17 @@ class CredentialVault:
         with _locks_guard:
             self.lock = _locks.setdefault(str(self.path).casefold(), threading.Lock())
 
-    def read(self):
+    def _read_file(self):
         try:
             if not self.path.exists():
+                if (self.directory / 'usage.sqlite3').exists():
+                    raise VaultFailure('连接索引缺失，禁止重建或自动重发。请保留完整运行目录。')
                 return None
             data = self.path.read_bytes()
             if len(data) > 8_000_000 or not data.startswith(b'IRCV1\0'):
                 raise VaultFailure('凭据文件格式无效；不会覆盖原文件。')
             value = json.loads(self.protector.unprotect(data[6:]))
-            if not isinstance(value, dict) or value.get('version') != 1:
+            if not isinstance(value, dict) or value.get('version') not in (1, 2):
                 raise VaultFailure('凭据版本无效；不会覆盖原文件。')
             return value
         except VaultFailure:
@@ -79,7 +81,14 @@ class CredentialVault:
         except Exception:
             raise VaultFailure('无法读取凭据文件；不会重建或覆盖它。') from None
 
-    def _write(self, value):
+    def read(self):
+        value = self._read_file()
+        if value and value.get('version') == 2:
+            from engine.usage_ledger import UsageLedger
+            return UsageLedger(self).load()
+        return value
+
+    def _write_file(self, value):
         # No plaintext temporary file: serialize, encrypt, then atomically replace.
         data = b'IRCV1\0' + self.protector.protect(json.dumps(value, ensure_ascii=False).encode('utf-8'))
         if len(data) > 8_000_000:
@@ -125,7 +134,21 @@ class CredentialVault:
                         raise VaultFailure('另一引擎正在处理凭据，请稍后重试。') from None
                     time.sleep(.05)
             # Callers explicitly commit only after checking their revision and invariants.
-            yield self.read(), self._write
+            value = self._read_file()
+            if value and (value.get('version') == 2 or {'calls','budgets','profiles'} <= value.keys()):
+                from engine.usage_ledger import UsageLedger
+                ledger = UsageLedger(self)
+                if value['version'] == 1: ledger.migrate(value)
+                with ledger.connection() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    def save(state):
+                        ledger.save(db, state)
+                        db.commit()
+                        db.execute('BEGIN IMMEDIATE')
+                    try: yield ledger.load(db), save
+                    finally: db.rollback()
+            else:
+                yield value, self._write_file
         finally:
             if lockfile:
                 if acquired:

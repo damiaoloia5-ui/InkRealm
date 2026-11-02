@@ -8,6 +8,7 @@ from engine.scene_runner import SceneRunner, SceneRunScope
 from engine.skill_execution import SkillExecution
 from engine.skill_outputs import SourceText
 from engine.skill_prompt import build_skill_request
+from engine.model_capabilities import request_input_bound
 from engine.skill_registry import canonical, digest
 from engine.story_memory import MemoryStore
 
@@ -55,7 +56,7 @@ class SceneVoice:
                 'author_constraints':root['skill_context']['inputs']['author_constraints'],
                 'character_ids':characters,'evidence_sources':sources}
         context=self.registry.prepare('scene_design',inputs); request=build_skill_request(self.registry,context,model)
-        estimate=len(request.encoded.encode('utf-8'))
+        estimate=request_input_bound(request)
         if estimate>budget.input_tokens: raise ContextBlocked('full_request_budget_exceeded',{'estimated_input_tokens':estimate,'input_limit':budget.input_tokens})
         record={'kind':'scene_voice_v1','draft_scope':root,'model':model,'budget':budget.model_dump(),
             'estimated_input_tokens':estimate,'skill_context':context.record,'voice_owners':owners,

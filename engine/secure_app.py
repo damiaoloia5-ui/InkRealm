@@ -9,7 +9,7 @@ import secrets
 import time
 import uuid
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -41,6 +41,8 @@ def create_secure_app(directory, token, port):
     inner_lifespan=None
     opening=asyncio.Lock()
     failed_at=0
+    from engine.export_store import ExportStore
+    shelf = ExportStore(directory)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -149,28 +151,22 @@ def create_secure_app(directory, token, port):
         try:raw=base64.b64decode(payload.content,validate=True)
         except ValueError:raise HTTPException(422,'保存文件格式无效。') from None
         if len(raw)>18_000_000:raise HTTPException(413,'单份文件超过保存上限。')
-        identifier=uuid.uuid4().hex
-        value={**payload.model_dump(),'created_at':time.time(),'id':identifier,'size':len(raw)}
-        path=directory/'exports'/(identifier+'.irdata')
-        atomic_write(path,protect_file(path,json.dumps(value,ensure_ascii=False).encode('utf-8')))
-        return {'id':identifier,'name':payload.name,'saved':True}
+        return shelf.save(payload.name,payload.mime,raw)
 
     @app.get('/storage/exports')
-    def exports():
+    def exports(offset: int = Query(default=0,ge=0), limit: int = Query(default=50,ge=1,le=100), paged: bool=False):
         require_unlocked()
-        records=[]
-        for path in sorted((directory/'exports').glob('*.irdata')):
-            value=json.loads(read_file(path))
-            records.append({k:v for k,v in value.items() if k!='content'})
-        return sorted(records,key=lambda item:item['created_at'],reverse=True)
+        result=shelf.list(offset,limit)
+        if not paged and result['total'] > limit:
+            raise HTTPException(413,'文件较多，请更新软件后按页查看资料柜。')
+        return result if paged else result['items']
 
     @app.get('/storage/exports/{identifier}')
     def export(identifier:str):
         require_unlocked()
         if not re.fullmatch('[0-9a-f]{32}',identifier):raise HTTPException(404,'没有找到这份文件。')
-        path=directory/'exports'/(identifier+'.irdata')
-        if not path.is_file():raise HTTPException(404,'没有找到这份文件。')
-        return json.loads(read_file(path))
+        try:return shelf.read(identifier)
+        except KeyError:raise HTTPException(404,'没有找到这份文件。') from None
 
     class UnlockedRouter:
         async def __call__(self,scope,receive,send):

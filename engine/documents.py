@@ -19,6 +19,16 @@ def _hash(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# Only verified hashes are retained, never manuscript text or decrypted bytes.
+_verified_mappings = {}
+
+
+def _remember_mapping(key):
+    if len(_verified_mappings) >= 64:
+        _verified_mappings.pop(next(iter(_verified_mappings)), None)
+    _verified_mappings[key] = True
+
+
 class DocumentStore:
     def __init__(self, library):
         self.library = library
@@ -41,6 +51,11 @@ class DocumentStore:
             self.library.project(db, project_id)
             old = db.execute('SELECT * FROM document_imports WHERE document_id=?', (document_id,)).fetchone()
             if old:
+                old_metadata = json.loads(old['metadata'])
+                if old_metadata.get('mapping_version') == 1:
+                    _, legacy = decode_source(data, encoding, mapping_version=1)
+                    fingerprint = _hash(_json({'title': title, 'original_hash': raw_hash, 'text_hash': text_hash,
+                                               'metadata': {'filename': filename, **legacy}}).encode())
                 if old['project_id'] != project_id or old['fingerprint'] != fingerprint:
                     raise RevisionConflict('文档 ID 已用于其他导入；重复请求须保留原件和导入参数。')
                 self.library.read_blob(project_id, raw_hash)
@@ -109,11 +124,16 @@ class DocumentStore:
     def map_span(self, project_id, document_id, start, end):
         article = self.article(project_id, document_id)
         raw = self.library.read_blob(project_id, article['original_hash'])
-        text, mapping = decode_source(raw, article['metadata']['requested_encoding'])
-        if mapping != {key: value for key, value in article['metadata'].items() if key != 'filename'}:
-            raise IntegrityError('原件位置映射不一致。')
-        if self.library.read_blob(project_id, article['text_hash']) != text.encode('utf-8'):
-            raise IntegrityError('处理文本与原件不一致。')
+        normalized = self.library.read_blob(project_id, article['text_hash'])
+        mapping = {key: value for key, value in article['metadata'].items() if key != 'filename'}
+        key = (article['original_hash'], article['text_hash'], _hash(_json(mapping).encode()))
+        if key not in _verified_mappings:
+            text, expected = decode_source(raw, mapping['requested_encoding'], mapping_version=mapping['mapping_version'])
+            if mapping != expected:
+                raise IntegrityError('原件位置映射不一致。')
+            if normalized != text.encode('utf-8'):
+                raise IntegrityError('处理文本与原件不一致。')
+            _remember_mapping(key)
         left, right = original_byte_span(mapping, start, end)
         return {'text_start': start, 'text_end': end, 'byte_start': left, 'byte_end': right,
                 'original_hash': article['original_hash'], 'text_hash': article['text_hash']}

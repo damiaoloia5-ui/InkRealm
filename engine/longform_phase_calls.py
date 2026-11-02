@@ -152,7 +152,8 @@ class LongformPhaseCalls:
             if db.execute("SELECT 1 FROM lifecycle_events WHERE kind IN ('evaluation_bound','preference_compare_bound','research_compare_bound') AND json_extract(detail,'$.call_id')=?",(call_id,)).fetchone():raise LibraryError('同一调用不能重复归入多个评估。')
             from engine.longform_execution import LongformExecution
             runs,usage=LongformExecution(self.library,self.runtime,self.policy)._usage(db,req.project_id,req.study_id)
-            estimated=len(execution.request.encoded.encode('utf-8'))
+            from engine.model_capabilities import request_input_bound
+            estimated=request_input_bound(execution.request)
             if usage.get('phase_pending') or any(r['state'] in ('running','unknown') for r in runs.values()):raise LibraryError('本计划仍有进行中或未知调用，请先处理。')
             if usage['unknown_declared_input'] or usage['calls']>=config['max_calls'] or usage['input_reserved']+estimated>config['max_input_tokens'] or usage['seconds']>=config['max_seconds']:
                 raise LibraryError('长稿计划的共享预算不足或已声明用量未知，尚未发送。')

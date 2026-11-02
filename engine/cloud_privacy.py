@@ -169,6 +169,8 @@ class PrivacyClient:
 
 def privacy_router(client):
     router = APIRouter(prefix='/privacy')
+    from engine.privacy_export import router as export_router
+    router.include_router(export_router(client.bridge))
     @router.get('')
     def status(): return client.status()
     @router.get('/remote')

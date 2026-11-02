@@ -22,18 +22,23 @@ def stop_reason(value):
 
 class ApiTextRequest(TextRequest):
     @classmethod
-    def from_text(cls, request, output_limit, provider_id):
+    def from_text(cls, request, output_limit, provider_id, *, schema=None, reasoning=None):
         body = TextRequest.create(request.body).body
         if type(output_limit) is not int or output_limit < 1:
             raise AuthFailure('输出字数上限无效。')
         # Include provider and output limit in the immutable request fingerprint.
-        return cls(json.dumps(dict(provider=provider_id, request=body, output_limit=min(output_limit, 8192)),
+        from engine.model_capabilities import adaptation, check_context
+        profile = adaptation(provider_id, body['model'], schema, reasoning)
+        limit = min(output_limit, 8192, profile['max_output_tokens'] or 8192)
+        check_context(profile, len(request.encoded.encode('utf-8')), limit)
+        return cls(json.dumps(dict(provider=provider_id, request=body, output_limit=limit, adaptation=profile),
                               ensure_ascii=False, sort_keys=True, separators=(',', ':')))
 
     @property
     def body(self):
         envelope = json.loads(self.encoded)
-        return {**envelope['request'], '_provider': envelope['provider'], '_limit': envelope['output_limit']}
+        return {**envelope['request'], '_provider': envelope['provider'], '_limit': envelope['output_limit'],
+                '_adaptation': envelope.get('adaptation', {})}
 
 
 class ApiTextAdapter(SubscriptionTextAdapter):
@@ -64,6 +69,7 @@ class ApiTextAdapter(SubscriptionTextAdapter):
         else:
             body['max_completion_tokens' if self.provider_id=='openai' else 'max_tokens'] = value['_limit']
             body['stream_options'] = {'include_usage':True}
+        body.update(value.get('_adaptation', {}).get('parameters', {}))
         endpoint = self.spec['base'] + ('/messages' if claude else '/chat/completions')
         usage, finish, size, saw_text = {}, None, 0, False
         try:
