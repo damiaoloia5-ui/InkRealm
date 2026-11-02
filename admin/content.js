@@ -41,7 +41,8 @@ bind('community-new',async()=>{byId('community-form').reset();communityRevision=
 byId('community-file').addEventListener('change',async event=>{
   const file=event.target.files[0];if(!file)return;
   if(file.size>300000||!['image/png','image/jpeg'].includes(file.type)){message('请选择小于 300 KB 的 PNG 或 JPG。');return;}
-  const reader=new FileReader();reader.onload=()=>{communityImage=String(reader.result).split(',')[1];byId('community-preview').src=String(reader.result);byId('community-scanned').checked=false;};reader.readAsDataURL(file);
+  const sessionToken=token;
+  const reader=new FileReader();reader.onload=()=>{if(token!==sessionToken)return;communityImage=String(reader.result).split(',')[1];byId('community-preview').src=String(reader.result);byId('community-scanned').checked=false;};reader.readAsDataURL(file);
 });
 bind('community-form',async()=>{
   const scanned=byId('community-scanned').checked;const result=await api('/admin/community/'+encodeURIComponent(byId('community-id').value),'PUT',{

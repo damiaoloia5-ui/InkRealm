@@ -177,7 +177,7 @@ export default function UpdatePanel({ canRestart }: { canRestart: boolean }) {
           void load().catch((error) => setMessage(String(error)));
         }}
       >
-        {status?.state === "prepared" ? "新版本已准备好" : "软件更新"}
+        {status?.state === "prepared" ? "可以更新" : "软件更新"}
       </button>
       {open && (
         <dialog

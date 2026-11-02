@@ -1,6 +1,6 @@
 [package]
 name = "inkrealm"
-version = "0.2.0"
+version = "0.3.0"
 description = "InkRealm V2 and V3 joint evaluation desktop"
 edition = "2021"
 

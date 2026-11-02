@@ -20,6 +20,7 @@ from tests.test_portable_update import UpdateFixture,envelope
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
+        version=patch('engine.update_service.APP_VERSION','0.2.0');version.start();self.addCleanup(version.stop)
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.fixture=UpdateFixture(self.root/'portable')
         self.roots=patch('engine.update_trust.ROOT_KEYS',self.fixture.roots);self.roots.start()
         self.app=create_app(Settings(self.root/'cloud',os.urandom(32),'test'),clock=lambda:self.fixture.now)

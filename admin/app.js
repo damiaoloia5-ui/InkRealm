@@ -2,9 +2,19 @@ let token = '';
 const byId = id => document.getElementById(id);
 const show = id => { ['login','mfa','dashboard'].forEach(key => byId(key).hidden = key !== id); for (const key of ['content-tools','release-tools','privacy-tools','improvement-tools']) byId(key).hidden = id !== 'dashboard'; };
 function message(text) { byId('status').textContent = text; }
+function clearWorkspace() {
+  for (const id of ['results','enroll-uri','notice-list','notice-preview-text','community-list','release-list','feedback-list','samples-list','metrics-list','improvement-cases','improvement-rules','improvement-development','improvement-holdout','evaluation-candidate','comparison-fields','evaluation-reports','rule-release-list']) byId(id).replaceChildren();
+  document.querySelectorAll('form').forEach(form=>form.reset());
+  document.querySelectorAll('details').forEach(details=>details.open=false);
+  byId('community-preview').removeAttribute('src');
+  noticeRevision=0;communityRevision=0;communityImage='';
+  improvementState=undefined;
+}
 async function api(path, method='GET', body) {
+  const sessionToken=token;
   const response = await fetch('/v1'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{'Authorization':'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined,credentials:'omit'});
   const result = await response.json();
+  if(token!==sessionToken) throw new Error('登录状态已改变，请重新操作。');
   if(!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '操作未完成，请稍后重试。');
   return result;
 }
@@ -27,4 +37,4 @@ bind('accounts',async()=>rows((await api('/admin/accounts')).items));
 bind('audit',async()=>rows((await api('/admin/audit')).items));
 bind('backup',async()=>{const result=await api('/admin/backups','POST');message('加密备份已创建，编号：'+result.id);});
 bind('roles-form',async()=>{const roles=[...byId('roles').selectedOptions].map(option=>option.value);await api('/admin/accounts/'+encodeURIComponent(byId('user-id').value)+'/roles','PUT',{roles});message('角色已保存，该账号需重新登录。');});
-bind('logout',async()=>{try{const sessions=await api('/me/sessions');const current=sessions.items.find(item=>item.current);if(current)await api('/me/sessions/'+current.id,'DELETE');}finally{token='';byId('results').replaceChildren();byId('enroll-uri').textContent='';byId('logout').hidden=true;show('login');message('已清除本页登录状态。网络失败时可在设备管理中撤销服务器会话。');}});
+bind('logout',async()=>{try{const sessions=await api('/me/sessions');const current=sessions.items.find(item=>item.current);if(current)await api('/me/sessions/'+current.id,'DELETE');}finally{token='';clearWorkspace();byId('logout').hidden=true;show('login');message('已清除本页登录状态。网络失败时可在设备管理中撤销服务器会话。');}});
