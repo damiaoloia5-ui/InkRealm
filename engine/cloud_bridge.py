@@ -132,7 +132,7 @@ class CloudBridge:
             return self.request('DELETE', '/v1/me/sessions/' + sid, token=token)
 
 
-def cloud_router(directory):
+def cloud_router(directory,update_gate=lambda:True,update_cancel=lambda:None):
     router = APIRouter(prefix='/cloud')
     try:
         bridge = CloudBridge(directory)
@@ -151,4 +151,6 @@ def cloud_router(directory):
 
     from engine.cloud_content import content_router
     router.include_router(content_router(bridge))
+    from engine.update_service import update_router
+    router.include_router(update_router(bridge,update_gate,update_cancel))
     return router

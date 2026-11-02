@@ -28,6 +28,9 @@ import StorageGate, { type StorageStatus } from "./StorageGate";
 import StorageShelf from "./StorageShelf";
 import AccountPanel from "./AccountPanel";
 import MessageCenter from "./MessageCenter";
+import UpdatePanel from "./UpdatePanel";
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
 import "./storage.css";
 import "./workflow-guide.css";
 
@@ -110,6 +113,14 @@ export default function App() {
     setBusy(true);
     try {
       const result = await connect(value);
+      if (
+        isTauri() &&
+        (result.app_version !== (await getVersion()) ||
+          result.engine_protocol !== 1)
+      )
+        throw new Error(
+          "程序组件版本不一致。请保留完整软件文件夹，使用同一版本的完整包恢复。",
+        );
       setDataPath(result.data_directory);
       setVault(result.status === "locked" ? result : undefined);
       if (result.status === "locked") return;
@@ -118,6 +129,10 @@ export default function App() {
       setConnected(true);
       setError("");
       setPair(false);
+      if (isTauri())
+        await api("/cloud/updates/health", "POST", {
+          version: await getVersion(),
+        });
     } catch (e) {
       setError(String(e));
     } finally {
@@ -250,6 +265,9 @@ export default function App() {
       {connected && <StorageShelf />}
       {connected && <AccountPanel />}
       {connected && <MessageCenter />}
+      {connected && (
+        <UpdatePanel canRestart={!editing && !planning && !studio && !busy} />
+      )}
       {studio ? (
         <Suspense
           fallback={

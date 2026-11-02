@@ -85,8 +85,11 @@ def create_secure_app(directory, token, port):
     async def invalid(_request,_exc):return JSONResponse({'detail':'请检查填写内容。密码至少需要 10 个字符。'},422)
 
     def status():
+        from engine.version import APP_VERSION
+        from engine.update_trust import ENGINE_PROTOCOL
         exists=(directory/HEADER).is_file()
         return {'status':'ready' if inner else 'locked', 'encrypted':True,
+                'app_version':APP_VERSION,'engine_protocol':ENGINE_PROTOCOL,
                 'data_directory':str(directory),'vault_exists':exists,
                 'legacy_present':not exists and any(p.name!='engine.lock' for p in directory.iterdir())}
 

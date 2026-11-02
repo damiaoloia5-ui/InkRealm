@@ -178,3 +178,40 @@
     font-size: 13px;
   }
 }
+.update-entry {
+  position: fixed;
+  left: 17.5rem;
+  bottom: 1.5rem;
+  z-index: 35;
+  padding: 0.65rem 1rem;
+  border: 1px solid #b6cbc1;
+  border-radius: 2rem;
+  background: #f9faf4;
+  color: #244c43;
+  font: inherit;
+  cursor: pointer;
+}
+.account-dialog fieldset {
+  border: 1px solid #cad8cc;
+  border-radius: 10px;
+  margin-top: 20px;
+}
+.account-dialog select {
+  font: inherit;
+  padding: 8px;
+  border-radius: 7px;
+  margin-left: 10px;
+}
+.account-dialog progress {
+  width: 100%;
+}
+.account-dialog article > p.notice-body {
+  white-space: pre-wrap;
+}
+@media (max-width: 520px) {
+  .update-entry {
+    left: 1rem;
+    bottom: 4rem;
+    font-size: 13px;
+  }
+}

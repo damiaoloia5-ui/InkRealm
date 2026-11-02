@@ -11,8 +11,9 @@
     "test": ".venv\\Scripts\\python.exe -m unittest discover -s tests -v",
     "test:frontend": "node --test tools/test_ime.mjs tools/test_user_facing_error.mjs",
     "engine:build": ".venv\\Scripts\\python.exe tools/build_engine.py",
+    "updater:build": ".venv\\Scripts\\python.exe tools/build_update_helper.py",
     "desktop:dev": "npm run engine:build && tauri dev",
-    "desktop:build": "npm run engine:build && tauri build",
+    "desktop:build": "npm run engine:build && npm run updater:build && tauri build",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

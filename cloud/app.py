@@ -272,6 +272,10 @@ def create_app(settings: Settings, *, clock=None):
 
     from cloud.content import content_router
     app.include_router(content_router(store,identity))
+    from cloud.releases import release_router
+    from engine.update_protocol import UpdateError
+    app.add_exception_handler(UpdateError,storage_error)
+    app.include_router(release_router(store,identity))
     app.mount('/join',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'join',html=True),name='join')
     app.mount('/admin',StaticFiles(directory=Path(__file__).resolve().parents[1]/'admin',html=True),name='admin')
     app.mount('/account',StaticFiles(directory=Path(__file__).resolve().parents[1]/'cloud'/'public'/'account',html=True),name='account')

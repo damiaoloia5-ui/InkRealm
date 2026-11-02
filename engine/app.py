@@ -89,6 +89,7 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
             while not stopped.is_set():
                 for tick in background_ticks:
                     if stopped.is_set():break
+                    if getattr(_app.state,'update_preparing',False):break
                     try:await asyncio.to_thread(tick)
                     except Exception:
                         logging.getLogger(__name__).exception('Local research collection tick failed; persisted progress retained')
@@ -113,6 +114,8 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
     usage_policy = UsagePolicy(subscription) if subscription else None
     app.state.store, app.state.subscription = store, subscription
     app.state.probe_running = False
+    app.state.update_preparing = False
+    app.state.active_commands = 0
 
     def require_connections():
         if subscription is None:
@@ -140,7 +143,13 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
         length = request.headers.get('content-length', '0')
         if not length.isdigit() or int(length) > 2_000_000:
             return JSONResponse({'detail': '请求过大。'}, status_code=413)
-        response = await call_next(request)
+        command = request.method not in ('GET','HEAD','OPTIONS') and not request.url.path.startswith('/cloud/updates/')
+        if command and app.state.update_preparing:
+            return JSONResponse({'detail':'正在准备更新，请稍候；若更新取消，请在更新窗口重试或关闭后重新打开软件。'},409)
+        if command:app.state.active_commands += 1
+        try:response = await call_next(request)
+        finally:
+            if command:app.state.active_commands -= 1
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
@@ -150,7 +159,19 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
                        allow_methods=['GET', 'POST', 'PUT', 'DELETE'], allow_headers=['Authorization', 'Content-Type'])
     app.include_router(workspace_router(directory, usage_policy, background_ticks))
     from engine.cloud_bridge import cloud_router
-    app.include_router(cloud_router(directory))
+    def reserve_update():
+        if (app.state.probe_running or app.state.active_commands or
+                usage_policy is not None and usage_policy.status().get('pending')):return False
+        app.state.update_preparing=True
+        return True
+
+    def cancel_update():app.state.update_preparing=False
+
+    app.include_router(cloud_router(directory,reserve_update,cancel_update))
+    from engine.update_protocol import UpdateError
+
+    @app.exception_handler(UpdateError)
+    async def update_error(_request,exc):return JSONResponse({'detail':str(exc)},409)
 
     @app.exception_handler(SkillError)
     async def skill_error(_request, exc):

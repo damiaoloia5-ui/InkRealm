@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write},
     process::{Child, Command, Stdio},
     sync::{mpsc, Mutex},
     time::Duration,
@@ -272,7 +272,141 @@ async fn open_workspace(
     guard.session.clone().map(|_| ())
 }
 
+#[tauri::command]
+fn install_update(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    ticket: String,
+) -> Result<(), String> {
+    if window.label() != "main"
+        || ticket.len() != 64
+        || !ticket.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("更新许可无效".into());
+    }
+    if cfg!(debug_assertions) {
+        return Err("开发窗口不能替换程序，请在便携测试包中验收更新".into());
+    }
+    let root = std::env::current_exe().map_err(|_| "无法定位软件目录")?;
+    let helper = root.with_file_name("inkrealm-update.exe");
+    let temp = root.with_file_name("UserData").join("Temp");
+    std::fs::create_dir_all(&temp).map_err(|_| "软件文件夹无法写入")?;
+    let mut command = Command::new(helper);
+    command
+        .arg("--install")
+        .arg("--parent")
+        .arg(std::process::id().to_string())
+        .env("TEMP", &temp)
+        .env("TMP", &temp)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|_| "更新助手未能启动，请使用完整便携包")?;
+    if let Some(mut input) = child.stdin.take() {
+        if writeln!(input, "{}", ticket).is_err() {
+            let _ = child.kill();
+            return Err("更新许可未送达".into());
+        }
+    }
+    let stdout = child.stdout.take().ok_or("无法读取更新助手状态")?;
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(stdout).read_line(&mut line);
+        let _ = sender.send(line);
+    });
+    if !matches!(receiver.recv_timeout(Duration::from_secs(20)), Ok(line) if line.trim() == "ready")
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("更新助手未确认就绪，软件保持打开".into());
+    }
+    app.exit(0);
+    Ok(())
+}
+
+fn recover_before_start() -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let executable = std::env::current_exe().map_err(|_| "无法定位软件目录")?;
+    let root = executable.parent().ok_or("软件目录无效")?;
+    if !root.join(".updates/transaction.json").exists() {
+        return Ok(());
+    }
+    let temp = root.join("UserData/Temp");
+    std::fs::create_dir_all(&temp).map_err(|_| "软件目录无法写入")?;
+    let mut command = Command::new(root.join("inkrealm-update.exe"));
+    command
+        .arg("--guard-start")
+        .arg("--parent")
+        .arg(std::process::id().to_string())
+        .env("TEMP", &temp)
+        .env("TMP", &temp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|_| "请运行更新助手恢复程序，或使用完整便携包")?;
+    let stdout = child.stdout.take().ok_or("无法读取更新助手")?;
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(stdout).read_line(&mut line);
+        let _ = sender.send(line);
+    });
+    match receiver.recv_timeout(Duration::from_secs(20)) {
+        Ok(line) if line.trim() == "ready" => Ok(()),
+        // Leave the helper alive: it waits for this executable to exit before restoring it.
+        Ok(line) if line.trim() == "recovering" => Err(String::new()),
+        _ => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err("上次更新尚未安全恢复，请运行更新助手或使用完整包".into())
+        }
+    }
+}
+
+fn show_start_error(message: &str) {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(
+                window: *mut std::ffi::c_void,
+                text: *const u16,
+                title: *const u16,
+                style: u32,
+            ) -> i32;
+        }
+        let text: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
+        let title: Vec<u16> = "墨境启动恢复".encode_utf16().chain(Some(0)).collect();
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x10);
+        }
+    }
+}
+
 fn main() {
+    if let Err(message) = recover_before_start() {
+        if !message.is_empty() {
+            show_start_error(&message);
+        }
+        return;
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -296,7 +430,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             engine_session,
             workspace_choices,
-            open_workspace
+            open_workspace,
+            install_update
         ])
         .build(tauri::generate_context!())
         .expect("InkRealm desktop initialization failed");

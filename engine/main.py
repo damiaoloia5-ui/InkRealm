@@ -14,6 +14,9 @@ from engine.secure_app import create_secure_app
 
 def main():
     parser = argparse.ArgumentParser()
+    from engine.version import APP_VERSION
+    from engine.update_trust import ENGINE_PROTOCOL, DATA_SCHEMA
+    parser.add_argument('--version',action='version',version=json.dumps({'app_version':APP_VERSION,'engine_protocol':ENGINE_PROTOCOL,'data_schema':DATA_SCHEMA}))
     parser.add_argument('--data-dir', type=Path)
     args = parser.parse_args()
     home=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1]

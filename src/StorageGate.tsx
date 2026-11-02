@@ -5,6 +5,8 @@ import { api } from "./api";
 import PlainError from "./PlainError";
 
 export type StorageStatus = {
+  app_version?: string;
+  engine_protocol?: number;
   status: string;
   data_directory: string;
   vault_exists?: boolean;

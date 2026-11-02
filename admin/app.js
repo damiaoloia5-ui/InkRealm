@@ -1,6 +1,6 @@
 let token = '';
 const byId = id => document.getElementById(id);
-const show = id => { ['login','mfa','dashboard'].forEach(key => byId(key).hidden = key !== id); byId('content-tools').hidden = id !== 'dashboard'; };
+const show = id => { ['login','mfa','dashboard'].forEach(key => byId(key).hidden = key !== id); byId('content-tools').hidden = id !== 'dashboard'; byId('release-tools').hidden = id !== 'dashboard'; };
 function message(text) { byId('status').textContent = text; }
 async function api(path, method='GET', body) {
   const response = await fetch('/v1'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{'Authorization':'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined,credentials:'omit'});
