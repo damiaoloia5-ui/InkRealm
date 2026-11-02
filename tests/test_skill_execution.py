@@ -152,6 +152,35 @@ class SkillExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.policy.state,'outcome_unknown')
         self.assertEqual(self.runtime.execution_record(execution.call['id'])['call']['state'],'outcome_unknown')
 
+    async def test_malformed_api_stream_preserves_checkpoint_and_settles_both_ledgers_once(self):
+        from tests.test_connections import ConnectionTests
+        from unittest.mock import patch
+        fixture = ConnectionTests(); fixture.setUp(); self.addCleanup(fixture.tearDown)
+        manager, policy = fixture.manager, fixture.policy
+        manager.add_api(provider_id='glm', api_key='fixture.key', model='fixture-model', label='协议测试',
+                        request_id='00000000-0000-4000-8000-000000000001', confirmed=True)
+        manager.list_models()
+        policy.configure(3, 100000, 'api', False, True)
+        self.policy = policy
+        def handle(req):
+            self.requests.append(req)
+            return httpx.Response(200, headers={'content-type': 'text/event-stream'}, content=(
+                sse({'choices': [{'delta': {'content': '{"issues":['}}]}) +
+                sse({'choices': [{'delta': None}]})))
+        execution = self.execution(estimated_input=10000)
+        execution.adapter.transport = httpx.MockTransport(handle)
+        with patch.object(policy, 'finish', wraps=policy.finish) as settled:
+            events = [event async for event in execution.stream()]
+        self.assertEqual(settled.call_count, 1)
+        self.assertEqual(events[-1]['outcome'], 'outcome_unknown')
+        self.assertIsNone(events[-1]['proposal'])
+        receipt = self.runtime.execution_record(execution.call['id'])
+        self.assertEqual(receipt['call']['state'], 'outcome_unknown')
+        self.assertEqual([e['detail']['text'] for e in receipt['events'] if e['kind'] == 'output_chunk'], ['{"issues":['])
+        self.assertFalse(receipt['automatic_replay'])
+        self.assertEqual(policy.status()['calls_used_or_reserved'], 1)
+        self.assertEqual(len(self.requests), 1)
+
     async def test_duplicate_execution_cannot_cancel_first_consumer(self):
         first=self.execution()
         second=self.execution()

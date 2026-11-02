@@ -19,6 +19,7 @@ from engine.app import ORIGINS, create_app
 from engine import database
 from engine.library import LibraryError
 from engine.credential_vault import VaultFailure
+from engine.request_limits import RequestBodyLimitMiddleware
 from engine.secure_storage import HEADER, atomic_write, create_vault, unlock_vault, unregister, protect_file, read_file
 
 
@@ -49,6 +50,7 @@ def create_secure_app(directory, token, port):
             unregister(directory)
 
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+    app.add_middleware(RequestBodyLimitMiddleware)
 
     @app.middleware('http')
     async def boundary(request,call_next):
@@ -58,9 +60,6 @@ def create_secure_app(directory, token, port):
                 return JSONResponse({'detail':'不允许的窗口来源。'},403)
             if request.method!='OPTIONS' and not secrets.compare_digest(request.headers.get('authorization',''),'Bearer '+token):
                 return JSONResponse({'detail':'本地会话无效，请重新打开软件。'},401)
-        length=request.headers.get('content-length','0')
-        if not length.isdigit() or int(length)>25_000_000:
-            return JSONResponse({'detail':'文件过大，请分开保存。'},413)
         result=await call_next(request)
         result.headers['Cache-Control']='no-store'
         result.headers['X-Content-Type-Options']='nosniff'

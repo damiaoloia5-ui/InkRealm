@@ -24,6 +24,7 @@ from engine.model_adapter import TextRequest, SubscriptionTextAdapter, ModelCall
 from engine.workspace_api import workspace_router
 from engine.library import LibraryError, RevisionConflict, IntegrityError, SchemaError
 from engine.skill_registry import SkillError
+from engine.request_limits import RequestBodyLimitMiddleware
 
 ORIGINS = ['http://127.0.0.1:1420', 'http://localhost:1420', 'http://tauri.localhost', 'tauri://localhost']
 
@@ -103,6 +104,7 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
             await worker
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,lifespan=lifespan)
+    app.add_middleware(RequestBodyLimitMiddleware)
     store = Store(directory)
     connection_error = None
     try:
@@ -141,9 +143,6 @@ def create_app(directory: Path, token: str, port: int, *, connection_manager=Non
             if request.method != 'OPTIONS' and not secrets.compare_digest(
                     request.headers.get('authorization', ''), 'Bearer ' + token):
                 return JSONResponse({'detail': '本地会话无效，请重启桌面。'}, status_code=401)
-        length = request.headers.get('content-length', '0')
-        if not length.isdigit() or int(length) > 2_000_000:
-            return JSONResponse({'detail': '请求过大。'}, status_code=413)
         command = request.method not in ('GET','HEAD','OPTIONS') and not request.url.path.startswith('/cloud/updates/')
         if command and app.state.update_preparing:
             return JSONResponse({'detail':'正在准备更新，请稍候；若更新取消，请在更新窗口重试或关闭后重新打开软件。'},409)

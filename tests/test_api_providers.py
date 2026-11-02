@@ -85,6 +85,58 @@ class ApiProviderTests(unittest.TestCase):
             self.assertNotIn('fixture-secret-key',json.dumps(events))
             self.assertEqual(len(sent),1)
 
+    def test_malformed_nested_events_preserve_partial_text_and_one_unknown_terminal(self):
+        cases = {
+            'openai': [
+                {'choices': [None]}, {'choices': [{'delta': None}]},
+                {'choices': [{'delta': []}]}, {'choices': [{'index': True, 'delta': {}}]},
+                {'choices': [{'delta': {'content': 0}}]},
+                {'choices': [{'delta': {}, 'finish_reason': ['stop']}]},
+                {'choices': [], 'usage': []},
+            ],
+            'anthropic': [
+                {'type': 'message_start', 'message': None},
+                {'type': 'message_start', 'message': {'usage': []}},
+                {'type': 'content_block_start', 'content_block': None},
+                {'type': 'content_block_delta', 'delta': None},
+                {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': []}},
+                {'type': 'message_delta', 'delta': None},
+                {'type': 'message_delta', 'delta': {'stop_reason': ['end_turn']}},
+            ],
+        }
+        for provider, malformed in cases.items():
+            partial = ({'choices': [{'delta': {'content': '已收到的正文'}}]} if provider == 'openai'
+                       else {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': '已收到的正文'}})
+            for bad in malformed:
+                with self.subTest(provider=provider, bad=bad):
+                    events, sent = self.collect(provider, [frame(partial), frame(bad)])
+                    self.assertEqual([e['type'] for e in events], ['delta', 'incomplete'])
+                    self.assertEqual(events[-1]['outcome'], 'outcome_unknown')
+                    self.assertEqual(events[-1]['category'], 'transport_or_protocol')
+                    self.assertEqual(events[0]['text'], '已收到的正文')
+                    self.assertIsNone(events[-1]['usage'])
+                    self.assertEqual(len(sent), 1)
+
+    def test_malformed_event_cannot_be_hidden_by_later_valid_finish(self):
+        events, _ = self.collect('openai', [
+            frame({'choices': [{'delta': {'content': 0}}]}),
+            frame({'choices': [{'delta': {'content': '正文'}, 'finish_reason': 'stop'}]}), frame('[DONE]')])
+        self.assertEqual([e['type'] for e in events], ['incomplete'])
+        self.assertEqual(events[-1]['outcome'], 'outcome_unknown')
+
+    def test_null_chat_usage_role_only_and_empty_finish_delta_remain_compatible(self):
+        events, _ = self.collect('openai', [
+            frame({'choices': [{'delta': {'role': 'assistant', 'content': None}}], 'usage': None}),
+            frame({'choices': [{'delta': {'content': '正文'}}]}),
+            frame({'choices': [{'delta': {}, 'finish_reason': 'stop'}]}), frame('[DONE]')])
+        self.assertEqual([e['type'] for e in events], ['delta', 'completed'])
+
+    def test_conflicting_finish_does_not_turn_truncation_into_success(self):
+        events, _ = self.collect('openai', [
+            frame({'choices': [{'delta': {'content': '未完成'}, 'finish_reason': 'length'}]}),
+            frame({'choices': [{'delta': {}, 'finish_reason': 'stop'}]}), frame('[DONE]')])
+        self.assertEqual(events[-1]['outcome'], 'outcome_unknown')
+
     def test_model_directory_fixed_endpoint_bounded_and_key_validation(self):
         self.assertEqual(api_key('abc.def-123'),'abc.def-123')
         for key in ('secret\r\nX-header: x','secret key','short'):

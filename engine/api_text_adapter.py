@@ -8,6 +8,18 @@ from engine.provider_catalog import provider_spec, api_key
 from engine.subscription import AuthFailure
 
 
+def object_field(value):
+    if not isinstance(value, dict):
+        raise StreamProtocolError('object_field')
+    return value
+
+
+def stop_reason(value):
+    if value is not None and (not isinstance(value, str) or not value):
+        raise StreamProtocolError('stop_reason')
+    return value
+
+
 class ApiTextRequest(TextRequest):
     @classmethod
     def from_text(cls, request, output_limit, provider_id):
@@ -75,18 +87,21 @@ class ApiTextAdapter(SubscriptionTextAdapter):
                         if claude:
                             kind = data.get('type')
                             if kind=='message_start':
-                                usage.update(data.get('message',{}).get('usage',{}))
+                                message = object_field(data.get('message',{}))
+                                usage.update(object_field(message.get('usage',{})))
                             elif kind=='content_block_start':
-                                if data.get('content_block',{}).get('type') not in ('text','thinking','redacted_thinking'):
+                                if object_field(data.get('content_block',{})).get('type') not in ('text','thinking','redacted_thinking'):
                                     raise StreamProtocolError('unsupported_block')
-                            elif kind=='content_block_delta' and data.get('delta',{}).get('type')=='text_delta':
-                                text = data['delta']['text']
+                            elif kind=='content_block_delta':
+                                delta = object_field(data.get('delta',{}))
+                                if delta.get('type')=='text_delta': text = delta['text']
                             elif kind=='message_delta':
-                                finish = data.get('delta',{}).get('stop_reason')
-                                usage.update(data.get('usage',{}))
+                                finish = stop_reason(object_field(data.get('delta',{})).get('stop_reason')) or finish
+                                usage.update(object_field(data.get('usage',{})))
                             elif kind=='message_stop': done=True
                         elif not done:
-                            if isinstance(data.get('usage'),dict):
+                            if data.get('usage') is not None:
+                                object_field(data['usage'])
                                 usage = {dst:data['usage'][src] for src,dst in (
                                     ('prompt_tokens','input_tokens'),('completion_tokens','output_tokens'),('total_tokens','total_tokens'))
                                     if src in data['usage']}
@@ -94,14 +109,17 @@ class ApiTextAdapter(SubscriptionTextAdapter):
                             if not isinstance(choices,list) or len(choices)>1:
                                 raise StreamProtocolError('choices')
                             if choices:
-                                choice = choices[0]
-                                if choice.get('index',0)!=0:
+                                choice = object_field(choices[0])
+                                if type(choice.get('index',0)) is not int or choice.get('index',0)!=0:
                                     raise StreamProtocolError('choice_index')
-                                delta = choice.get('delta',{})
+                                delta = object_field(choice.get('delta',{}))
                                 if delta.get('tool_calls') or delta.get('function_call') or delta.get('refusal'):
                                     raise StreamProtocolError('unsupported_output')
-                                text = delta.get('content') or ''
-                                finish = choice.get('finish_reason') or finish
+                                text = delta.get('content')
+                                if text is None: text = ''
+                                finish = stop_reason(choice.get('finish_reason')) or finish
+                        if previous_finish and finish != previous_finish:
+                            raise StreamProtocolError('conflicting_finish')
                         if not isinstance(text,str): raise StreamProtocolError('text')
                         size += len(text)
                         if size > self.max_output_chars: raise StreamProtocolError('output_limit')
