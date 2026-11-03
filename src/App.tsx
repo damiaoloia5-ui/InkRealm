@@ -33,6 +33,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import "./storage.css";
 import "./workflow-guide.css";
 import "./visual/atelier.css";
+import "./visual/layout.css";
 
 import SceneHost from "./visual/SceneHost";
 import VisualSettings from "./visual/VisualSettings";
@@ -319,12 +320,12 @@ export default function App() {
       ) : (
         <>
           <nav className="top-nav">
-            <a className="brand" href="#" onClick={(e) => e.preventDefault()}>
+            <div className="brand">
               <span className="brand-mark">墨</span>
               <span>
                 墨境 <small>INKREALM</small>
               </span>
-            </a>
+            </div>
             <div className="nav-current">
               <span className="nav-dot" />
               我的书库

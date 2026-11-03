@@ -527,9 +527,9 @@ export default function StudioWorkspace({
         </aside>
         <main className="studio-main">
           <Suspense fallback={<p role="status">正在打开工具…</p>}>
-          {tab === "start" && state && <CreatorStart disabled={locked} onChoose={index => { setJourney(index); setTab(authorJourneys[index].steps[0].tab); }} />}
-          {project && journey !== undefined && <nav className="creator-journey" aria-label="当前创作步骤"><strong>{authorJourneys[journey].title}</strong>{authorJourneys[journey].steps.map((step, i) => <button key={step.tab} disabled={locked} aria-current={tab === step.tab ? "step" : undefined} onClick={() => setTab(step.tab)}>{i + 1}. {step.label}</button>)}<button disabled={locked} onClick={() => { setJourney(undefined); setTab("start"); }}>换个目标</button></nav>}
           <ToolNavigator tab={tab} onSelect={setTab} locked={locked} hasProject={Boolean(project)} />
+          {tab === "start" && state && <CreatorStart title={project?.title} disabled={locked} onChoose={index => { setJourney(index); setTab(authorJourneys[index].steps[0].tab); }} />}
+          {project && journey !== undefined && <nav className="creator-journey" aria-label="当前创作步骤"><strong>{authorJourneys[journey].title}</strong>{authorJourneys[journey].steps.map((step, i) => <button key={step.tab} disabled={locked} aria-current={tab === step.tab ? "step" : undefined} onClick={() => setTab(step.tab)}>{i + 1}. {step.label}</button>)}<button disabled={locked} onClick={() => { setJourney(undefined); setTab("start"); }}>换个目标</button></nav>}
           {tab !== "start" && (project || tab === "backup") && (
             <WorkflowGuide key={tab} page={tab} />
           )}

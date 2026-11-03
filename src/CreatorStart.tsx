@@ -48,14 +48,18 @@ export const authorJourneys: {
 export default function CreatorStart({
   onChoose,
   disabled,
+  title,
 }: {
   onChoose: (index: number) => void;
   disabled: boolean;
+  title?: string;
 }) {
   return (
     <section className="creator-start">
-      <small>今天想做什么？</small>
-      <h2>从这一步开始</h2>
+      <header className="creator-welcome">
+        <div><small>你的创作时间</small><h2>从这一步开始</h2></div>
+        <p>{title ? <>正在创作 <strong>{title}</strong></> : "选一本作品，让故事接着发生。"}</p>
+      </header>
       <div className="creator-goals">
         {authorJourneys.map((item, index) => (
           <button
@@ -63,6 +67,7 @@ export default function CreatorStart({
             disabled={disabled}
             onClick={() => onChoose(index)}
           >
+            <span className="goal-index" aria-hidden="true">{index === 1 ? "继续你的故事" : ["新的灵感", "", "打磨文字", "寻找写法"][index]}</span>
             <strong>{item.title}</strong>
             <span>{item.hint}</span>
             <small>{item.steps.map((s) => s.label).join(" → ")}</small>
