@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import "./workflow-guide.css";
 
 export const workspaceTools = [
-  { label: "开始与交付", tools: [["start", "今天做什么"], ["plan-map", "创作导图"], ["listen", "听书校稿"], ["submission", "整理投稿"], ["market", "选题与多书对照"], ["design", "封面与海报"]] },
+  { label: "开始与交付", tools: [["start", "今天做什么"], ["plan-map", "创作导图"], ["relations", "人物关系草图"], ["listen", "听书校稿"], ["submission", "整理投稿"], ["market", "选题与多书对照"], ["design", "封面与海报"]] },
   {
     label: "写故事",
     tools: [
@@ -45,6 +45,7 @@ export type StudioTab = (typeof workspaceTools)[number]["tools"][number][0];
 
 type Guide = { purpose: string; steps: [string, string, string]; tip: string };
 const guides: Record<StudioTab | "planning", Guide> = {
+  relations: { purpose: "画出构思中的人物关系。", steps: ["添加人物，或导入已有角色名称。", "选择两个人物，填写关系并连线。", "调整位置后保存草图。"], tip: "草图不会自动写入正文或正式故事记忆。" },
   start: { purpose: "按今天的目标选择入口。", steps: ["选择今天想完成的事。", "沿上方步骤逐项处理。", "结果由你确认，随时可以换一个目标。"], tip: "这些步骤是导航，不会自动生成或花费额度。" },
   "plan-map": { purpose: "查看已有大纲和章纲。", steps: ["选择一个大纲版本，点开故事段落。", "查看章节和场景卡片。", "需要修改时去规划室。"], tip: "备选大纲会标明未选用。" },
   listen: { purpose: "边听边记下需要修改的地方。", steps: ["在左侧选择要校稿的章节。", "播放并标记不顺的段落。", "保存标记，再回正文修改。"], tip: "只使用本机语音，退出页面会停止。" },

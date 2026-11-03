@@ -12,7 +12,7 @@ from engine.library import LibraryError, RevisionConflict
 from engine.memory_contract import Contract, Id
 from engine.secure_storage import protector_for
 
-Kind = Literal['market', 'reading', 'design']
+Kind = Literal['market', 'reading', 'design', 'relations', 'image-design']
 DDL = (
     'CREATE TABLE IF NOT EXISTS worksheets(project TEXT,kind TEXT,revision INTEGER,content TEXT,PRIMARY KEY(project,kind))',
     'CREATE TABLE IF NOT EXISTS receipts(project TEXT,kind TEXT,request TEXT,payload TEXT,result TEXT,PRIMARY KEY(project,kind,request))',
@@ -85,6 +85,12 @@ class AuthorTools:
 def author_tools_router(directory, check_project):
     router = APIRouter()
     store = AuthorTools(directory)
+
+    @router.get('/market-sources')
+    def collect(project_id: str):
+        check_project(project_id)
+        from engine.market_sources import collect_sources
+        return collect_sources()
 
     @router.get('/market-sources/{source}')
     def market(project_id: str, source: Literal['qidian', 'fanqie']):

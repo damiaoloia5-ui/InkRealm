@@ -4,6 +4,7 @@ import { safeFileName, useWorksheet } from "./authorTools";
 import { saveLocalFile } from "./localFiles";
 import { studioBase, type StudioState } from "./studio";
 import PlainError from "./PlainError";
+import StudioImageGenerator from "./StudioImageGenerator";
 
 type Design = {
   title: string;
@@ -42,6 +43,8 @@ export default function StudioDesign({
   state: StudioState;
   onBusy: (v: boolean) => void;
 }) {
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
   const sheet = useWorksheet<Design>(
     studioBase(state.project),
     "design",
@@ -53,7 +56,7 @@ export default function StudioDesign({
       format: "cover",
       background: "",
     },
-    onBusy,
+    setSheetBusy,
   );
   const canvas = useRef<HTMLCanvasElement>(null);
   const [background, setBackground] = useState<HTMLImageElement>();
@@ -63,11 +66,9 @@ export default function StudioDesign({
   const [notice, setNotice] = useState("");
   const design = sheet.value;
   useEffect(() => {
-    if (busy) onBusy(true);
-    return () => {
-      if (busy) onBusy(sheet.dirty || sheet.saving);
-    };
-  }, [busy, sheet.dirty, sheet.saving, onBusy]);
+    onBusy(busy || imageBusy || sheetBusy);
+    return () => onBusy(false);
+  }, [busy, imageBusy, sheetBusy, onBusy]);
   useEffect(() => {
     let stopped = false;
     setBackground(undefined);
@@ -273,12 +274,16 @@ export default function StudioDesign({
       <h2>封面与海报</h2>
       <p>选配色、改文案，即可生成图片。也可以使用自己的背景图。</p>
       {(error || sheet.error) && <PlainError error={error || sheet.error} />}
-      {sheet.error && <button disabled={sheet.saving} onClick={() => void sheet.reload()}>重新读取（放弃本页未保存修改）</button>}
+      {sheet.error && (
+        <button disabled={sheet.saving} onClick={() => void sheet.reload()}>
+          重新读取（放弃本页未保存修改）
+        </button>
+      )}
       {(notice || sheet.notice) && (
         <p role="status">{notice || sheet.notice}</p>
       )}
       <div className="author-design-grid">
-        <fieldset disabled={!sheet.loaded || sheet.saving || busy}>
+        <fieldset disabled={!sheet.loaded || sheet.saving || busy || imageBusy}>
           <legend>设计内容</legend>
           <button onClick={() => void loadCopy()}>使用已选书名与简介</button>
           <label>
@@ -374,6 +379,12 @@ export default function StudioDesign({
         />
       </div>
       <small>本地模板排版，不消耗 AI 额度。保存的文字仍可回来编辑。</small>
+      <StudioImageGenerator
+        state={state}
+        onBusy={setImageBusy}
+        disabled={busy || sheet.saving || !sheet.loaded}
+        onUse={(id) => sheet.change({ ...design, background: id })}
+      />
     </section>
   );
 }

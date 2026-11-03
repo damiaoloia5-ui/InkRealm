@@ -54,6 +54,7 @@ const StudioSubmission = lazy(() => import("./StudioSubmission"));
 const StudioMarket = lazy(() => import("./StudioMarket"));
 const StudioDesign = lazy(() => import("./StudioDesign"));
 const StudioPlanMap = lazy(() => import("./StudioPlanMap"));
+const StudioRelations = lazy(() => import("./StudioRelations"));
 
 function versionOrigin(createdBy: string) {
   const labels: Record<string, string> = {
@@ -396,7 +397,7 @@ export default function StudioWorkspace({
           {closeNotice}
         </p>
       )}
-      <div className="studio-layout" data-author-tool={["start", "listen", "submission", "market", "design", "plan-map"].includes(tab)}>
+      <div className="studio-layout" data-author-tool={["start", "listen", "submission", "market", "design", "plan-map", "relations"].includes(tab)}>
         <aside className="studio-shelf">
           <div className="studio-emblem" aria-hidden="true">
             <i />
@@ -794,6 +795,7 @@ export default function StudioWorkspace({
               {tab === "market" && state && <StudioMarket key={project.id} state={state} onBusy={setChildBusy} onDesign={goal => { setResearchGoal(goal); setWorkshopSeed(undefined); setTab("workshop"); }} />}
               {tab === "design" && state && <StudioDesign key={project.id} state={state} onBusy={setChildBusy} />}
               {tab === "plan-map" && state && <StudioPlanMap key={project.id} project={project} onBusy={setChildBusy} onPlanning={() => onPlanning(project)} />}
+              {tab === "relations" && state && <StudioRelations key={project.id} state={state} onBusy={setChildBusy} />}
               {tab === "memory" && state && (
                 <StudioMemoryPanel
                   key={project.id + ":" + (explorerFocus?.id ?? "")}

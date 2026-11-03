@@ -34,5 +34,31 @@ with TestClient(app, base_url='http://127.0.0.1:53631', headers={'Authorization'
         version = post(path + '/drafts/' + draft['id'] + '/recover', {'arguments':{'edit_seq':1,'content_hash':digest(text),'author_confirmed':True}})['version_id']
         post(path + '/versions/' + version + '/accept', {'arguments':{'base_revision':revision,'expected_current_version':None,'candidate_hash':digest(text),'review':{'decision':'approved','reviewer':'author','reviewed_hash':digest(text)},'request_id':uuid.uuid4().hex,'author_confirmed':True}})
 print('Author tool fixture ready', flush=True)
+if '--next-tools' in sys.argv:
+    # Explicit test-only mode: no live API credentials, provider traffic, or ranking claims.
+    import base64
+    import io
+    import httpx
+    from PIL import Image
+    from engine.credential_vault import CredentialVault
+    from engine.connections import ConnectionManager
+    from engine.usage_policy import UsagePolicy
+    from engine.secure_storage import protector_for
+    import engine.image_jobs as image_jobs
+    import engine.market_sources as market_sources
+    manager = ConnectionManager(CredentialVault(root / 'connection-runtime', protector=protector_for(root)), 'http://127.0.0.1:53631/auth/callback')
+    manager.add_api(provider_id='openai', api_key='fixture-image-browser-key', label='模拟绘图账户', request_id=str(uuid.uuid4()), confirmed=True)
+    UsagePolicy(manager).configure(10, 100000, 'api', False, True)
+    picture = io.BytesIO(); Image.new('RGB', (600, 900), '#24564a').save(picture, format='PNG')
+    original_generate = image_jobs.generate_image
+    def mock_generate(provider, model, prompt, key, **kwargs):
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json={'data':[{'b64_json':base64.b64encode(picture.getvalue()).decode()}]}))
+        return original_generate(provider, model, prompt, key, transport=transport)
+    image_jobs.generate_image = mock_generate
+    def mock_collect():
+        return {'collected_at':'2026-11-03T09:00:00+00:00', 'sources':[
+            {'id':'qidian','ok':False,'source':'起点月票榜','url':'https://www.qidian.com/rank/yuepiao/','message':'合成验收：此来源暂不可读'},
+            {'id':'fanqie','ok':True,'source':'番茄排行榜','url':'https://fanqienovel.com/rank','fetched_at':'2026-11-03T09:00:00+00:00', 'entries':[{'title':'合成灯塔书目','url':'https://fanqienovel.com/page/1'}], 'ranked_entries':[{'rank':9,'title':'合成灯塔书目','genre':'未标注'}], 'rank_cards_seen':10}]}
+    market_sources.collect_sources = mock_collect
 from engine.secure_app import create_secure_app
 uvicorn.run(create_secure_app(root, 'fixture-author-browser', 53631), host='127.0.0.1', port=53631, log_level='warning')

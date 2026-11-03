@@ -55,14 +55,15 @@ class UsagePolicy:
             'pending': [{k: c[k] for k in ('id', 'state', 'model', 'created_at')} for status in ('reserved','dispatched','outcome_unknown')
                          for c in calls(state, connection_id=profile['id'], state=status)]}
 
-    def reserve(self, *, connection_id, revision, model, input_hash, estimated_input_tokens, request_key):
+    def reserve(self, *, connection_id, revision, model, input_hash, estimated_input_tokens, request_key, purpose='text'):
+        if purpose not in ('text', 'image'): raise AuthFailure('不支持此调用类型。')
         if not isinstance(input_hash, str) or not re.fullmatch('[a-f0-9]{64}', input_hash):
             raise AuthFailure('输入版本摘要无效。')
         if type(estimated_input_tokens) is not int or not 1 <= estimated_input_tokens <= 10_000_000:
             raise AuthFailure('输入估算无效。')
         if not isinstance(request_key, str) or not 1 <= len(request_key) <= 128:
             raise AuthFailure('请求标识无效。')
-        binding = hashlib.sha256(json.dumps([connection_id, revision, model, input_hash, estimated_input_tokens],
+        binding = hashlib.sha256(json.dumps([connection_id, revision, model, input_hash, estimated_input_tokens] + (['image'] if purpose == 'image' else []),
                                            ensure_ascii=False).encode()).hexdigest()
         with self.vault.transaction() as (state, save):
             profile = self.connections._profile(state, connection_id)
@@ -88,7 +89,8 @@ class UsagePolicy:
             if is_api and budget['mode']!='api':raise AuthFailure('当前连接缺少 API 计费确认。')
             if not is_api and credential['expires_at'] <= time.time() + 45:
                 raise AuthFailure('请先查询模型以更新临近过期的连接。')
-            if model not in [m['id'] for m in profile['models']]:
+            from engine.image_provider import image_model_allowed
+            if not (image_model_allowed(profile, model) if purpose == 'image' else model in [m['id'] for m in profile['models']]):
                 raise AuthFailure('请选择当前账户查询到的模型。')
             if self.connections._busy(state, connection_id):
                 raise AuthFailure('该连接已有请求或结果未知记录，请先处理。')
@@ -99,6 +101,7 @@ class UsagePolicy:
             state['calls'][key] = {'id': key, 'connection_id': connection_id, 'connection_revision': revision,
                 'budget_id': budget['id'], 'model': model, 'input_hash': input_hash, 'binding': binding,
                 'estimated_input_tokens': estimated_input_tokens, 'request_key': request_key,
+                'purpose': purpose,
                 'billing_route':profile.get('billing_route','chatgpt_plan'),
                 'state': 'reserved', 'created_at': time.time(), 'usage': None, 'allocation': 'unknown', 'cost': None}
             save(state)
@@ -113,13 +116,14 @@ class UsagePolicy:
             budget = state['budgets'][call['budget_id']]
             credential = profile.get('credential')
             is_api=is_api_profile(profile)
+            from engine.image_provider import image_model_allowed
             if (state['active'] != profile['id'] or profile['revision'] != call['connection_revision'] or
                     profile['state'] != 'authorized' or not credential or
                     (not is_api and (credential['expires_at']<=time.time() or 'chatgpt.tokens.use.direct' not in credential['scopes'])) or
                     budget['paused'] or budget['mode']!=('api' if is_api else 'subscription') or
                     not budget.get('acknowledge_api' if is_api else 'acknowledge_credits') or
                     call.get('billing_route','chatgpt_plan')!=profile.get('billing_route','chatgpt_plan') or
-                    call['model'] not in [model['id'] for model in profile['models']]):
+                    not (image_model_allowed(profile, call['model']) if call.get('purpose') == 'image' else call['model'] in [model['id'] for model in profile['models']])):
                 raise AuthFailure('连接或预算已变化，预留不可派发。')
             call['state'] = 'dispatched'
             save(state)  # Persist first. If the process exits next, never replay this request automatically.

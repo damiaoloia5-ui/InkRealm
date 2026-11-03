@@ -67,6 +67,16 @@
   max-width: 100%;
   min-width: 0;
 }
+.author-relations {
+  width: 100%;
+  max-height: 620px;
+  display: block;
+  margin: 16px 0;
+}
+.author-relations [role="button"] {
+  cursor: pointer;
+  outline-offset: 4px;
+}
 .author-tools input,
 .author-tools textarea,
 .author-tools select {

@@ -192,6 +192,8 @@ def studio_router(directory, library, policy, background_ticks=None):
     router.include_router(workshop_router(library,runtime,lambda: registry()))
     from engine.author_tools import author_tools_router
     router.include_router(author_tools_router(directory, lambda key: project(key)))
+    from engine.image_jobs import image_router
+    router.include_router(image_router(directory, policy, lambda key: project(key)))
 
     def research(project_id):
         project(project_id)
