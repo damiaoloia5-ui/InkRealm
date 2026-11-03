@@ -63,7 +63,7 @@
 .venv\Scripts\python.exe tools\soak_packaged_engine.py artifacts\InkRealm-0.3.0-20261103-b9f5682\InkRealm --seconds 600 --interval 0.5
 ```
 
-两小时测试入口已支持，**本轮未执行两小时测试**：
+两小时测试入口如下；本节首次记录时尚未执行，后续实际结果见 [两小时测试记录](102-two-hour-results-and-report-recovery.md)：
 
 ```text
 .venv\Scripts\python.exe tools\soak_packaged_engine.py artifacts\InkRealm-0.3.0-20261103-b9f5682\InkRealm --seconds 7200 --interval 2

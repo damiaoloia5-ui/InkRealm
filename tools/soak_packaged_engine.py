@@ -171,7 +171,16 @@ class Engine:
 def write_report(path, report):
     temp = path.with_suffix('.tmp')
     temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-    temp.replace(path)
+    # Windows readers can briefly deny replacement. Keep the previous complete
+    # report visible while retrying; persistent access errors must still fail.
+    for attempt in range(11):
+        try:
+            temp.replace(path)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32) or attempt == 10:
+                raise
+            time.sleep(.1)
 
 
 def scan_encrypted(folder):
