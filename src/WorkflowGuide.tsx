@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import "./workflow-guide.css";
 
 export const workspaceTools = [
+  { label: "开始与交付", tools: [["start", "今天做什么"], ["plan-map", "创作导图"], ["listen", "听书校稿"], ["submission", "整理投稿"], ["market", "选题与多书对照"], ["design", "封面与海报"]] },
   {
     label: "写故事",
     tools: [
@@ -44,6 +45,12 @@ export type StudioTab = (typeof workspaceTools)[number]["tools"][number][0];
 
 type Guide = { purpose: string; steps: [string, string, string]; tip: string };
 const guides: Record<StudioTab | "planning", Guide> = {
+  start: { purpose: "按今天的目标选择入口。", steps: ["选择今天想完成的事。", "沿上方步骤逐项处理。", "结果由你确认，随时可以换一个目标。"], tip: "这些步骤是导航，不会自动生成或花费额度。" },
+  "plan-map": { purpose: "查看已有大纲和章纲。", steps: ["选择一个大纲版本，点开故事段落。", "查看章节和场景卡片。", "需要修改时去规划室。"], tip: "备选大纲会标明未选用。" },
+  listen: { purpose: "边听边记下需要修改的地方。", steps: ["在左侧选择要校稿的章节。", "播放并标记不顺的段落。", "保存标记，再回正文修改。"], tip: "只使用本机语音，退出页面会停止。" },
+  submission: { purpose: "整理所选正式稿的副本。", steps: ["选择首尾章节。", "查看排版及附带资料。", "保存到资料柜。"], tip: "没有正式稿的章节不会悄悄跳过。" },
+  market: { purpose: "核对榜单、比较参考书。", steps: ["录入有来源和日期的榜单，或添加参考书。", "写下值得借鉴的写法与本作差异。", "保存后带入剧情工坊设计。"], tip: "公开书目不等于已核实的榜次。" },
+  design: { purpose: "生成自己的封面和海报。", steps: ["填写书名，选择配色和尺寸。", "按需加入简介和背景图。", "预览后保存图片到资料柜。"], tip: "本机模板排版，不消耗模型额度。" },
   write: {
     purpose: "在这里写一章正文，保存后再决定是否作为正式稿。",
     steps: [

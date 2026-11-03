@@ -32,8 +32,8 @@ import {
 } from "./planning";
 import "./planning.css";
 
-type Props = { onBack: () => void; reduced: boolean; hidden: boolean };
-export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
+type Props = { onBack: () => void; reduced: boolean; hidden: boolean; initialProjectId?: string };
+export default function PlanningWorkspace({ onBack, reduced, hidden, initialProjectId }: Props) {
   const [status, setStatus] = useState<WorkspaceStatus>();
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project>();
@@ -77,6 +77,11 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
         if (!cancelled) {
           setStatus(result);
           setProjects(books);
+          const selected = books.find(book => book.id === initialProjectId);
+          if (selected) {
+            const result = await api<PlanListing>(`/workspace/projects/${selected.id}/branches/${selected.branch_id}/plans`);
+            if (!cancelled) { setProject(selected); setListing(result); setVersion(result.state.selected ?? undefined); setContent(result.state.selected?.content ?? emptyPlan(selected.title)); }
+          }
         }
       } catch (e) {
         if (!cancelled) setError(String(e));
@@ -88,7 +93,7 @@ export default function PlanningWorkspace({ onBack, reduced, hidden }: Props) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialProjectId]);
   useEffect(() => {
     closeProtection.current = dirty || composing || Boolean(busy && content);
     const guard = (event: BeforeUnloadEvent) => {

@@ -47,6 +47,13 @@ import WorkflowGuide, {
   type StudioTab as Tab,
 } from "./WorkflowGuide";
 import "./studio.css";
+import "./author-tools.css";
+import CreatorStart, { authorJourneys } from "./CreatorStart";
+const StudioListen = lazy(() => import("./StudioListen"));
+const StudioSubmission = lazy(() => import("./StudioSubmission"));
+const StudioMarket = lazy(() => import("./StudioMarket"));
+const StudioDesign = lazy(() => import("./StudioDesign"));
+const StudioPlanMap = lazy(() => import("./StudioPlanMap"));
 
 function versionOrigin(createdBy: string) {
   const labels: Record<string, string> = {
@@ -62,10 +69,14 @@ export default function StudioWorkspace({
   onBack,
   reduced,
   hidden,
+  initialProjectId,
+  onPlanning,
 }: {
   onBack: () => void;
   reduced: boolean;
   hidden: boolean;
+  initialProjectId?: string;
+  onPlanning: (project: Project) => void;
 }) {
   const [status, setStatus] = useState<WorkspaceStatus>();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -78,7 +89,9 @@ export default function StudioWorkspace({
   const [text, setText] = useState("");
   const [baseline, setBaseline] = useState("");
   const [comparison, setComparison] = useState("");
-  const [tab, setTab] = useState<Tab>("write");
+  const [tab, setTab] = useState<Tab>("start");
+  const [journey, setJourney] = useState<number>();
+  const [researchGoal, setResearchGoal] = useState("");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [childBusy, setChildBusy] = useState(false);
@@ -131,6 +144,11 @@ export default function StudioWorkspace({
         if (!cancelled) {
           setStatus(value);
           setProjects(books);
+          const selected = books.find(book => book.id === initialProjectId);
+          if (selected) {
+            const current = await api<StudioState>(`${studioBase(selected)}/state`);
+            if (!cancelled) { setProject(selected); setState(current); }
+          }
         }
       } catch (e) {
         if (!cancelled) setError(String(e));
@@ -139,7 +157,7 @@ export default function StudioWorkspace({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialProjectId]);
   useEffect(() => {
     closeGuard.current = locked;
     const guard = (e: BeforeUnloadEvent) => {
@@ -196,7 +214,9 @@ export default function StudioWorkspace({
   async function chooseProject(book: Project) {
     const next = await api<StudioState>(`${studioBase(book)}/state`);
     setProject(book);
-    setTab("write");
+    setTab("start");
+    setJourney(undefined);
+    setResearchGoal("");
     setState(next);
     setChapter(undefined);
     setDetails(undefined);
@@ -233,6 +253,7 @@ export default function StudioWorkspace({
     setWithdrawConfirmed(false);
     setWithdrawReason("");
     setResolutions({});
+    setTab(current => current === "start" ? "write" : current);
   }
   async function createDraft() {
     if (!details) return;
@@ -375,7 +396,7 @@ export default function StudioWorkspace({
           {closeNotice}
         </p>
       )}
-      <div className="studio-layout">
+      <div className="studio-layout" data-author-tool={["start", "listen", "submission", "market", "design", "plan-map"].includes(tab)}>
         <aside className="studio-shelf">
           <div className="studio-emblem" aria-hidden="true">
             <i />
@@ -505,6 +526,9 @@ export default function StudioWorkspace({
         </aside>
         <main className="studio-main">
           <Suspense fallback={<p role="status">正在打开工具…</p>}>
+          {tab === "start" && state && <CreatorStart disabled={locked} onChoose={index => { setJourney(index); setTab(authorJourneys[index].steps[0].tab); }} />}
+          {project && journey !== undefined && <nav className="creator-journey" aria-label="当前创作步骤"><strong>{authorJourneys[journey].title}</strong>{authorJourneys[journey].steps.map((step, i) => <button key={step.tab} disabled={locked} aria-current={tab === step.tab ? "step" : undefined} onClick={() => setTab(step.tab)}>{i + 1}. {step.label}</button>)}<button disabled={locked} onClick={() => { setJourney(undefined); setTab("start"); }}>换个目标</button></nav>}
+          <details className="studio-all-tools" open={tab !== "start"}><summary>全部创作工具</summary>
           <nav className="studio-tool-groups" aria-label="创作工具">
             {workspaceTools.map((group) => (
               <details
@@ -527,7 +551,8 @@ export default function StudioWorkspace({
               </details>
             ))}
           </nav>
-          {(project || tab === "backup") && (
+          </details>
+          {tab !== "start" && (project || tab === "backup") && (
             <WorkflowGuide key={tab} page={tab} />
           )}
           {locked && (
@@ -764,6 +789,11 @@ export default function StudioWorkspace({
                   onChanged={refresh}
                 />
               )}
+              {tab === "listen" && state && <StudioListen key={project.id} state={state} chapter={chapter} text={text} onBusy={setChildBusy} onEdit={() => setTab("write")} />}
+              {tab === "submission" && state && <StudioSubmission key={project.id} state={state} onBusy={setChildBusy} />}
+              {tab === "market" && state && <StudioMarket key={project.id} state={state} onBusy={setChildBusy} onDesign={goal => { setResearchGoal(goal); setWorkshopSeed(undefined); setTab("workshop"); }} />}
+              {tab === "design" && state && <StudioDesign key={project.id} state={state} onBusy={setChildBusy} />}
+              {tab === "plan-map" && state && <StudioPlanMap key={project.id} project={project} onBusy={setChildBusy} onPlanning={() => onPlanning(project)} />}
               {tab === "memory" && state && (
                 <StudioMemoryPanel
                   key={project.id + ":" + (explorerFocus?.id ?? "")}
@@ -803,7 +833,8 @@ export default function StudioWorkspace({
               )}
               {tab === "workshop" && state && (
                 <StudioStoryWorkshop
-                  key={project.id}
+                  key={project.id + researchGoal}
+                  initialGoal={researchGoal}
                   seed={
                     workshopSeed?.project_id === project.id
                       ? workshopSeed

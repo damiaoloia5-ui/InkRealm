@@ -14,7 +14,7 @@ from engine.skill_runtime import DDL as RUNTIME_DDL, APP_ID
 from engine.store import PROTOTYPE_DDL
 
 FORMAT='inkrealm-workspace-v1'
-PATTERN=re.compile(r'formal-library/(?:library\.sqlite3|blobs/[0-9a-f]{32}/[0-9a-f]{64}|manifest\.json|COMPLETE)|formal-runtime/skill-runtime\.sqlite3|prototype\.sqlite3|exports\.sqlite3|exports/[0-9a-f]{32}\.irdata|preferences\.irdata|migration-report\.irdata')
+PATTERN=re.compile(r'formal-library/(?:library\.sqlite3|blobs/[0-9a-f]{32}/[0-9a-f]{64}|manifest\.json|COMPLETE)|formal-runtime/skill-runtime\.sqlite3|prototype\.sqlite3|exports\.sqlite3|author-tools\.sqlite3|exports/[0-9a-f]{32}\.irdata|preferences\.irdata|migration-report\.irdata')
 INCOMPLETE='WORKSPACE_RESTORE_INCOMPLETE'
 
 
@@ -54,6 +54,15 @@ def _export_info(path):
         if tables != {'files','jobs','legacy'}: raise SchemaError('资料柜结构不受支持。')
         if db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:raise IntegrityError('资料柜完整性检查失败。')
         return {name:db.execute('SELECT count(*) FROM '+name).fetchone()[0] for name in sorted(tables)}
+
+
+def _author_tools_info(path):
+    from engine.author_tools import DDL
+    with closing(files._readonly(path)) as db, closing(sqlite3.connect(':memory:')) as expected:
+        for sql in DDL: expected.execute(sql)
+        if files._schema(db) != files._schema(expected): raise SchemaError('作者工具资料结构不受支持。')
+        if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]: raise IntegrityError('作者工具资料完整性检查失败。')
+        return {name: db.execute('SELECT count(*) FROM ' + name).fetchone()[0] for name in ('worksheets', 'receipts')}
 
 
 @contextmanager
@@ -98,7 +107,7 @@ def create_workspace_backup(directory,target):
     source=Path(directory).resolve()
     if any((source/name).exists() for name in (INCOMPLETE,'WORKSPACE_BACKUP_INCOMPLETE','WORKSPACE_COMPLETE')):raise LibraryError('来源工作区尚未完成恢复或本身是备份包。')
     library=files._safe_file(source,'formal-library/library.sqlite3')
-    optional=[name for name in ('formal-runtime/skill-runtime.sqlite3','prototype.sqlite3','exports.sqlite3') if (source/name).exists()]
+    optional=[name for name in ('formal-runtime/skill-runtime.sqlite3','prototype.sqlite3','exports.sqlite3','author-tools.sqlite3') if (source/name).exists()]
     sources=[library,*[files._safe_file(source,name) for name in optional]]
     with files.snapshot_lock(source),ExitStack() as stack:
         for path in sources:stack.enter_context(_write_fence(path))
@@ -110,7 +119,7 @@ def create_workspace_backup(directory,target):
         for relative in optional:
             path=target/relative;path.parent.mkdir(exist_ok=True)
             files._snapshot_db(source/relative,path)
-            info[relative]=_runtime_info(path) if relative.startswith('formal-runtime/') else _export_info(path) if relative=='exports.sqlite3' else _prototype_info(path)
+            info[relative]=_runtime_info(path) if relative.startswith('formal-runtime/') else _export_info(path) if relative=='exports.sqlite3' else _author_tools_info(path) if relative=='author-tools.sqlite3' else _prototype_info(path)
         _references(target,'formal-runtime/skill-runtime.sqlite3' in optional)
         extra=[path for path in (source/'exports').glob('*.irdata')]
         extra.extend(source/name for name in ('preferences.irdata','migration-report.irdata') if (source/name).is_file())
@@ -141,14 +150,14 @@ def verify_workspace_backup(directory):
     except (ValueError,UnicodeError) as exc:raise IntegrityError('完整备份清单格式无效。') from exc
     if not isinstance(manifest,dict) or manifest.get('format')!=FORMAT or manifest.get('credentials_included') is not False:raise IntegrityError('完整备份格式不受支持。')
     records=manifest.get('files')
-    if not isinstance(records,dict) or not 1<=len(records)<=files.MAX_FILES+4:raise IntegrityError('完整备份文件清单无效。')
+    if not isinstance(records,dict) or not 1<=len(records)<=files.MAX_FILES+5:raise IntegrityError('完整备份文件清单无效。')
     for name,expected in records.items():
         if not PATTERN.fullmatch(name) or not isinstance(expected,dict) or set(expected)!={'sha256','size'} or type(expected['size']) is not int or expected['size']<0 or not isinstance(expected['sha256'],str) or not re.fullmatch('[0-9a-f]{64}',expected['sha256']):raise IntegrityError('完整备份含未支持文件或路径。')
         if files._file_info(files._safe_file(root,name))!=expected:raise IntegrityError('完整备份文件内容已变化。')
     if _inventory(root)!=set(records)|{'workspace-manifest.json','WORKSPACE_COMPLETE'}|({'vault.json'} if (root/'vault.json').is_file() else set()):raise IntegrityError('完整备份含多余或缺失文件。')
     files.verify_backup(root/'formal-library')
     info={}
-    for name,inspect in (('formal-runtime/skill-runtime.sqlite3',_runtime_info),('prototype.sqlite3',_prototype_info),('exports.sqlite3',_export_info)):
+    for name,inspect in (('formal-runtime/skill-runtime.sqlite3',_runtime_info),('prototype.sqlite3',_prototype_info),('exports.sqlite3',_export_info),('author-tools.sqlite3',_author_tools_info)):
         if name in records:info[name]=inspect(root/name)
     if info!=manifest.get('databases'):raise IntegrityError('完整备份数据库清单不匹配。')
     _references(root,'formal-runtime/skill-runtime.sqlite3' in records)
@@ -176,7 +185,7 @@ def restore_workspace_backup(directory,target):
     # Copy against the originally verified hashes; a changing backup cannot replace the snapshot unnoticed.
     for relative,expected in manifest['files'].items():files._copy_checked(files._safe_file(source,relative),target/relative,expected)
     files.verify_backup(target/'formal-library')
-    for name,inspect in (('formal-runtime/skill-runtime.sqlite3',_runtime_info),('prototype.sqlite3',_prototype_info),('exports.sqlite3',_export_info)):
+    for name,inspect in (('formal-runtime/skill-runtime.sqlite3',_runtime_info),('prototype.sqlite3',_prototype_info),('exports.sqlite3',_export_info),('author-tools.sqlite3',_author_tools_info)):
         if name in manifest['files']:inspect(target/name)
     _references(target,'formal-runtime/skill-runtime.sqlite3' in manifest['files'])
     safety=_pause_restored_runtime(target/'formal-runtime'/'skill-runtime.sqlite3') if 'formal-runtime/skill-runtime.sqlite3' in manifest['files'] else {}

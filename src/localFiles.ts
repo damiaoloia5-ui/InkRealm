@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-export async function saveLocalFile(name: string, blob: Blob) {
+export async function saveLocalFile(name: string, blob: Blob, requestId?: string) {
   const content = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1]);
@@ -11,6 +11,7 @@ export async function saveLocalFile(name: string, blob: Blob) {
     name,
     mime: blob.type,
     content,
+    ...(requestId ? { request_id: requestId } : {}),
   });
 }
 

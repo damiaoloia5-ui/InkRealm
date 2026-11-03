@@ -5,9 +5,11 @@ import json
 from pathlib import Path
 import time
 import uuid
+import re
 
 from engine import database
 from engine.credential_vault import VaultFailure
+from engine.library import RevisionConflict, LibraryError
 from engine.secure_storage import protector_for, read_file
 
 
@@ -42,8 +44,17 @@ class ExportStore:
                    (identifier, name, mime, len(raw), created or time.time(), raw, job))
         return {'id': identifier, 'name': name, 'saved': True}
 
-    def save(self, name, mime, raw):
-        with self.transaction() as db: return self.insert(db, name, mime, raw)
+    def save(self, name, mime, raw, request_id=None):
+        if request_id is not None and not re.fullmatch('[0-9a-f]{32}', request_id):
+            raise LibraryError('保存请求编号无效。')
+        with self.transaction() as db:
+            if request_id:
+                old = db.execute('SELECT name,mime,content,job FROM files WHERE id=?', (request_id,)).fetchone()
+                if old:
+                    if old['name'] != name or old['mime'] != mime or old['content'] != raw or old['job'] is not None:
+                        raise RevisionConflict('此保存请求已用于其他文件，未覆盖已保存内容。')
+                    return {'id': request_id, 'name': name, 'saved': True}
+            return self.insert(db, name, mime, raw, identifier=request_id)
 
     def _legacy(self, db):
         # Preserve originals. A transactional index makes a failed/repeated import safe.

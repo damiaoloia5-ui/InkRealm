@@ -47,11 +47,13 @@ export default function StudioStoryWorkshop({
   onBusy,
   onChanged,
   seed,
+  initialGoal,
 }: {
   state: StudioState;
   onBusy: (v: boolean) => void;
   onChanged: () => Promise<void>;
   seed?: WorkshopSeed;
+  initialGoal?: string;
 }) {
   const base = studioBase(state.project),
     ime = useCompositionGuard();
@@ -63,7 +65,7 @@ export default function StudioStoryWorkshop({
             goal: seed.goal,
             story_position: seed.chapter,
           }
-        : newTask,
+        : initialGoal ? { ...newTask, mode: "goal", goal: initialGoal } : newTask,
     ),
     [basis, setBasis] = useState<WorkshopBasis>();
   const [output, setOutput] = useState<WorkshopOutput>(),

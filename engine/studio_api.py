@@ -190,6 +190,8 @@ def studio_router(directory, library, policy, background_ticks=None):
     router.include_router(writing_router(library,runtime,lambda: registry()))
     from engine.workshop_api import workshop_router
     router.include_router(workshop_router(library,runtime,lambda: registry()))
+    from engine.author_tools import author_tools_router
+    router.include_router(author_tools_router(directory, lambda key: project(key)))
 
     def research(project_id):
         project(project_id)

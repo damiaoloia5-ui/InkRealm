@@ -33,6 +33,7 @@ class Export(BaseModel):
     name: str = Field(min_length=1,max_length=240)
     mime: str = Field(max_length=100)
     content: str = Field(max_length=24_000_000,repr=False)
+    request_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
 
 
 def create_secure_app(directory, token, port):
@@ -151,7 +152,7 @@ def create_secure_app(directory, token, port):
         try:raw=base64.b64decode(payload.content,validate=True)
         except ValueError:raise HTTPException(422,'保存文件格式无效。') from None
         if len(raw)>18_000_000:raise HTTPException(413,'单份文件超过保存上限。')
-        return shelf.save(payload.name,payload.mime,raw)
+        return shelf.save(payload.name,payload.mime,raw,payload.request_id)
 
     @app.get('/storage/exports')
     def exports(offset: int = Query(default=0,ge=0), limit: int = Query(default=50,ge=1,le=100), paged: bool=False):

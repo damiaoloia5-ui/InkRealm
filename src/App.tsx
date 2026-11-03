@@ -84,6 +84,8 @@ export default function App() {
   const [visualOpen, setVisualOpen] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [studio, setStudio] = useState(false);
+  const [guidedProject, setGuidedProject] = useState<string>();
+  const [returnToStudio, setReturnToStudio] = useState(false);
   const previousPlanning = useRef(false);
   const { preferences, update, reduced, hidden, storageFailed } =
     useVisualPreferences();
@@ -279,6 +281,8 @@ export default function App() {
           }
         >
           <StudioWorkspace
+            initialProjectId={guidedProject}
+            onPlanning={project => { setGuidedProject(project.id); setReturnToStudio(true); setStudio(false); setPlanning(true); }}
             onBack={() => {
               setStudio(false);
               requestAnimationFrame(() =>
@@ -300,7 +304,8 @@ export default function App() {
           }
         >
           <PlanningWorkspace
-            onBack={() => setPlanning(false)}
+            initialProjectId={returnToStudio ? guidedProject : undefined}
+            onBack={() => { setPlanning(false); if (returnToStudio) { setStudio(true); setReturnToStudio(false); } }}
             reduced={reduced || flat}
             hidden={hidden}
           />
