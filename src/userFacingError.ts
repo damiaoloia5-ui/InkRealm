@@ -1,4 +1,6 @@
 export function errorAdvice(message: string): string {
+  if (/已保存的工具资料/.test(message))
+    return "这份工具资料暂时无法打开。请保留备份并联系支持，其他创作工具仍可使用。";
   if (
     /未连接|先连接|Failed to fetch|NetworkError|fetch failed|ECONNREFUSED/i.test(
       message,

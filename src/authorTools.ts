@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api } from "./api";
 import { uid } from "./studio";
 import { useCompositionGuard } from "./ime";
+import { worksheetSnapshot } from "./worksheetSnapshot";
 
 export function useWorksheet<T extends object>(
   base: string,
@@ -34,11 +35,10 @@ export function useWorksheet<T extends object>(
     )
       .then((result) => {
         if (!controller.signal.aborted) {
-          setRevision(result.revision);
-          if (result.revision) {
-            latest.current = result.content;
-            setValue(result.content);
-          }
+          const saved = worksheetSnapshot(result, defaults.current);
+          setRevision(saved.revision);
+          latest.current = saved.content;
+          setValue(saved.content);
           setLoaded(true);
         }
       })
@@ -65,14 +65,16 @@ export function useWorksheet<T extends object>(
       const result = await api<{ revision: number; content: T }>(
         `${base}/author-tools/${kind}`,
       );
-      latest.current = result.revision ? result.content : defaults.current;
+      const saved = worksheetSnapshot(result, defaults.current);
+      latest.current = saved.content;
       setValue(latest.current);
-      setRevision(result.revision);
+      setRevision(saved.revision);
       pending.current = null;
       setDirty(false);
       setLoaded(true);
       setNotice("已重新读取保存的资料。");
     } catch (e) {
+      setLoaded(false);
       setError(String(e));
     } finally {
       setSaving(false);

@@ -315,7 +315,10 @@ export default function StudioMarket({
           >
             起点月票榜 ↗
           </a>
-          <button disabled={fetching} onClick={() => void read("qidian")}>
+          <button
+            disabled={!sheet.loaded || sheet.saving || fetching}
+            onClick={() => void read("qidian")}
+          >
             读取起点公开书目
           </button>
           <a
@@ -325,7 +328,10 @@ export default function StudioMarket({
           >
             番茄排行榜 ↗
           </a>
-          <button disabled={fetching} onClick={() => void read("fanqie")}>
+          <button
+            disabled={!sheet.loaded || sheet.saving || fetching}
+            onClick={() => void read("fanqie")}
+          >
             读取番茄公开书目
           </button>
         </div>

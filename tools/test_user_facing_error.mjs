@@ -19,3 +19,9 @@ test("unknown errors never imply success or automatic preservation", () => {
   assert.match(advice, /没有完成/);
   assert.doesNotMatch(advice, /已保存|自动保存|成功/);
 });
+
+test("damaged saved tools ask for recovery rather than blaming user input", () => {
+  const advice = errorAdvice("已保存的工具资料不完整或无法识别。");
+  assert.match(advice, /保留备份/);
+  assert.doesNotMatch(advice, /还没填好/);
+});
