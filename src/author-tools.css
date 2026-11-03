@@ -137,6 +137,10 @@
   gap: 5px;
   margin: 10px 0;
 }
+.studio .author-card p,
+.studio .author-map details p {
+  color: inherit;
+}
 .author-card label:has(input[type="checkbox"]) {
   display: flex;
 }
