@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useCallback,
   type CSSProperties,
 } from "react";
 import { useGSAP } from "@gsap/react";
@@ -25,15 +26,13 @@ import { api, connect, type Book, type Session } from "./api";
 import Editor from "./Editor";
 import ConnectionPanel from "./ConnectionPanel";
 import StorageGate, { type StorageStatus } from "./StorageGate";
-import StorageShelf from "./StorageShelf";
-import AccountPanel from "./AccountPanel";
-import MessageCenter from "./MessageCenter";
-import UpdatePanel from "./UpdatePanel";
-import PrivacyPanel from "./PrivacyPanel";
+import ApplicationBar from "./ApplicationBar";
+import StartupReveal from "./visual/StartupReveal";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import "./storage.css";
 import "./workflow-guide.css";
+import "./visual/atelier.css";
 
 import SceneHost from "./visual/SceneHost";
 import VisualSettings from "./visual/VisualSettings";
@@ -68,6 +67,8 @@ const DISPLAY_BOOKS: Book[] = [
   },
 ];
 export default function App() {
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
   const [books, setBooks] = useState<Book[]>([]);
   const [selected, setSelected] = useState("");
   const [editing, setEditing] = useState<Book>();
@@ -255,9 +256,10 @@ export default function App() {
     </div>
   );
 
-  if (vault) return <StorageGate status={vault} onOpened={() => void boot()} />;
-
-  return (
+  return <>
+    {!introDone && <StartupReveal reduced={reduced} onComplete={finishIntro} />}
+    <div inert={!introDone}>
+    {vault ? <StorageGate status={vault} onOpened={() => void boot()} /> : (
     <div
       ref={root}
       className="app-shell"
@@ -265,13 +267,7 @@ export default function App() {
       data-reading={preferences.reading}
       style={{ "--reading-size": `${preferences.fontSize}px` } as CSSProperties}
     >
-      {connected && <StorageShelf />}
-      {connected && <AccountPanel />}
-      {connected && <MessageCenter />}
-      {connected && <PrivacyPanel />}
-      {connected && (
-        <UpdatePanel canRestart={!editing && !planning && !studio && !busy} />
-      )}
+      {connected && <ApplicationBar canRestart={!editing && !planning && !studio && !busy} />}
       {studio ? (
         <Suspense
           fallback={
@@ -432,8 +428,7 @@ export default function App() {
               </div>
             )}
             <section className="shelf reveal" aria-label="立体作品书库">
-              <div className="orbital orbital-one" />
-              <div className="orbital orbital-two" />
+              <div className="shelf-light" aria-hidden="true" />
               <div className="shelf-topline">
                 <span>
                   {books.length ? "随手写手稿" : "随手写手稿 · 封面示意"}
@@ -682,5 +677,6 @@ export default function App() {
         </div>
       )}
     </div>
-  );
+    )}</div>
+  </>;
 }

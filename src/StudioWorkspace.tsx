@@ -43,9 +43,9 @@ const StudioWorldExchange = lazy(() => import("./StudioWorldExchange"));
 import type { WorkshopSeed } from "./workshop";
 import { useCompositionGuard } from "./ime";
 import WorkflowGuide, {
-  workspaceTools,
   type StudioTab as Tab,
 } from "./WorkflowGuide";
+import ToolNavigator from "./ToolNavigator";
 import "./studio.css";
 import "./author-tools.css";
 import CreatorStart, { authorJourneys } from "./CreatorStart";
@@ -529,30 +529,7 @@ export default function StudioWorkspace({
           <Suspense fallback={<p role="status">正在打开工具…</p>}>
           {tab === "start" && state && <CreatorStart disabled={locked} onChoose={index => { setJourney(index); setTab(authorJourneys[index].steps[0].tab); }} />}
           {project && journey !== undefined && <nav className="creator-journey" aria-label="当前创作步骤"><strong>{authorJourneys[journey].title}</strong>{authorJourneys[journey].steps.map((step, i) => <button key={step.tab} disabled={locked} aria-current={tab === step.tab ? "step" : undefined} onClick={() => setTab(step.tab)}>{i + 1}. {step.label}</button>)}<button disabled={locked} onClick={() => { setJourney(undefined); setTab("start"); }}>换个目标</button></nav>}
-          <details className="studio-all-tools" open={tab !== "start"}><summary>全部创作工具</summary>
-          <nav className="studio-tool-groups" aria-label="创作工具">
-            {workspaceTools.map((group) => (
-              <details
-                key={group.label}
-                open={group.tools.some(([key]) => key === tab)}
-              >
-                <summary>{group.label}</summary>
-                <div className="studio-tabs">
-                  {group.tools.map(([key, label]) => (
-                    <button
-                      key={key}
-                      aria-current={tab === key ? "page" : undefined}
-                      disabled={locked || (!project && key !== "backup")}
-                      onClick={() => setTab(key)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </details>
-            ))}
-          </nav>
-          </details>
+          <ToolNavigator tab={tab} onSelect={setTab} locked={locked} hasProject={Boolean(project)} />
           {tab !== "start" && (project || tab === "backup") && (
             <WorkflowGuide key={tab} page={tab} />
           )}

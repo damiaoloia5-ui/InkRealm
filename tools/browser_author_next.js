@@ -1,21 +1,23 @@
 async page => {
+  await page.reload();
   const button = name => page.getByRole('button', { name, exact: true });
   await button('开发配对').click();
   await page.getByLabel('回环地址').fill('http://127.0.0.1:53631');
   await page.getByLabel('临时会话').fill('fixture-author-browser');
   await button('连接').click();
-  await page.getByLabel('资料库密码', { exact: true }).fill('fixture-only-author-browser-password');
-  await button('解锁书房').click();
+  await Promise.race([page.getByLabel('资料库密码',{exact:true}).waitFor(), page.locator('.application-bar').waitFor()]);
+  if (await page.getByLabel('资料库密码',{exact:true}).isVisible()) {
+    await page.getByLabel('资料库密码',{exact:true}).fill('fixture-only-author-browser-password');
+    await button('解锁书房').click();
+  }
   await button('打开创作室').click();
   await button('潮汐来信 · 作者工具验收').click();
   await page.getByRole('heading', { name: '从这一步开始' }).waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   const tool = async name => {
-    const all = page.locator('.studio-all-tools');
-    if (!await all.evaluate(el => el.open)) await all.locator(':scope > summary').click();
-    const group = page.getByRole('navigation', { name: '创作工具' }).locator('details').filter({ has: page.getByRole('button', { name, exact: true, includeHidden: true }) });
-    if (!await group.evaluate(el => el.open)) await group.locator('summary').click();
-    await button(name).click();
+    await button('全部创作工具').click();
+    await page.getByLabel('搜索创作工具').fill(name);
+    await page.locator('.tool-results').getByRole('button', { name, exact: true }).click();
   };
   await tool('人物关系草图');
   await button('添加人物').click();

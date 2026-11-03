@@ -5,22 +5,25 @@ async page => {
   await page.getByLabel('回环地址').fill('http://127.0.0.1:53631');
   await page.getByLabel('临时会话').fill('fixture-author-browser');
   await button('连接').click();
-  await page.getByLabel('资料库密码',{exact:true}).fill('fixture-only-author-browser-password');
-  await button('解锁书房').click();
+  await Promise.race([page.getByLabel('资料库密码',{exact:true}).waitFor(), page.locator('.application-bar').waitFor()]);
+  if (await page.getByLabel('资料库密码',{exact:true}).isVisible()) {
+    await page.getByLabel('资料库密码',{exact:true}).fill('fixture-only-author-browser-password');
+    await button('解锁书房').click();
+  }
   await button('打开创作室').click();
   await button('潮汐来信 · 作者工具验收').click();
   await page.getByRole('heading',{name:'从这一步开始'}).waitFor();
   await page.setViewportSize({width:1440,height:1000});
   await page.getByRole('button',{name:/^我要开新书 /}).hover();
   const hovered = await page.getByRole('button',{name:/^我要开新书 /}).evaluate(el=>({background:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color}));
-  if (!hovered.background.includes('linear-gradient') || hovered.color !== 'rgb(33, 60, 53)') throw Error('goal card hover is unreadable');
+  if (!hovered.background.includes('linear-gradient') || hovered.color !== 'rgb(241, 236, 218)') throw Error('goal card hover is unreadable');
   await page.screenshot({path:'output/playwright/author-start.png',fullPage:true});
   const checks = ['four goal entry cards'];
   const tool = async name => {
     await page.waitForFunction(() => !Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === '返回书库')?.disabled);
-    const group = page.getByRole('navigation',{name:'创作工具'}).locator('details').filter({has:page.getByRole('button',{name,exact:true,includeHidden:true})});
-    if (!await group.evaluate(el=>el.open)) await group.locator('summary').click();
-    await button(name).click();
+    await button('全部创作工具').click();
+    await page.getByLabel('搜索创作工具').fill(name);
+    await page.locator('.tool-results').getByRole('button',{name,exact:true}).click();
   };
   await page.getByRole('button',{name:/^我要继续写 /}).click();
   await page.getByRole('heading',{name:'创作导图',exact:true}).waitFor();

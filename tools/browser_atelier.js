@@ -1,0 +1,56 @@
+async page => {
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('开发配对').click();
+  await page.getByLabel('回环地址').fill('http://127.0.0.1:53631');
+  await page.getByLabel('临时会话').fill('fixture-author-browser');
+  await button('连接').click();
+  await Promise.race([page.getByLabel('资料库密码',{exact:true}).waitFor(), page.locator('.application-bar').waitFor()]);
+  if (await page.getByLabel('资料库密码',{exact:true}).isVisible()) {
+    await page.getByLabel('资料库密码',{exact:true}).fill('fixture-only-author-browser-password');
+    await button('解锁书房').click();
+  }
+  await button('打开创作室').waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: 'output/playwright/atelier-library.png', fullPage: true });
+  await page.locator('.application-menu > summary').click();
+  await page.screenshot({ path: 'output/playwright/atelier-menu.png' });
+  await page.keyboard.press('Escape');
+  if (await page.locator('.application-menu').evaluate(el => el.open)) throw Error('menu Escape failed');
+  await button('打开创作室').click();
+  await button('潮汐来信 · 作者工具验收').click();
+  await page.getByRole('heading', { name: '从这一步开始' }).waitFor();
+  await page.screenshot({ path: 'output/playwright/atelier-studio.png', fullPage: true });
+  await button('全部创作工具').click();
+  await page.getByLabel('搜索创作工具').fill('不存在的工具');
+  await page.getByText('没有找到这个工具。试试“正文”“人物”或“备份”。').waitFor();
+  await page.getByLabel('搜索创作工具').fill('人物');
+  await page.screenshot({ path: 'output/playwright/atelier-tools.png' });
+  await page.keyboard.press('Escape');
+  if (!await button('全部创作工具').evaluate(el => el === document.activeElement)) throw Error('picker focus not restored');
+  const tool = async name => { await button('全部创作工具').click(); await page.getByLabel('搜索创作工具').fill(name); await page.locator('.tool-results').getByRole('button', { name, exact: true }).click(); };
+  await tool('人物关系草图');
+  await button('添加人物').click();
+  await page.getByLabel('人物名称', { exact: true }).fill('动画验收人物');
+  await button('全部创作工具').click();
+  if (await page.locator('.tool-results button:enabled').count()) throw Error('unsaved edits allowed navigation');
+  await page.keyboard.press('Escape');
+  await button('保存关系草图').click();
+  await page.getByText('已加密保存。', { exact: true }).waitFor();
+  await tool('今天做什么');
+  await page.setViewportSize({ width: 720, height: 900 });
+  await page.screenshot({ path: 'output/playwright/atelier-narrow.png', fullPage: true });
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) throw Error('studio overflow');
+  await button('全部创作工具').click();
+  await page.screenshot({ path: 'output/playwright/atelier-tools-narrow.png' });
+  if (await page.locator('.tool-picker').evaluate(el => el.scrollWidth > el.clientWidth + 1)) throw Error('picker overflow');
+  await page.keyboard.press('Escape');
+  await button('返回书库').click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.reload();
+  await page.locator('.startup-reveal').waitFor({ state: 'detached' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await page.locator('.startup-reveal').waitFor({ state: 'detached', timeout: 1500 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  return { tool_search: true, escape_and_focus: true, unsaved_guard: true, narrow_layout: true, reduced_motion: true };
+}
