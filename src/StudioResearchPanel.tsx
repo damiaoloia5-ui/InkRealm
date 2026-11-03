@@ -26,7 +26,7 @@ type Snapshot = {
   captured_at: string;
   snapshot_id: string;
   saved_chapters: number;
-  missing_chapters: number;
+  missing_chapters: number | null;
   nonspace_characters: number;
   analysis_allowed: boolean;
   remote_processing_allowed: boolean;
@@ -323,8 +323,11 @@ export default function StudioResearchPanel({
             {s.snapshot_id.slice(0, 8)}
           </button>
           <p>
-            已存 {s.saved_chapters} 章；来源目录缺 {s.missing_chapters}{" "}
-            章；非空白字符 {s.nonspace_characters}。
+            已存 {s.saved_chapters} 章；
+            {s.missing_chapters == null
+              ? "来源缺章数未知"
+              : `来源目录缺 ${s.missing_chapters} 章`}
+            ；非空白字符 {s.nonspace_characters}。
           </p>
           <p>{new Date(s.captured_at).toLocaleString()} · 完结状态未知</p>
         </div>

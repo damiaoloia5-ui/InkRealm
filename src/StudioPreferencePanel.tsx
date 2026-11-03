@@ -154,8 +154,11 @@ export default function StudioPreferencePanel({
       {state.preferences.preferences.map((p) => (
         <div key={p.id} className="studio-review">
           <h3>{p.payload.rule_text}</h3>
-          <p>状态：{p.status}</p>
-          <pre>{JSON.stringify(p.payload.scope, null, 2)}</pre>
+          <p>状态：{p.status === "active" ? "已启用" : p.status === "revoked" ? "已撤回" : "等待确认"}</p>
+          <details>
+            <summary>查看适用范围详情</summary>
+            <pre>{JSON.stringify(p.payload.scope, null, 2)}</pre>
+          </details>
           <button
             disabled={busy || !confirmed || p.status === "revoked"}
             onClick={() =>

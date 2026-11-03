@@ -1,5 +1,8 @@
 .studio {
-  min-height: 100vh;
+  height: calc(100dvh - 88px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   background:
     radial-gradient(ellipse at 50% 0%, #24443a88, transparent 65%),
     var(--ink-depth);
@@ -394,6 +397,16 @@
 .studio summary {
   cursor: pointer;
   font-size: 13px;
+}
+.studio .studio-tool-groups > details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@media (max-width: 650px) {
+  .studio {
+    height: calc(100dvh - 120px);
+  }
 }
 .studio-issue {
   display: flex !important;

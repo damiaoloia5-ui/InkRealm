@@ -2,12 +2,8 @@ async (page) => {
   const button = name => page.getByRole('button', {name, exact:true});
   const checks = [];
   await page.setViewportSize({width:1440,height:1000});
-  await button('开发配对').click();
-  await page.getByLabel('回环地址').fill('http://127.0.0.1:49783');
-  await page.getByLabel('临时会话').fill('fixture-session-browser-only');
-  await button('连接').click();
-  await page.getByText('本地引擎已连接',{exact:true}).waitFor();
-  await button('灵感与规划').click();
+  if (await button('返回书库').count()) await button('返回书库').click();
+  await button('写大纲').click();
   await page.waitForFunction(() => { const status=document.querySelector('.planning-save-status'); return status && status.textContent!=='正在处理…'; });
   if (await button('建立作品资料库').count()) {
     await page.screenshot({path:'output/playwright/planning-welcome.png'});
@@ -75,8 +71,8 @@ async (page) => {
   await button('移除这个未选方向').click();
   await button('放弃未保存修改').click();
   await button('返回书库').click();
-  if(!await button('灵感与规划').evaluate(el=>el===document.activeElement)) throw new Error('return focus lost');
-  await button('灵感与规划').click();
+  if(!await button('写大纲').evaluate(el=>el===document.activeElement)) throw new Error('return focus lost');
+  await button('写大纲').click();
   await button(title).click();
   if(await page.getByLabel('这一章发生的变化').inputValue()!==original) throw new Error('selected plan not restored');
   checks.push('reopen selected version and keyboard focus');

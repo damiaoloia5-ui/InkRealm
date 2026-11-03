@@ -121,7 +121,11 @@ export default function StudioMemoryPanel({
         onChanged={onChanged}
       />
       <p>
-        记忆状态：{state.readiness.status} · 第 {epoch}{" "}
+        记忆状态：{state.readiness.memory_ready
+          ? "已更新，可以使用"
+          : state.readiness.status === "uninitialized"
+            ? "尚未建立"
+            : "待更新与核对"} · 第 {epoch}{" "}
         次更新。正文与记忆分别保存；需要完成来源审查后发布。
       </p>
       {error && <PlainError error={error} />}

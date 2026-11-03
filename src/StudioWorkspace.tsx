@@ -48,6 +48,16 @@ import WorkflowGuide, {
 } from "./WorkflowGuide";
 import "./studio.css";
 
+function versionOrigin(createdBy: string) {
+  const labels: Record<string, string> = {
+    author: "作者编写",
+    model: "AI 生成",
+    "draft-recovery:author": "从作者草稿恢复",
+    "draft-recovery:model": "从 AI 草稿恢复",
+  };
+  return Object.hasOwn(labels, createdBy) ? labels[createdBy] : "其他来源";
+}
+
 export default function StudioWorkspace({
   onBack,
   reduced,
@@ -943,7 +953,7 @@ export default function StudioWorkspace({
               key={chapter?.id}
               items={details.versions.map((value, index) => ({
                 id: value.id,
-                title: `版本 ${index + 1} · ${value.created_by}`,
+                title: `版本 ${index + 1} · ${versionOrigin(value.created_by)}`,
                 position: index + 1,
                 value,
               }))}
@@ -958,7 +968,7 @@ export default function StudioWorkspace({
                     {details.acceptance.current_version === item.id
                       ? "当前正式稿"
                       : "保留版本"}{" "}
-                    · {item.value.created_by}
+                    · {versionOrigin(item.value.created_by)}
                   </small>
                 </>
               )}

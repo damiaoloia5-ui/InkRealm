@@ -1,13 +1,20 @@
 async (page) => {
   const button = name => page.getByRole('button', {name, exact:true});
   const checks = [];
+  const openTool = async name => {
+    const group = page.getByRole('navigation', {name:'创作工具'}).locator('details')
+      .filter({has:page.getByRole('button', {name, exact:true, includeHidden:true})});
+    if (!await group.evaluate(el => el.open)) await group.locator('summary').click();
+    await button(name).click();
+  };
+  if (await button('打开创作室').count()) await button('打开创作室').click();
   await page.setViewportSize({width:1440,height:1000});
   if (await button('建立作品资料库').count()) await button('建立作品资料库').click();
   const title = '归帆 · 工作台验收 ' + Date.now();
   await page.getByLabel('新作品书名').fill(title);
   await button('建立作品').click();
   await button('＋ 新建章节').click();
-  await button('编辑正式稿的副本').click();
+  await button('开始写／修改这一章').click();
   const editor = page.getByRole('textbox',{name:'章节正文',exact:true});
   const original = '甲把信翻到背面。\n母亲没有伸手。\n中文标点——以及省略号……都应完整保留。';
   await editor.dispatchEvent('compositionstart');
@@ -39,7 +46,7 @@ async (page) => {
   if(await editor.inputValue()!==changed) throw new Error('accepted text mismatch');
   await page.screenshot({path:'output/playwright/studio-writing.png',fullPage:true});
   checks.push('candidate recovery and explicit acceptance preserve exact manuscript');
-  await button('故事记忆').click();
+  await openTool('故事记忆');
   await page.getByLabel('结束位置',{exact:true}).fill(String(Array.from(changed).length));
   await button('读取固定选区').click();
   await page.getByLabel('回读与处置记录').fill('合成测试样例，此段没有结构化记忆；已逐句核对。');
@@ -47,19 +54,19 @@ async (page) => {
   await page.getByLabel('我已核对该选区的记忆与连续性，当前没有未解决问题').check();
   await button('确认选区审查').click();
   await button('读取固定选区').click();
-  if (!(await page.getByLabel('替代旧审查回执（首次留空）').inputValue())) throw new Error('review receipt not restored');
+  if (!(await page.getByLabel('替代旧审查操作记录（首次留空）').inputValue())) throw new Error('review receipt not restored');
   await page.getByLabel('回读与处置记录').fill('再次回读同一选区，确认替换回执有来源。');
   await page.getByLabel('我已核对该选区的记忆与连续性，当前没有未解决问题').check();
   await button('确认选区审查').click();
-  await button('检查审查覆盖').click();
-  await page.getByRole('heading',{name:'选区覆盖完整'}).waitFor();
-  await button('重放结构化事件').click();
+  await button('检查有没有漏看的正文').click();
+  await page.getByRole('heading',{name:'所有需要核对的正文都已检查'}).waitFor();
+  await button('检查事件前后是否一致').click();
   await page.getByLabel('发布说明').fill('确认该测试作品的当前记忆水位。');
-  await page.getByLabel('确认当前审查和重放结果，发布这一记忆水位').check();
-  await button('发布记忆水位').click();
-  await page.getByText('当前记忆水位已发布。',{exact:true}).waitFor();
+  await page.getByLabel('我已核对正文和事件检查结果，确认使用这份故事记忆').check();
+  await button('确认使用这份故事记忆').click();
+  await page.getByText('故事记忆已更新，后续写作可以使用。',{exact:true}).waitFor();
   checks.push('author review, coverage, replay and ready publication');
-  await button('写作偏好').click();
+  await openTool('我的写作习惯');
   await page.getByLabel('希望沿用的规则').fill('人物回答前先明确当下想避开什么。');
   await page.getByLabel('来源与原因').fill('作者要求保留当下动机。');
   await page.getByRole('combobox',{name:'使用范围',exact:true}).selectOption('project');
@@ -71,7 +78,7 @@ async (page) => {
   await button('撤回此偏好').click();
   await button('已撤回').waitFor();
   checks.push('preference source, explicit activation and revocation');
-  await button('文章精修').click();
+  await openTool('润色文章');
   await page.getByText('粘贴并保留原稿',{exact:true}).click();
   await page.getByLabel('文章标题',{exact:true}).fill('测试原稿');
   const article='如果成本没有超过十万元，她认为这个方案可能有效。\n引号、限定与否定需要保留。';
@@ -88,10 +95,10 @@ async (page) => {
   }
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.screenshot({path:'output/playwright/studio-720.png',fullPage:true});
-  await button('正文').click();
+  await openTool('写正文');
   await button('返回书库').click();
-  if(!await button('正式创作室').evaluate(el=>el===document.activeElement)) throw new Error('return focus lost');
-  await button('正式创作室').click();
+  if(!await button('打开创作室').evaluate(el=>el===document.activeElement)) throw new Error('return focus lost');
+  await button('打开创作室').click();
   await button(title).click();
   await button('01 第 1 章').click();
   if(await page.getByRole('textbox',{name:'章节正文',exact:true}).inputValue()!==changed) throw new Error('reopened manuscript differs');
