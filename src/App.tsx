@@ -86,6 +86,12 @@ export default function App() {
   const [visualOpen, setVisualOpen] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [studio, setStudio] = useState(false);
+  const [studioIntent, setStudioIntent] = useState<"start" | "write" | "new">("start");
+  function openStudio(intent: "start" | "write" | "new") {
+    setStudioIntent(intent);
+    setGuidedProject(undefined);
+    setStudio(true);
+  }
   const [guidedProject, setGuidedProject] = useState<string>();
   const [returnToStudio, setReturnToStudio] = useState(false);
   const previousPlanning = useRef(false);
@@ -278,8 +284,9 @@ export default function App() {
           }
         >
           <StudioWorkspace
+            initialIntent={studioIntent}
             initialProjectId={guidedProject}
-            onPlanning={project => { setGuidedProject(project.id); setReturnToStudio(true); setStudio(false); setPlanning(true); }}
+            onPlanning={project => { setStudioIntent("start"); setGuidedProject(project.id); setReturnToStudio(true); setStudio(false); setPlanning(true); }}
             onBack={() => {
               setStudio(false);
               requestAnimationFrame(() =>
@@ -334,7 +341,7 @@ export default function App() {
               <button
                 className="quiet studio-entry"
                 disabled={!connected}
-                onClick={() => setStudio(true)}
+                onClick={() => openStudio("start")}
               >
                 <BookOpen size={16} />
                 打开创作室
@@ -387,7 +394,7 @@ export default function App() {
               <button
                 className="primary create-top"
                 disabled={!connected}
-                onClick={() => setStudio(true)}
+                onClick={() => openStudio("new")}
               >
                 <Plus size={17} />
                 开始写小说
@@ -402,7 +409,7 @@ export default function App() {
                 <button
                   className="primary"
                   disabled={!connected}
-                  onClick={() => setStudio(true)}
+                  onClick={() => openStudio("write")}
                 >
                   去写正文
                 </button>

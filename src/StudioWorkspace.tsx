@@ -71,12 +71,14 @@ export default function StudioWorkspace({
   reduced,
   hidden,
   initialProjectId,
+  initialIntent = "start",
   onPlanning,
 }: {
   onBack: () => void;
   reduced: boolean;
   hidden: boolean;
   initialProjectId?: string;
+  initialIntent?: "start" | "write" | "new";
   onPlanning: (project: Project) => void;
 }) {
   const [status, setStatus] = useState<WorkspaceStatus>();
@@ -92,6 +94,7 @@ export default function StudioWorkspace({
   const [comparison, setComparison] = useState("");
   const [tab, setTab] = useState<Tab>("start");
   const [journey, setJourney] = useState<number>();
+  const [entryIntent, setEntryIntent] = useState(initialIntent);
   const [researchGoal, setResearchGoal] = useState("");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -212,10 +215,11 @@ export default function StudioWorkspace({
     setState(await api<StudioState>(`${base}/state`));
     if (chapter) setDetails(await api<ChapterState>(chapterPath));
   }
-  async function chooseProject(book: Project) {
+  async function chooseProject(book: Project, destination: Tab = entryIntent === "write" ? "write" : entryIntent === "new" ? "workshop" : "start") {
     const next = await api<StudioState>(`${studioBase(book)}/state`);
     setProject(book);
-    setTab("start");
+    setTab(destination);
+    setEntryIntent("start");
     setJourney(undefined);
     setResearchGoal("");
     setState(next);
@@ -228,6 +232,16 @@ export default function StudioWorkspace({
     setComparison("");
     setTitle("");
     setConfirmed(false);
+  }
+  async function addChapter() {
+    if (!state) return;
+    const next = await api<Chapter>(`${base}/chapters`, "POST", {
+      request_id: requestId("chapter:" + base + ":" + state.chapters.length),
+      title: `第 ${state.chapters.length + 1} 章`,
+    });
+    await refresh();
+    await chooseChapter(next);
+    setTab("write");
   }
   async function chooseChapter(value: Chapter) {
     const next = await api<ChapterState>(`${base}/chapters/${value.id}`);
@@ -467,7 +481,7 @@ export default function StudioWorkspace({
                     { title, request_id: requestId("project:" + title) },
                   );
                   setProjects(await api<Project[]>("/workspace/projects"));
-                  await chooseProject(book);
+                  await chooseProject(book, entryIntent === "write" ? "write" : "workshop");
                 });
               }}
             >
@@ -504,20 +518,7 @@ export default function StudioWorkspace({
               <button
                 disabled={locked}
                 onClick={() =>
-                  void action(async () => {
-                    const next = await api<Chapter>(
-                      `${base}/chapters`,
-                      "POST",
-                      {
-                        request_id: requestId(
-                          "chapter:" + base + ":" + state.chapters.length,
-                        ),
-                        title: `第 ${state.chapters.length + 1} 章`,
-                      },
-                    );
-                    await refresh();
-                    await chooseChapter(next);
-                  })
+                  void action(addChapter)
                 }
               >
                 ＋ 新建章节
@@ -528,7 +529,7 @@ export default function StudioWorkspace({
         <main className="studio-main">
           <Suspense fallback={<p role="status">正在打开工具…</p>}>
           <ToolNavigator tab={tab} onSelect={setTab} locked={locked} hasProject={Boolean(project)} />
-          {tab === "start" && state && <CreatorStart title={project?.title} disabled={locked} onChoose={index => { setJourney(index); setTab(authorJourneys[index].steps[0].tab); }} />}
+          {tab === "start" && state && <CreatorStart title={project?.title} hasChapters={state.chapters.length > 0} disabled={locked} onChoose={index => { setJourney(index === 1 && !state.chapters.length ? undefined : index); setTab(authorJourneys[index].steps[0].tab); }} />}
           {project && journey !== undefined && <nav className="creator-journey" aria-label="当前创作步骤"><strong>{authorJourneys[journey].title}</strong>{authorJourneys[journey].steps.map((step, i) => <button key={step.tab} disabled={locked} aria-current={tab === step.tab ? "step" : undefined} onClick={() => setTab(step.tab)}>{i + 1}. {step.label}</button>)}<button disabled={locked} onClick={() => { setJourney(undefined); setTab("start"); }}>换个目标</button></nav>}
           {tab !== "start" && (project || tab === "backup") && (
             <WorkflowGuide key={tab} page={tab} />
@@ -542,13 +543,9 @@ export default function StudioWorkspace({
             <WorkspaceBackupPanel onBusy={setChildBusy} />
           ) : !project ? (
             <div className="studio-empty">
-              <small>每一个故事，都从一次选择开始</small>
-              <h1>
-                把心里的世界
-                <br />
-                写成可抵达的地方。
-              </h1>
-              <p>在左侧选一本书，或输入书名，点“建立作品”。</p>
+              <small>先确定这次要写的作品</small>
+              <h1>{entryIntent === "write" ? "选一本书，开始写正文。" : entryIntent === "new" ? "给新故事一个暂用书名。" : "从你的作品开始。"}</h1>
+              <p>{entryIntent === "new" ? "在左侧填入暂用书名并建立作品，下一步就能构思故事。" : "在左侧选择作品；还没有作品，可以先填一个暂用书名并建立。"}</p>
             </div>
           ) : (
             <>
@@ -567,6 +564,11 @@ export default function StudioWorkspace({
               </div>
               {tab === "write" && (
                 <>
+                  {!chapter && <section className="studio-review" aria-label="开始写正文">
+                    <h2>{state?.chapters.length ? "选择要写的章节" : "写下这本书的第一章"}</h2>
+                    <p>{state?.chapters.length ? "在左侧章节目录选一章，再开始写或修改；不需要先创建大纲。" : "还没有章节。先建立第一章，再开始输入正文。"}</p>
+                    {!state?.chapters.length && <button disabled={locked} onClick={() => void action(addChapter)}>建立第一章</button>}
+                  </section>}
                   <div className="studio-toolbar">
                     <button
                       disabled={!chapter || locked}

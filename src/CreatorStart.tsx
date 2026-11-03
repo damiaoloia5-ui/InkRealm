@@ -5,10 +5,9 @@ export const authorJourneys: {
   steps: { tab: StudioTab; label: string }[];
 }[] = [
   {
-    title: "我要开新书",
+    title: "构思这本书",
     hint: "从一个想法，走到可以动笔。",
     steps: [
-      { tab: "market", label: "找方向" },
       { tab: "workshop", label: "想故事" },
       { tab: "plan-map", label: "看大纲" },
       { tab: "book-copy", label: "起名写简介" },
@@ -19,9 +18,9 @@ export const authorJourneys: {
     title: "我要继续写",
     hint: "接上已有故事，写好下一章。",
     steps: [
-      { tab: "plan-map", label: "看章纲" },
+      { tab: "write", label: "打开章节" },
       { tab: "run", label: "写下一幕" },
-      { tab: "write", label: "修改并定稿" },
+      { tab: "refine", label: "按需润色" },
       { tab: "memory", label: "更新故事记忆" },
     ],
   },
@@ -49,10 +48,12 @@ export default function CreatorStart({
   onChoose,
   disabled,
   title,
+  hasChapters,
 }: {
   onChoose: (index: number) => void;
   disabled: boolean;
   title?: string;
+  hasChapters: boolean;
 }) {
   return (
     <section className="creator-start">
@@ -63,14 +64,15 @@ export default function CreatorStart({
       <div className="creator-goals">
         {authorJourneys.map((item, index) => (
           <button
+            data-primary={index === (hasChapters ? 1 : 0)}
             key={item.title}
             disabled={disabled}
             onClick={() => onChoose(index)}
           >
-            <span className="goal-index" aria-hidden="true">{index === 1 ? "继续你的故事" : ["新的灵感", "", "打磨文字", "寻找写法"][index]}</span>
-            <strong>{item.title}</strong>
-            <span>{item.hint}</span>
-            <small>{item.steps.map((s) => s.label).join(" → ")}</small>
+            <span className="goal-index" aria-hidden="true">{index === 1 ? (hasChapters ? "继续你的故事" : "从第一句开始") : ["新的灵感", "", "打磨文字", "寻找写法"][index]}</span>
+            <strong>{index === 1 && !hasChapters ? "直接写第一章" : item.title}</strong>
+            <span>{index === 1 && !hasChapters ? "已有想法，可以直接动笔，不必先做大纲。" : item.hint}</span>
+            <small>{index === 1 && !hasChapters ? "建立章节 → 写下开头 → 保存草稿" : item.steps.map((s) => s.label).join(" → ")}</small>
           </button>
         ))}
       </div>

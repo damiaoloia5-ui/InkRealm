@@ -14,8 +14,8 @@ async page => {
   await button('潮汐来信 · 作者工具验收').click();
   await page.getByRole('heading',{name:'从这一步开始'}).waitFor();
   await page.setViewportSize({width:1440,height:1000});
-  await page.getByRole('button',{name:/^我要开新书 /}).hover();
-  const hovered = await page.getByRole('button',{name:/^我要开新书 /}).evaluate(el=>({background:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color}));
+  await page.getByRole('button',{name:/^构思这本书 /}).hover();
+  const hovered = await page.getByRole('button',{name:/^构思这本书 /}).evaluate(el=>({background:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color}));
   if (!hovered.background.includes('linear-gradient') || hovered.color !== 'rgb(241, 236, 218)') throw Error('goal card hover is unreadable');
   await page.screenshot({path:'output/playwright/author-start.png',fullPage:true});
   const checks = ['four goal entry cards'];
@@ -26,6 +26,8 @@ async page => {
     await page.locator('.tool-results').getByRole('button',{name,exact:true}).click();
   };
   await page.getByRole('button',{name:/^我要继续写 /}).click();
+  await page.getByRole('heading',{name:'选择要写的章节',exact:true}).waitFor();
+  await tool('创作导图');
   await page.getByRole('heading',{name:'创作导图',exact:true}).waitFor();
   await page.getByRole('button',{name:/ · \d+ 章$/}).first().click();
   await button('章节卡片').click();
