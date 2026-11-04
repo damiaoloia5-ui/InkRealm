@@ -11,6 +11,7 @@ import StudioResearchAnalysis from "./StudioResearchAnalysis";
 import StudioHotspots from "./StudioHotspots";
 import StudioResearchFiles from "./StudioResearchFiles";
 import StudioSourceOutlines from "./StudioSourceOutlines";
+import StudioLocalResearch from "./StudioLocalResearch";
 
 type Book = {
   id: string;
@@ -140,6 +141,7 @@ export default function StudioResearchPanel({
     setSelected(value);
     setChapter("");
     setPage(undefined);
+    setOutlineSelection(null);
     setReason("");
     setWithdrawConfirmed(false);
   }
@@ -159,6 +161,24 @@ export default function StudioResearchPanel({
       </p>
       {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
+      <StudioLocalResearch
+        base={base}
+        source={selected}
+        disabled={busy}
+        onBusy={(v) => {
+          setBusy(v);
+          onBusy(v);
+        }}
+        onSelect={async (selection) => {
+          await open(selection.snapshot_id);
+          setChapter(selection.chapter_id);
+          setPage(
+            await api<Page>(
+              `${base}/snapshots/${selection.snapshot_id}/chapter?chapter_id=${encodeURIComponent(selection.chapter_id)}&start=${selection.start}&limit=${selection.end - selection.start}`,
+            ),
+          );
+        }}
+      />
       <StudioResearchFiles
         base={base}
         disabled={busy && !fileLocked}
@@ -375,6 +395,7 @@ export default function StudioResearchPanel({
               onChange={(e) => {
                 setChapter(e.target.value);
                 setPage(undefined);
+                setOutlineSelection(null);
               }}
             >
               <option value="">选择已保存章节</option>

@@ -52,6 +52,7 @@ from engine.memory_impact import MemoryImpact, ImpactRequest
 from engine.memory_explorer import MemoryExplorer, ExploreRequest
 from engine.foreshadowing import ForeshadowingStore, SaveForeshadowing
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource, ImportResearchFile
+from engine.local_corpus import LocalCorpus, LocalSearch
 from engine.source_outlines import SourceOutlines, CreateOutline, OutlineTask, SaveOutline, OutlineStatus, ReuseOutline
 from engine.research_contract import ResearchChoice
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
@@ -391,6 +392,21 @@ def studio_router(directory, library, policy, background_ticks=None):
     @router.get('/research/snapshots')
     def research_list(project_id: str, offset: int = 0, limit: int = 50):
         return research(project_id).list(project_id,offset,limit)
+
+    @router.get('/research/local')
+    def local_research_status(project_id: str):
+        project(project_id)
+        return LocalCorpus(library(),runtime()).status(project_id)
+
+    @router.post('/research/local/search')
+    def local_research_search(project_id: str, request: LocalSearch):
+        project(project_id)
+        return LocalCorpus(library(),runtime()).search(project_id,request.model_dump())
+
+    @router.post('/research/snapshots/{snapshot_id}/organize')
+    def local_research_organize(project_id: str, snapshot_id: str):
+        project(project_id)
+        return LocalCorpus(library(),runtime()).build(project_id,snapshot_id)
 
     @router.get('/research/snapshots/{snapshot_id}')
     def research_read(project_id: str, snapshot_id: str):
