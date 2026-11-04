@@ -20,9 +20,8 @@ from engine.source_outlines import SourceOutlines
 from engine.skill_registry import canonical, digest, SkillError
 from engine.subscription import AuthFailure
 
-TOPICS = {'technique': '叙事写法', 'dialogue': '对话设计', 'prose': '语句推进',
-          'character': '人物与情绪', 'plot': '剧情设计', 'world': '世界设定',
-          'map': '地图设计', 'dungeon': '副本设计'}
+from engine.research_contract import TOPICS
+
 QUESTION = ('从当前原文和拆解提炼可复用的写作机制，而不是复制人物地名或原作剧情。'
             '检查这些方向：' + '；'.join(f'{k}={v}' for k, v in TOPICS.items()) + '。'
             '每条案例 id 用对应英文方向加连字符开头，例如 dialogue-a。每段最多八条，允许同一方向多条。'

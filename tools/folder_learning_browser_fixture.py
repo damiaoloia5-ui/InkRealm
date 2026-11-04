@@ -22,7 +22,7 @@ root = Path('.cache/folder-learning-fixture-' + uuid.uuid4().hex).resolve()
 source = Path('.cache/folder-learning-source-' + uuid.uuid4().hex).resolve()
 source.mkdir()
 (source/'地图与副本合成样例.txt').write_text('第一章 山门\n她把地图摊开，指向山门。\n第二章 副本\n门内的规则是交出信件才能通行。', encoding='utf-8')
-create_vault(root, 'fixture-only-author-browser-password')
+create_vault(root, 'smoke-fixture-password-2026' if '--seed-only' in sys.argv else 'fixture-only-author-browser-password')
 library = Library(root/'formal-library'); project = library.create_project('文件夹学习 · 合成验收')
 runtime = SkillRuntime(root/'formal-runtime'); registry = SkillRegistry(Path(__file__).resolve().parents[1])
 now = [time.time()]
@@ -58,7 +58,13 @@ for _ in range(20):
     if service.status(project)['jobs'][0]['state'] == 'completed': break
 if service.status(project)['jobs'][0]['state'] != 'completed': raise RuntimeError(service.status(project)['jobs'])
 service.control(project, {'expected_revision':service.status(project)['revision'], 'enabled':False})
+if '--reviewed' in sys.argv:
+    note = service.knowledge(project, topic='map')['items'][0]
+    service.cases.accept(project, {'request_id':uuid.uuid4().hex, 'call_id':note['call_id'],
+        'selected_ids':[note['case']['id']], 'review_note':'合成验收的人工回读示例', 'confirmed':True})
 Path('.cache/folder-learning-fixture.json').write_text(json.dumps({'root':str(root),'source':str(source),'project':project}),encoding='utf-8')
 print('Synthetic learning candidates ready; no real provider used.', flush=True)
+if '--seed-only' in sys.argv:
+    raise SystemExit(0)
 from engine.secure_app import create_secure_app
 uvicorn.run(create_secure_app(root, 'fixture-author-browser', 53632), host='127.0.0.1', port=53632, log_level='warning')

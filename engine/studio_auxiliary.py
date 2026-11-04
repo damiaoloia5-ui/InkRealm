@@ -29,7 +29,7 @@ class StudioAuxiliary:
             inputs['author_constraints'] = basis['selected']['content']['protected_constraints'] if basis['selected'] else []
             if research_choice:
                 choice = ResearchChoice.model_validate(research_choice)
-                inputs['research'] = ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True) | {'selection_reason':choice.selection_reason}
+                inputs['research'] = ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True,detail_level=choice.detail_level) | {'selection_reason':choice.selection_reason}
                 inputs['author_constraints'] = [*inputs['author_constraints'], '借鉴仅限案例机制与适用条件；围绕作者自己的诉求、人物选择和后果重新设计，不照搬原作情节链，不把外部人物关系写为本作事实。']
             if writing_rules_id:
                 writing_rules=WritingRules(self.library,self.runtime).resolve(project_id,{'version_id':writing_rules_id,

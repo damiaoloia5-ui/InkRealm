@@ -60,6 +60,7 @@ from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOut
 from engine.longform_trials import LongformTrials, PhaseOutcome
 from engine.research_schedule import ResearchSchedule, SaveCollectionPlan
 from engine.research_cases import ResearchCases, CaseTask, AcceptCases, WithdrawCases
+from engine.knowledge_reuse import KnowledgeReuse, KnowledgeSearch
 from engine.copy_contract import CopyTask
 from engine.book_copy import BookCopy
 from engine.story_workshop import StoryWorkshop
@@ -248,6 +249,14 @@ def studio_router(directory, library, policy, background_ticks=None):
     def research_cases(project_id):
         project(project_id)
         return ResearchCases(library(),registry(),runtime())
+
+    @router.post('/knowledge/search')
+    def knowledge_search(project_id:str,request:KnowledgeSearch):
+        return KnowledgeReuse(research_cases(project_id)).search(project_id,request.model_dump())
+
+    @router.post('/knowledge/preview')
+    def knowledge_preview(project_id:str,request:ResearchChoice):
+        return KnowledgeReuse(research_cases(project_id)).preview(project_id,request.model_dump())
 
     @router.get('/research-cases')
     def case_list(project_id: str, offset: int = 0):

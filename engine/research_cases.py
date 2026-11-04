@@ -196,7 +196,7 @@ class ResearchCases:
             else:self.runtime._event(db,'research_case_withdrawn',key,payload)
         return {'id':key,'withdrawn':True}
 
-    def context(self,project,release_id,case_ids,*,remote=False):
+    def context(self,project,release_id,case_ids,*,remote=False,detail_level='full'):
         value=self.read(project,release_id)
         if not value['active']:raise LibraryError(value['inactive_reason'])
         if remote:self.intake.require_analysis(project,value['snapshot_id'],remote=True)
@@ -204,5 +204,15 @@ class ResearchCases:
             raise LibraryError('请选择一至三个不同案例。')
         selected={c['id']:c for c in value['cases']}
         if any(key not in selected for key in case_ids):raise LibraryError('案例不属于固定知识版本。')
-        return {'knowledge_release_id':release_id,'content_hash':value['content_hash'],'source_snapshot_id':value['snapshot_id'],
+        if detail_level not in ('full', 'mechanism'):raise LibraryError('知识引用方式无效。')
+        result = {'knowledge_release_id':release_id,'content_hash':value['content_hash'],'source_snapshot_id':value['snapshot_id'],
             'kind':'external_observations_not_story_facts','cases':[selected[key] for key in case_ids]}
+
+        if detail_level == 'mechanism':
+            result['representation'] = 'mechanism_v1'
+            result['cases'] = [{k: c[k] for k in ('id','mechanism','applicable_context','genre_scope','counterexample','unknowns')} |
+                {'evidence_refs': [{k: e[k] for k in ('chapter_id','chapter_hash','start','end')} for e in c['evidence']]}
+                for c in result['cases']]
+            if len(canonical(result)) > 12000:
+                raise LibraryError('所选写法超过精简材料上限，请减少条数或选择完整依据模式。')
+        return result

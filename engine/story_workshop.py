@@ -92,7 +92,7 @@ class StoryWorkshop:
         research=None
         if task.research_choice:
             choice=task.research_choice
-            research=ResearchCases(self.library,self.registry,self.runtime).context(project,choice.release_id,choice.case_ids,remote=remote)
+            research=ResearchCases(self.library,self.registry,self.runtime).context(project,choice.release_id,choice.case_ids,remote=remote,detail_level=choice.detail_level)
             research=research | {'selection_reason':choice.selection_reason}
         rules=WritingRules(self.library,self.runtime).resolve(project,{'version_id':task.writing_rules_id,'stage':'planning','chapter_position':task.story_position}) if task.writing_rules_id else None
         context['writing_rules']=rules

@@ -117,7 +117,7 @@ class SceneRunner:
             if self.runtime is None:raise LibraryError('引用研究案例需要原 Skill 运行库。')
             from engine.research_cases import ResearchCases
             choice=request.research
-            research_context={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True),
+            research_context={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,choice.release_id,choice.case_ids,remote=True,detail_level=choice.detail_level),
                 'selection_reason':choice.selection_reason}
             material={**material,'external_research':research_context}
         hotspot_context=None
@@ -155,7 +155,7 @@ class SceneRunner:
         if PreferenceStore(self.library).recall(project_id,preferences['context'])!=preferences:
             raise RevisionConflict('准备期间作者偏好已变化，请重新准备。')
         if research_context is not None:
-            current={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,request.research.release_id,request.research.case_ids,remote=True),
+            current={**ResearchCases(self.library,self.registry,self.runtime).context(project_id,request.research.release_id,request.research.case_ids,remote=True,detail_level=request.research.detail_level),
                 'selection_reason':request.research.selection_reason}
             if current!=research_context:raise RevisionConflict('准备期间研究案例已变化，请重新准备。')
         if hotspot_context is not None and Hotspots(self.library,self.runtime).context(project_id,request.hotspots.model_dump())!=hotspot_context:

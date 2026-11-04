@@ -4,6 +4,10 @@ from pydantic import Field, model_validator, model_serializer
 from engine.memory_contract import Contract, Id, Text
 from engine.skill_registry import digest
 
+TOPICS = {'technique': '叙事写法', 'dialogue': '对话设计', 'prose': '语句推进',
+          'character': '人物与情绪', 'plot': '剧情设计', 'world': '世界设定',
+          'map': '地图设计', 'dungeon': '副本设计'}
+
 Hash=Annotated[str,Field(pattern=r'^[a-f0-9]{64}$')]
 Key=Annotated[str,Field(pattern=r'^[a-z][a-z0-9_-]{0,63}$')]
 
@@ -65,6 +69,13 @@ class ResearchChoice(Contract):
     release_id: Id
     case_ids: Annotated[list[Key],Field(min_length=1,max_length=3)]
     selection_reason: Text
+    detail_level: Literal['full', 'mechanism'] = 'full'
+
+    @model_serializer(mode='wrap')
+    def compatible(self, handler):
+        result = handler(self)
+        if self.detail_level == 'full': result.pop('detail_level', None)
+        return result
 
     @model_validator(mode='after')
     def distinct(self):
@@ -72,13 +83,44 @@ class ResearchChoice(Contract):
         return self
 
 
+class ResearchLocator(Contract):
+    chapter_id: Text
+    chapter_hash: Hash
+    start: Annotated[int, Field(ge=0)]
+    end: Annotated[int, Field(ge=1)]
+
+
+class MechanismCase(Contract):
+    id: Key
+    mechanism: Text
+    applicable_context: Annotated[list[Text], Field(min_length=1, max_length=8)]
+    genre_scope: Annotated[list[Text], Field(min_length=1, max_length=8)]
+    counterexample: Text
+    unknowns: Annotated[list[Text], Field(max_length=12)]
+    evidence_refs: Annotated[list[ResearchLocator], Field(min_length=1, max_length=8)]
+
+
 class ResearchContext(Contract):
     knowledge_release_id: Id
     content_hash: Hash
     source_snapshot_id: Hash
     kind: Literal['external_observations_not_story_facts']
-    cases: Annotated[list[ResearchCase],Field(min_length=1,max_length=3)]
+    cases: Annotated[list[ResearchCase | MechanismCase],Field(min_length=1,max_length=3)]
     selection_reason: Text
+    representation: Literal['mechanism_v1'] | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible(self, handler):
+        result = handler(self)
+        if self.representation is None: result.pop('representation', None)
+        return result
+
+    @model_validator(mode='after')
+    def representation_matches(self):
+        expected = MechanismCase if self.representation else ResearchCase
+        if not all(isinstance(case, expected) for case in self.cases):
+            raise ValueError('知识材料格式与表示方式不一致。')
+        return self
 
 
 def validate_cases(value,basis):
