@@ -53,6 +53,7 @@ from engine.memory_explorer import MemoryExplorer, ExploreRequest
 from engine.foreshadowing import ForeshadowingStore, SaveForeshadowing
 from engine.research_intake import ResearchIntake, SourceLocation, CaptureSource, WithdrawSource, ImportResearchFile
 from engine.local_corpus import LocalCorpus, LocalSearch
+from engine.folder_learning import FolderLearning, SaveFolderPlan, FolderControl
 from engine.source_outlines import SourceOutlines, CreateOutline, OutlineTask, SaveOutline, OutlineStatus, ReuseOutline
 from engine.research_contract import ResearchChoice
 from engine.longform_evaluation import LongformEvaluation, FreezeStudy, QueryOutcome
@@ -294,6 +295,45 @@ def studio_router(directory, library, policy, background_ticks=None):
             analysis_tick(project_id)
 
     if background_ticks is not None:background_ticks.append(collection_tick)
+
+    def folder_service():return FolderLearning(library(),runtime(),registry())
+
+    def folder_tick(project_id):
+        marker='folder-learning:'+project_id
+        with runtime_lock:
+            if active_calls:return {'worked':False}
+            active_calls.add(marker)
+        try:return asyncio.run(folder_service().tick(project_id,policy,SubscriptionTextAdapter()))
+        finally:
+            with runtime_lock:active_calls.discard(marker)
+
+    folder_cursor=0
+    def folder_background():
+        nonlocal folder_cursor
+        if not (directory/'formal-library'/'library.sqlite3').is_file() or not (directory/'formal-runtime'/'skill-runtime.sqlite3').is_file():return
+        projects=folder_service().projects()
+        if projects:
+            folder_tick(projects[folder_cursor%len(projects)])
+            folder_cursor+=1
+
+    if background_ticks is not None:background_ticks.append(folder_background)
+
+    @router.get('/folder-learning')
+    def folder_status(project_id:str):return folder_service().status(project_id)
+
+    @router.put('/folder-learning')
+    def folder_save(project_id:str,request:SaveFolderPlan):return folder_service().save(project_id,request.model_dump(),policy)
+
+    @router.put('/folder-learning/control')
+    def folder_control(project_id:str,request:FolderControl):return folder_service().control(project_id,request.model_dump())
+
+    @router.post('/folder-learning/check')
+    def folder_check(project_id:str):
+        project(project_id)
+        return folder_tick(project_id)
+
+    @router.get('/folder-learning/knowledge')
+    def folder_knowledge(project_id:str,offset:int=0,topic:str='all'):return folder_service().knowledge(project_id,offset,topic)
 
     def longform_evaluations(project_id):
         project(project_id)

@@ -168,7 +168,7 @@ def _pause_restored_runtime(path):
     with closing(sqlite3.connect(path)) as db,db:
         disabled=db.execute('UPDATE experiments SET active=0,revision=revision+1 WHERE active<>0').rowcount
         paused=0
-        for kind in ('research_schedule','research_analysis_config'):
+        for kind in ('research_schedule','research_analysis_config','folder_learning_config'):
             rows=db.execute('SELECT entity,detail FROM lifecycle_events WHERE sequence IN (SELECT max(sequence) FROM lifecycle_events WHERE kind=? GROUP BY entity)',(kind,)).fetchall()
             for entity,raw in rows:
                 value=json.loads(raw)

@@ -12,6 +12,7 @@ import StudioHotspots from "./StudioHotspots";
 import StudioResearchFiles from "./StudioResearchFiles";
 import StudioSourceOutlines from "./StudioSourceOutlines";
 import StudioLocalResearch from "./StudioLocalResearch";
+import StudioFolderLearning from "./StudioFolderLearning";
 
 type Book = {
   id: string;
@@ -76,6 +77,16 @@ export default function StudioResearchPanel({
   const [busy, setBusy] = useState(false);
   const [fileLocked, setFileLocked] = useState(false);
   const [outlineLocked, setOutlineLocked] = useState(false);
+  const [learningRevision, setLearningRevision] = useState(0);
+  const [folderLocked, setFolderLocked] = useState(false);
+  const folderBusy = useCallback(
+    (value: boolean) => {
+      setFolderLocked(value);
+      setBusy(value);
+      onBusy(value);
+    },
+    [onBusy],
+  );
   const [outlineSelection, setOutlineSelection] =
     useState<ResearchSelection | null>(null);
   const outlineBusy = useCallback(
@@ -161,6 +172,15 @@ export default function StudioResearchPanel({
       </p>
       {error && <PlainError error={error} />}
       {notice && <p role="status">{notice}</p>}
+      <StudioFolderLearning
+        base={studioBase(state.project)}
+        disabled={busy && !folderLocked}
+        onBusy={folderBusy}
+        onChanged={async () => {
+          setLearningRevision((value) => value + 1);
+          await refresh();
+        }}
+      />
       <StudioLocalResearch
         base={base}
         source={selected}
@@ -537,6 +557,7 @@ export default function StudioResearchPanel({
         </p>
       )}
       <StudioResearchCases
+        refreshKey={learningRevision}
         base={studioBase(state.project)}
         disabled={busy}
         selection={

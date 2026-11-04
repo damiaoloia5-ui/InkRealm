@@ -59,8 +59,10 @@ export default function StudioResearchCases({
   selection,
   disabled,
   onBusy,
+  refreshKey = 0,
 }: {
   base: string;
+  refreshKey?: number;
   selection: ResearchSelection | null;
   disabled: boolean;
   onBusy: (v: boolean) => void;
@@ -126,6 +128,20 @@ export default function StudioResearchCases({
       abort.current?.abort();
     };
   }, [base]);
+  useEffect(() => {
+    if (!refreshKey) return;
+    let stopped = false;
+    void api<Listing>(`${base}/research-cases`)
+      .then((value) => {
+        if (!stopped) setList(value);
+      })
+      .catch((e) => {
+        if (!stopped) setError(String(e));
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [base, refreshKey]);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     onBusy(true);
