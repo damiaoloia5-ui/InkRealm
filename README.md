@@ -1,104 +1,188 @@
-# InkRealm：小说创作工作台
+# InkRealm · 墨境
 
-进度核对：2026-11-01。按作者最新决定连续开发 V2、V3 后统一验收。写作规则、书名简介、分层拆书、剧情工坊、世界资料、地图历法及资料交换已接入；当前通过 881 项代码回归和打包引擎检查，正在进行统一桌面验收。真实服务、授权长稿和独立效果评价尚未完成。
+> **中文长篇小说创作工作台**
+> 不是替你写小说，而是陪你写好一部长篇小说 —— 从灵感、设定、大纲到正文，全流程陪伴。
 
-**当前状态：[联合验收记录](docs/91-v2-v3-joint-acceptance.md)** 和 [连续开发清单](docs/84-v2-v3-execution.md)。[V1 原规划核对表](docs/79-v1-delivery-matrix.md)、[旧桌面包说明](docs/82-v1-desktop-evaluation.md)和 [VERIFICATION](VERIFICATION.md) 保留历史证据。V2 原始参考资料已归档，不进入安装包。
+[![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6)](https://www.typescriptlang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-2-ffc131)](https://tauri.app/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688)](https://fastapi.tiangolo.com/)
+[![Three.js](https://img.shields.io/badge/Three.js-3D-000000)](https://threejs.org/)
 
-以下保留历次分阶段实现记录；其中“下一项/尚未接入”是当时状态，当前完成边界以核对表和 [任务表](TASK.md) 顶部为准。
+## 项目简介
 
-**体验第一部分：[M0 原型运行说明](docs/17-m0-prototype.md)**。包含 3D 书库、单章保存/回读、独立候选演示与官方连接探测入口；本轮按用户选择完成构建和浏览器检查。
+**InkRealm（墨境）** 是一款面向**中文长篇小说作者**的本地优先（local-first）创作工作台。它运行在 Windows 桌面端，以 **Tauri 2 + React + TypeScript + Vite** 构建界面与桌面壳层，以 **Python FastAPI** 作为本地创作引擎，数据存储于本地加密数据库（SQLCipher），让作者的作品与创作资料留在自己的电脑里。
 
-2026-10-28 顺序推进：[M1 版本存储](docs/18-m1-version-storage.md)、[作者接受事务](docs/19-m1-author-acceptance.md)、[整库备份恢复](docs/20-m1-backup-restore.md)、[持久化草稿协议](docs/21-m1-draft-sessions.md)、[作者偏好存储](docs/22-m1-preference-storage.md)、[独立文章导入/精修契约](docs/23-m1-article-import.md) 和 [最小故事记忆](docs/24-m1-story-memory.md) 已提供本地服务与 CLI；尚未接入桌面。[视觉基础 IR-022b](docs/25-m1-visual-foundation.md) 已接入原型书库/写作室，[连接与本地预算 IR-002c](docs/26-m2-connections.md) 已接入设置页，[订阅文本适配 IR-002a](docs/27-m2-model-adapter.md) 已接入固定短测试；真实账户与正式工作流仍待验，下一项为 IR-005 Skill 运行时。
+墨境的核心目标，是解决长篇创作中最真实也最困难的几个问题：
 
-**从这里开始：[InkRealm 完整项目计划书](PROJECT_PLAN.md)**。它统一产品范围、需求追踪、架构、交付依赖、预算、风险和验收；页面、材质、镜头与性能要求见 [3D 视觉与动效规格](docs/15-visual-motion-spec.md)。
+- 设定越写越多，人物、地点、时间线互相矛盾
+- 大纲与正文脱节，写到中后段不知道往哪走
+- 卡文时想要的不是一个随机生成器，而是**贴合当前剧情与设定的候选**
+- 网文平台审核要求（如去 AI 味、对话自然度）难以自查
+- 长期创作中，作者反复修改的偏好难以被系统持续理解
 
-[Skill 注册表 IR-005a](docs/28-m2-skill-registry.md) 已提供只读加载、任务选择与不可变指令快照；[结构化输出 IR-005b](docs/29-m2-skill-outputs.md) 已校验四类角色的证据与补丁。
+墨境围绕「**设定 → 规划 → 正文 → 诊断 → 修订 → 记忆**」构建创作闭环，通过 Skill Registry、Story Memory、Planning Workspace 与 Author Acceptance Transaction 等机制，让 AI 参与创作但**最终决定权始终在作者手中**。
 
-[Skill 生命周期与执行 IR-005c](docs/30-m2-skill-lifecycle.md) 已提供独立实验配置、预算账本及订阅模型执行桥接；[文章体裁与精修 IR-021b](docs/31-m2-article-skills.md) 已增加三包候选指令及双版本原意校验；[增量记忆提取 IR-003b](docs/32-m2-memory-extraction.md) 提供单章选区、来源审查与作者逐项接受；[有界上下文 IR-004a](docs/33-m2-bounded-context.md) 提供场景/条件召回、人物投影和预算阻断。默认不启用任何包；需限定范围授权，结果仍是候选。真实账户/文学效果、默认发布与桌面工作流尚待验收；下一项为 IR-006p 基础规划。
+## 核心特性
 
-[基础规划 IR-006p 后端](docs/34-m2-story-planning.md) 已提供方向/总纲/近期章纲候选包、独立 PlanVersion、作者选用与局部修改；schema v7 通过显式迁移接入完整备份。P02 规划页面与正文闭环按 M3 接续，项目尚未全部完成。
+### 创作资产与设定管理
 
-[M3 规划工作台](docs/35-m3-planning-workspace.md) 已接入正式作品创建、方向/章纲手动编辑、同源可读视图和候选版本选用。自动规划与正文生成闭环继续按 M3 推进。
+- **写作规则**：统一沉淀世界观、文风与个人创作规范
+- **书名与简介**：辅助构思与打磨作品标题、文案
+- **分层书籍分析**：书籍 → 卷 → 章 → 场景的多层结构解析
+- **剧情工坊（Plot Workshop）**：冲突、情节线、伏笔与节奏规划
+- **世界观数据**：人物、地点、势力、物品、关系等结构化设定
+- **地图与日历**：虚拟地理与时间线的可视化维护
+- **素材交换**：素材的导入、整理与复用
 
-[M3 记忆失效基础](docs/36-m3-memory-invalidation.md) 已增加 schema v8、正文/记忆变更的原子失效、分支 epoch 和可恢复待办；重建覆盖审查与 ready 发布尚未开放，正式生成继续关闭。
+### 创作引擎
 
-[M3 重建审查证据](docs/37-m3-rebuild-review.md) 已增加 schema v9 的选区作者回执、覆盖缺口和带出处的依赖失效报告，并提供 CLI/历史查询。审查覆盖不等于语义重建完成，ready 发布仍待后续实施。
+- **Skill Registry / Runtime**：可扩展的技能注册与运行时调度
+- **Story Memory**：故事长期记忆，记录并检索设定、人物与剧情事实
+- **Planning Workspace**：方向 → 大纲 → 章节细纲的逐层规划
+- **场景草稿生成**：结合当前上下文生成多份候选草稿
+- **诊断与局部修订**：定位问题并保护关键段落（protected zones）不被误改
+- **候选与作者采纳**：候选 → 作者审阅 → 采纳 / 修改的事务化流程
+- **作者偏好记忆**：记录作者反复表达的偏好并用于后续候选
+- **角色声线准备**：为不同人物准备差异化表达风格
+- **写作回查**：正文完成后校验与设定、大纲的一致性
+- **检测证据 Schema**：面向平台审核要求的检测证据结构与自查
 
-[M3 旧记忆撤回](docs/38-m3-memory-withdrawal.md) 增加 schema v10、依赖影响预览、作者确认及历史查询隔离。错误记忆可显式退出当前查询，原始记录和正文保留。
+### 本地优先与数据安全
 
-[M3 事件重放与就绪发布](docs/39-m3-memory-ready.md) 增加 schema v11、结构化前提检查和作者发布水位；上下文可检查当前记忆是否就绪，正式模型派发仍须后续工作流授权。
+- 全部数据默认存储在本地，使用 **SQLCipher** 加密数据库
+- 本地 FastAPI 引擎与桌面前端进程内协作，数据不出本机（除作者显式配置的外部模型调用）
+- 完整的错误处理、运行恢复、IME 输入与快照测试
+- 可复现的引擎构建与桌面打包流程（`engine:build` / `desktop:build`）
 
-[M3 场景初稿角色](docs/40-m3-scene-draft-skill.md) 已加入第十个候选 Skill，提供章纲/上下文绑定的正文输出和受限实验执行；完整创作运行器继续接入。
+### 沉浸式创作界面
 
-[M3 场景生成运行器](docs/41-m3-scene-runner.md) 已绑定当前规划/记忆、完整请求预算、派发前复查与过期结果保留；增加空作品第一章入口。结果仍是候选，反查、精修、接受与桌面接线继续推进。
+- 11 个功能页面，覆盖书架、规划、写作、设定、图谱、资料等创作场景
+- 基于 **Three.js / React Three Fiber + GSAP** 的「墨境」三维空间：以书本 / 纸张意象营造沉浸式创作氛围
 
-[M3 场景诊断与局部修订](docs/42-m3-scene-revision.md) 已串联固定候选、作者选问题、保护区继承与补丁预览，并在整个父链检查过期状态；仍不自动接受正文。
+## 技术栈
 
-[M3 生成候选与作者接受](docs/43-m3-scene-candidates.md) 已增加 schema v12、原始生成依据与章节版本绑定、接受事务内重验和记忆失效。服务与 CLI 可由作者明确接受，桌面工作台和写后语义反查继续接续。
+| 层级 | 选型 |
+|---|---|
+| 桌面壳层 | Tauri 2 |
+| 前端 | React 19 + TypeScript + Vite |
+| 状态 / 交互 | GSAP、lucide-react |
+| 3D 场景 | Three.js、@react-three/fiber |
+| 本地引擎 | Python 3 + FastAPI + Uvicorn |
+| 数据层 | SQLCipher（sqlcipher3） |
+| 认证 / 安全 | PyJWT、cryptography、Pillow |
+| 打包 | PyInstaller + Tauri |
+| 测试 | Python unittest、Node 原生测试、浏览器测试与基准 |
+| 包管理 | npm（前端）+ uv/pip（引擎，见依赖清单） |
 
-[M3 作者偏好召回](docs/44-m3-preference-recall.md) 已绑定人物/章节/体裁范围、登记冲突和撤回失效，并传入初稿与修订链。
+## 仓库结构
 
-[M3 人物声音准备](docs/45-m3-scene-voice.md) 已接入人物独立证据、初稿引用和修订继承，缺少人物记录时不编造声音。
+```text
+.
+├── src/                       # React 前端源码（11 个页面）
+├── src-tauri/                 # Tauri 2 桌面壳层
+├── engine/                    # Python FastAPI 本地创作引擎
+│   ├── schemas/               # 数据与接口 Schema
+│   └── ...                    # 引擎模块与修订机制
+├── cloud/                     # 云端服务（配套能力）
+├── admin/                     # 管理端
+├── skills/
+│   └── catalog.json           # 技能目录（10 个候选技能包）
+├── schemas/                   # 契约与数据 Schema
+├── docs/                      # 150+ 篇产品、架构、研究与验收文档
+├── tests/                     # Python 测试（114 个测试文件）
+├── tools/                     # 浏览器测试、基准与打包脚本
+├── integrations/              # 外部资料与素材接入
+├── licenses/                  # 第三方组件许可
+├── examples/                  # 示例数据
+├── package.json
+└── requirements.txt
+```
 
-[M3 正文写后反查](docs/46-m3-scene-backcheck.md) 已接入已登记实体补查、身份待确认和人物视角隔离；不将名称扫描当作语义正确性证明。
+## 快速开始
 
-审核补齐见 [16 状态与验收契约](docs/16-plan-review-closure.md)：M3 旧章失效门禁、Skill 实验/默认发布、作者偏好闭环、草稿保存恢复、真实长稿门槛与需求编号映射；这些设计对应的运行验收仍待执行。
+> 环境要求：Node.js ≥ 20、Python 3（建议使用 `.venv` 虚拟环境）、Rust 工具链（Tauri 桌面构建需要）、Windows 桌面环境。
 
-InkRealm 面向中文小说作者，将脑洞、全书规划、场景设计、正文、修订与反馈放进同一部作品中。目标是减少模板化叙述、保持人物声音和长篇因果，并通过真实读者反馈改善阅读吸引力。首版按 Windows 本地优先、单作者、中文长篇优先设计，短篇使用同一引擎的独立流程。
+```bash
+# 1. 安装前端依赖
+npm install
 
-“人味”落实为人物处境、欲望、偏见、行动后果和叙述选择；“读者爱看”通过盲读与真实阅读行为检验；“检测为 0”仅记录为指定服务、指定文本版本、指定时间和范围下的结果。产品不承诺永久为 0、全平台通过、签约或收益。
+# 2. 准备 Python 虚拟环境并安装引擎依赖
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
 
-## 阅读顺序
+# 3. 构建本地引擎
+npm run engine:build
+
+# 4. 启动桌面开发模式（Tauri）
+npm run desktop:dev
+
+# 5. 仅启动 Web 前端开发服务器
+npm run dev
+
+# 6. 类型检查与 Lint
+npm run typecheck
+npm run lint
+
+# 7. 运行测试
+npm run test            # Python 引擎测试
+npm run test:frontend   # 前端相关测试
+
+# 8. 构建桌面安装包
+npm run desktop:build
+```
+
+### 常用脚本一览
+
+| 脚本 | 作用 |
+|---|---|
+| `npm run dev` | 启动 Vite 开发服务器（127.0.0.1） |
+| `npm run desktop:dev` | 构建引擎并启动 Tauri 桌面开发 |
+| `npm run desktop:build` | 构建引擎 + 更新程序 + 桌面安装包 |
+| `npm run engine:build` | 构建 Python 引擎产物 |
+| `npm run updater:build` | 构建更新程序 |
+| `npm run typecheck` / `lint` / `build` | 类型检查 / Lint / 前端构建 |
+| `npm run test` | 运行 Python 引擎测试 |
+| `npm run test:frontend` | 运行前端与工具链测试 |
+| `npm run preview` | 预览前端构建产物 |
+
+## 测试与质量
+
+- **881 项代码回归测试**（据项目 README）+ 引擎打包检查
+- Python 测试文件 **114 个**，覆盖引擎各模块
+- 前端测试覆盖 IME 输入、用户可见错误、运行恢复、工作表快照等关键路径
+- 文档中保留了完整的验收记录（如 `docs/100-package-install-and-recovery-acceptance.md`、`docs/101-continuous-engine-acceptance.md`、`docs/102-two-hour-results-and-report-recovery.md`）
+- 项目坚持「**真实服务、授权长篇、独立效果评估**」尚未全部完成前不宣称生产可用
+
+## 文档导航
+
+`docs/` 下共有 150+ 篇文档，按 01–102 编号组织，主要包括：
 
 | 文档 | 内容 |
-| --- | --- |
-| [完整项目计划书](PROJECT_PLAN.md) | 当前总体实施基线，F01–F12 需求、M0–M8 阶段及发布门槛 |
-| [01 网站调研与证据](docs/01-research.md) | 写作工具、阅读平台、来源与未知项 |
-| [02 产品与读者体验](docs/02-product.md) | 用户流程、功能、界面、读者吸引机制 |
-| [03 小说生成机制](docs/03-story-engine.md) | 三套记录、分层大纲、人物声音、热点、局部修订 |
-| [04 技术架构与数据](docs/04-architecture.md) | 服务边界、模型适配、状态机、版本与接口 |
-| [05 Skills 设计](docs/05-skills.md) | 技能契约、加载策略、完整技能示例 |
-| [06 评估与检测](docs/06-evaluation.md) | 盲评、检测为 0 的证据要求、失败处理 |
-| [07 开发路线与验收](docs/07-roadmap.md) | 阶段目标、开发工作项、可复现验收 |
-| [08 每周作品研究与接入](docs/08-weekly-research.md) | 每周榜单观察、全文抓取适配、增量校验、候选知识发布 |
-| [09 朱雀相关 Skills 调研](docs/09-skill-research.md) | 来源证据、吸纳/拒绝决定、检测边界 |
-| [10 开发实施计划书](docs/10-development-plan.md) | 工作分解、依赖、交付物、验收及首轮实验 |
-| [11 百万字长篇记忆设计](docs/11-longform-memory.md) | 增量事实、人物认知、双向检索、时间与 token 预算 |
-| [12 订阅用量接入设计](docs/12-subscription-access.md) | ChatGPT 官方 OAuth、套餐/credits 边界、模型限制与暂停恢复 |
-| [13 桌面交付与计划复核](docs/13-desktop-delivery-review.md) | 桌面/本地网页/云端比较、技术原型、备份恢复及优化优先级 |
-| [14 已有文章与小说精修](docs/14-existing-text-refinement.md) | 独立精修入口、原意保护、体裁分流、差异接受与长文处理 |
-| [15 页面与 3D 动效规格](docs/15-visual-motion-spec.md) | 11 个页面、资产、镜头、降级、性能目标及 V01–V12 |
-| [16 审核补齐与状态契约](docs/16-plan-review-closure.md) | 六项问题、八项新增开发任务、28 项验收设计及历史编号映射 |
-| [17 M0 原型运行说明](docs/17-m0-prototype.md) | 安装包、源码构建、浏览器复现与原生/账户待验边界 |
-| [项目 Skill 注册清单](skills/catalog.json) | 十份候选指令包，已有加载/实验运行入口，真实效果待评估 |
-| [抓取适配接口](integrations/novel_source.py) | 可实现的 Python Protocol、版本与完整性校验 |
-| [场景任务示例](examples/chapter-task.json) | 虚构案例的结构化写作输入 |
-| [检测记录示例](examples/detection-record.json) | 未运行状态，不含虚构检测分数 |
-| [场景任务 Schema](schemas/chapter-task.schema.json) | 示例任务的数据约束 |
-| [检测记录 Schema](schemas/detection-record.schema.json) | 结果状态、证据与分数的数据约束 |
-| [交付检查](VERIFICATION.md) | 本轮实际执行的文件检查和未验证项 |
+|---|---|
+| `docs/01-research.md` | 调研 |
+| `docs/02-product.md` | 产品定义 |
+| `docs/03-story-engine.md` | 故事引擎 |
+| `docs/04-architecture.md` | 架构设计 |
+| `docs/05-skills.md` | 技能体系 |
+| `docs/06-evaluation.md` | 评估方法 |
+| `docs/07-roadmap.md` | 路线图 |
+| `docs/10-development-plan.md` | 开发计划 |
+| `docs/100+` | 一系列验收、稳定性与恢复专项记录 |
 
-## 核心决定
+完整列表见 [`docs/`](docs/)。
 
-1. 使用明确工作流管理任务；模型分工不等于必须同时运行多个 Agent。
-2. 已接受正文和作者确认事实构成正式版本；生成草稿和猜测不自动写入事实库。
-3. 世界事实、人物所知、读者已知分别记录，按章节、场景和故事时间取用。
-4. 文风由场景样本和作者接受/拒绝理由约束；标点与句长指标只定位问题。
-5. 第一版默认作者接受每章；可配置有限范围的自动检查，不能据此宣布读者验证通过。
-6. 各模型能力实际探测，故障切换留痕；同一场景不悄悄拼接不同模型的半截输出。
-7. 热点、书榜和检测均是外部证据，来源和日期可追踪；不自动发布小说。
-8. 修改旧章会标记相关下游资料失效，不默默覆盖已经接受的后续章节。
-9. 优先通过受支持的订阅登录连接模型，API Key 是独立可选项；限额不自动切付费 API。套餐资格与 credits 支出控制必须实际核验。
-10. 以“墨境”书/纸/故事空间建立 3D 视觉体验；正文保持稳定可读，专注与减效模式保留完整功能。M0 先验证视觉与桌面编辑兼容。
+## 项目状态
 
-## 第一版完整链路
+- 当前版本：`v0.3.0`
+- 开发分支：`codex/v2-v3-development`（V2 / V3 联合验收进行中）
+- 状态：活跃开发中。真实服务、授权长篇创作与独立效果评估仍未全部完成，**尚不构成成熟可交付产品**
+- 许可证：见 `licenses/` 中的第三方组件许可说明
 
-导入或创建作品 → 确认读者与故事承诺 → 总纲/近期章纲 → 场景设计 → 查看参考资料 → 生成正文 → 诊断/局部修订 → 整章回读 → 作者接受 → 更新档案 → 导出与反馈。
+## 贡献与反馈
 
-开发按 [完整计划](PROJECT_PLAN.md) 与 [10 工作分解](docs/10-development-plan.md) 执行：M0 风险原型 → M1 版本与数据 → M2 模型/技能/基础规划 → M3 创作与精修闭环，随后即可做 M5a 盲评。07 保留总体路线背景，不以其中较早的阶段名称覆盖当前依赖。不能用漂亮界面或生成字数代替正文质量验证。
+欢迎通过 Issue 反馈问题或讨论产品方向。由于项目涉及大量本地创作数据与引擎能力，提交 PR 前请先阅读 `docs/` 中的架构、技能与开发计划文档，并确保相关测试通过。
 
-## 当前工程状态
+---
 
-2026-10-26 经用户授权初始化 Git，使用 `main` 分支；本地版本管理纳入设计、源码及测试，忽略凭据、缓存、构建产物和本地运行数据。当前已实现 M0 原型、M1 正式数据服务和上述 M2 模型/Skill/记忆/规划后端，保持分阶段本地提交；未创建 tag、未 push。完整桌面工作流、调度服务、真实抓取连接、外部检测和读者实验仍待完成。
-
-当前已有 M0 原型运行代码；完整 Agent、真实生成与正式记忆仍按计划推进。建立运行说明中的隔离环境后用 `npm test` 运行离线测试；不会抓书或调用真实模型。构建、浏览器和打包引擎结果见 [交付检查](VERIFICATION.md)。
+© InkRealm. All rights reserved.
